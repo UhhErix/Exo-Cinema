@@ -1,11 +1,11 @@
 // Exo Cinema Setup: the window that installs, updates and uninstalls Exo Cinema, as Exo Launcher's Setup does (ported
 // from Exo Browser's port of it).
 //
-// The screens are Exo's look (Exo Cinema's glass.css, Geist) drawn by WebView2, the engine Exo Cinema itself runs on,
+// The screens are Exo's look (setup\page\glass.css, Geist) drawn by WebView2 for the setup window itself,
 // from a page packed into this exe (setup\page, packed by setup\build.ps1). The work is an NSIS engine
 // (tools\ExoCinema.nsi) appended to this exe, run silently: it writes each step to a status file this window shows, and
 // the staging folder it fills gives the real progress. /S, or EXO_CINEMA_SILENT_INSTALL (the in-app updater), shows no
-// window at all. Without WebView2 the engine's own plain screens run instead (and it installs WebView2 for Exo Cinema).
+// window at all. Without WebView2 the engine's own plain screens run instead (Exo Cinema itself runs on native Rune).
 //
 //   ExoSetup.exe [/S [/NOLAUNCH] [/DESKTOP=0|1]]          install or update
 //   ExoSetup.exe --uninstall [/S [/REMOVEDATA]]           uninstall (the copy in app\ is Windows' uninstaller)
@@ -215,7 +215,7 @@ void Install(bool desktop) {
     DWORD code = 1;
     GetExitCodeProcess(process, &code);
     CloseHandle(process);
-    if (code == 0 && Exists(g_app + L"\\" + kExe)) Post(R"({"type":"done"})");
+    if (code == 0 && Exists(g_app + L"\\" + kExe) && Exists(g_app + L"\\exo-cinema-ui.exe")) Post(R"({"type":"done"})");
     else {
         std::wstring why = LastLine(g_root + L"\\update-error.log");
         if (why.empty()) why = L"Setup stopped before it finished. Nothing installed was changed.";
@@ -233,7 +233,7 @@ bool MayRemoveData() {
 }
 
 // Uninstall: NSIS's uninstaller silently, in place (it waits), then what it couldn't remove while running.
-// With "Also remove my sign-in and settings", the whole Exo Cinema folder goes: sign-in, settings, caches, its WebView2 profile.
+// With "Also remove my sign-in and settings", the whole Exo Cinema folder goes: sign-in, settings, and caches.
 int Uninstall(bool removeData) {
     std::wstring engine = g_app + L"\\Uninstall.exe";
     Post(Progress(0.3, L"Closing Exo Cinema"));
@@ -256,7 +256,7 @@ int Uninstall(bool removeData) {
     int result = 0;
     if (removeData && MayRemoveData()) {
         Post(Progress(0.9, L"Removing your sign-in and settings"));
-        // WebView2's own processes let go of the profile a moment after Exo Cinema closes.
+        // Wait briefly for any exiting helper handles before removing the user data folder.
         for (int i = 0; i < 50 && Exists(g_root); i++) { DeleteTree(g_root); if (Exists(g_root)) Sleep(200); }
         if (Exists(g_root)) {
             Post(R"({"type":"failed","message":"Exo Cinema was removed, but some of its data is still in use. Restart Windows, then delete the ExoCinema folder in %LOCALAPPDATA%."})");
@@ -391,7 +391,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-// No WebView2: the engine's own screens (they install WebView2 for Exo Cinema too).
+// Setup UI fallback when WebView2 is absent: run the NSIS engine's own plain screens.
 int Fallback() {
     if (g_uninstall) return (int)Run(g_app + L"\\Uninstall.exe", L"");
     std::wstring engine = ExtractEngine();

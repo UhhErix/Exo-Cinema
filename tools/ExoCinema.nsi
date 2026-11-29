@@ -1,8 +1,8 @@
 ; Exo Cinema's install engine (NSIS), ported from Exo Browser's (which ported Exo Launcher's). Exo Cinema Setup
-; (setup\) runs it silently and shows its steps in its own window; without WebView2 it runs on its own, with NSIS's
-; plain progress screen. It installs per user, no admin: %LOCALAPPDATA%\ExoCinema\app, staged beside it, checked
-; against the payload's manifest and swapped in whole (the old one put back if that fails), a Start menu shortcut, an
-; optional desktop one, an uninstaller. Your sign-in, settings, caches and the WebView2 profile live beside app\, never
+; (setup\) runs it silently and shows its steps in its own window; if Setup's shell cannot start, the engine runs on
+; its own with NSIS's plain progress screen. It installs per user, no admin: %LOCALAPPDATA%\ExoCinema\app, staged
+; beside it, checked against the payload's manifest and swapped in whole (the old one put back if that fails), a Start
+; menu shortcut, an optional desktop one, an uninstaller. Your sign-in, settings and caches live beside app\, never
 ; inside it, so updates never touch them.
 ;   makensis /DPAYLOAD_DIR=<folder> [/DSETUP_SHELL=ExoSetup.exe] [/DOUTFILE=engine.exe] [/DEXO_TEST_ROOT=<folder>] ExoCinema.nsi
 ;   /DPAYLOAD_MANIFEST_READY: the payload already carries its payload-manifest.json (a test that changes a file after
@@ -98,48 +98,21 @@ Var Tries       ; the old app folder's rename, tried again while its last helper
   ${EndIf}
 !macroend
 
-; Closes the Exo Cinema running from this app folder and waits for it to exit. Its windows are WinUI's
-; (WinUIDesktopWin32WindowClass), a class Exo Launcher's windows share, so a window counts only when its process runs
-; $INSTDIR\ExoCinema.exe: a copy running from anywhere else, and Exo Launcher, are left alone. Asked to close, it
-; tells Jellyfin where playback stopped and saves its window; one that hasn't gone after 15 s is ended. Then its
-; WebView2 processes are given a moment to let go of the profile. $0 is "0" once none is left, "1" if one would not go.
+; Closes the Exo Cinema host (ExoCinema.exe) and native Rune UI (exo-cinema-ui.exe) running from this app folder
+; and waits for them to exit. Copies running from anywhere else, and Exo Launcher, are left alone.
+; $0 is "0" once none is left, "1" if one would not go.
 !macro CloseApp UN
 Function ${UN}CloseApp
-  StrCpy $5 0
-  close_next:
-    FindWindow $1 "WinUIDesktopWin32WindowClass" "" "" $5
-    StrCmp $1 0 close_done
-    StrCpy $5 $1
-    System::Call 'user32::GetWindowThreadProcessId(p r1, *i .r2)'
-    ; SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE
-    System::Call 'kernel32::OpenProcess(i 0x101001, i 0, i r2) p .r3'
-    StrCmp $3 0 close_next
-    StrCpy $4 ""
-    System::Call 'kernel32::QueryFullProcessImageNameW(p r3, i 0, w .r4, *i ${NSIS_MAX_STRLEN})'
-    ${If} $4 == "$INSTDIR\ExoCinema.exe"
-      SendMessage $1 ${WM_CLOSE} 0 0 /TIMEOUT=5000
-      System::Call 'kernel32::WaitForSingleObject(p r3, i 15000) i .r6'
-      ${If} $6 != 0
-        System::Call 'kernel32::TerminateProcess(p r3, i 1)'
-        System::Call 'kernel32::WaitForSingleObject(p r3, i 5000) i .r6'
-      ${EndIf}
-      System::Call 'kernel32::CloseHandle(p r3)'
-      ${If} $6 != 0
-        StrCpy $0 1
-        Return
-      ${EndIf}
-      ; Its windows are gone: look again from the start.
-      StrCpy $5 0
-      Goto close_next
-    ${EndIf}
-    System::Call 'kernel32::CloseHandle(p r3)'
-    Goto close_next
-  close_done:
+  System::Call 'kernel32::GetCurrentProcessId() i .r2'
   InitPluginsDir
-  File "/oname=$PLUGINSDIR\Wait-ExoCinemaWebView.ps1" "${__FILEDIR__}\installer\Wait-ExoCinemaWebView.ps1"
-  nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$PLUGINSDIR\Wait-ExoCinemaWebView.ps1" -ProfileDirectory "${ROOT}\WebView2" -AppDirectory "$INSTDIR"'
+  File "/oname=$PLUGINSDIR\Close-ExoCinema.ps1" "${__FILEDIR__}\installer\Close-ExoCinema.ps1"
+  nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$PLUGINSDIR\Close-ExoCinema.ps1" -AppDirectory "$INSTDIR" -SetupProcessId $2'
   Pop $1
-  StrCpy $0 0
+  ${If} $1 == "0"
+    StrCpy $0 0
+  ${Else}
+    StrCpy $0 1
+  ${EndIf}
 FunctionEnd
 !macroend
 !insertmacro CloseApp ""
@@ -194,48 +167,6 @@ Function SetLinkAppId
   Pop $0
 FunctionEnd
 
-; Exo Cinema runs on WebView2, part of Windows 11 and of most Windows 10 PCs. Where it's missing (or registered with
-; its files gone), Microsoft's own installer is fetched and run, after checking it is signed by Microsoft.
-Function EnsureWebView2
-  ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
-  ReadRegStr $1 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "location"
-  ${If} $0 == ""
-    ReadRegStr $0 HKCU "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
-    ReadRegStr $1 HKCU "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "location"
-  ${EndIf}
-  ${If} $0 == ""
-    Goto webview_install
-  ${EndIf}
-  ${If} $1 != ""
-    IfFileExists "$1\$0\msedgewebview2.exe" webview_ok webview_try_pf
-  ${EndIf}
-  webview_try_pf:
-  IfFileExists "$PROGRAMFILES32\Microsoft\EdgeWebView\Application\$0\msedgewebview2.exe" webview_ok webview_try_user
-  webview_try_user:
-  IfFileExists "$LOCALAPPDATA\Microsoft\EdgeWebView\Application\$0\msedgewebview2.exe" webview_ok webview_install
-  webview_ok:
-  Return
-  webview_install:
-  !insertmacro Status "Getting WebView2"
-  FileOpen $3 "$TEMP\exo-cinema-webview2.ps1" w
-  FileWrite $3 "$$ErrorActionPreference = 'Stop'$\r$\n"
-  FileWrite $3 "$$uri = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703'$\r$\n"
-  FileWrite $3 "$$out = Join-Path $$env:TEMP 'MicrosoftEdgeWebview2Setup.exe'$\r$\n"
-  FileWrite $3 "Invoke-WebRequest -UseBasicParsing -Uri $$uri -OutFile $$out$\r$\n"
-  FileWrite $3 "$$signature = Get-AuthenticodeSignature -LiteralPath $$out$\r$\n"
-  FileWrite $3 "if ($$signature.Status -ne 'Valid' -or $$signature.SignerCertificate.Subject -notmatch '(?:^|,\s*)O=Microsoft Corporation(?:,|$$)') { Remove-Item -LiteralPath $$out -Force -ErrorAction SilentlyContinue; throw 'WebView2 bootstrapper signature is not valid for Microsoft Corporation.' }$\r$\n"
-  FileClose $3
-  nsExec::ExecToLog 'powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$TEMP\exo-cinema-webview2.ps1"'
-  Pop $1
-  Delete "$TEMP\exo-cinema-webview2.ps1"
-  ${If} $1 != "0"
-    DetailPrint "WebView2 download failed ($1). Continuing."
-    Return
-  ${EndIf}
-  ExecWait '"$TEMP\MicrosoftEdgeWebview2Setup.exe" /silent /install' $2
-  Delete "$TEMP\MicrosoftEdgeWebview2Setup.exe"
-FunctionEnd
-
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_OK|MB_ICONSTOP "${PRODUCT_NAME} requires 64-bit Windows." /SD IDOK
@@ -273,7 +204,6 @@ Section "Exo Cinema" SecApp
   System::Call 'kernel32::GetCurrentProcessId() i .r0'
   StrCpy $R9 "$R8\app.incoming-$0"
   StrCpy $R5 "$R8\app.previous-$0"
-  Call EnsureWebView2
 
   ; Never take over a folder that isn't Exo Cinema's: an ExoCinema.exe marks ours, an empty folder is safe.
   ; ("dir\*.*" matches an empty folder too, its "." entry, so an empty one goes first: RMDir removes nothing else.)
@@ -305,8 +235,12 @@ Section "Exo Cinema" SecApp
   staging_ready:
   ; Leave the staged folder (setup's current folder would keep it open) before it is checked and renamed.
   SetOutPath "$TEMP"
-  IfFileExists "$R9\ExoCinema.exe" payload_present
+  IfFileExists "$R9\ExoCinema.exe" payload_host_present
     StrCpy $R6 "This copy of Setup is incomplete (ExoCinema.exe is missing). Download it again."
+    Goto install_fail
+  payload_host_present:
+  IfFileExists "$R9\exo-cinema-ui.exe" payload_present
+    StrCpy $R6 "This copy of Setup is incomplete (exo-cinema-ui.exe is missing). Download it again."
     Goto install_fail
   payload_present:
   ; Every file as it was built: its size and SHA-256 against the manifest, nothing missing, nothing extra.
@@ -329,8 +263,8 @@ Section "Exo Cinema" SecApp
   !insertmacro Status "Installing"
   StrCpy $R7 "0"
   IfFileExists "$INSTDIR\ExoCinema.exe" 0 no_old
-    ; WebView2's helpers can hold the folder for some seconds after Exo Cinema closes, and Windows won't rename a folder
-    ; in use: try again for up to 20 s before calling it busy (Exo Browser's updates failed on exactly this).
+    ; Child processes can hold handles for a moment after Exo Cinema closes, and Windows won't rename a folder
+    ; in use: try again for up to 20 s before calling it busy.
     StrCpy $Tries 0
     rename_old:
     ClearErrors
@@ -348,7 +282,9 @@ Section "Exo Cinema" SecApp
   Rename "$R9" "$INSTDIR"
   IfErrors swap_commit_fail
   StrCpy $R3 "0"
-  IfFileExists "$INSTDIR\ExoCinema.exe" swap_ok swap_verify_fail
+  IfFileExists "$INSTDIR\ExoCinema.exe" swap_host_ok swap_verify_fail
+  swap_host_ok:
+  IfFileExists "$INSTDIR\exo-cinema-ui.exe" swap_ok swap_verify_fail
 
   swap_prepare_fail:
     StrCpy $R6 "Exo Cinema's folder is in use. Close anything opened from it (or restart Windows), then try again. Nothing installed was changed."

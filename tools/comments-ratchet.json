@@ -1,6 +1,5 @@
 {
   "files": {
-    "setup/build.ps1": 12,
     "setup/page/setup.css": 1,
     "setup/page/setup.js": 18,
     "src/Exo.Identity/AccountClient.cs": 40,
@@ -191,10 +190,7 @@
     "tests/page-scripts.test.mjs": 10,
     "tests/player-clock.test.mjs": 14,
     "tests/player-idle.test.mjs": 2,
-    "tools/Build-Release.ps1": 23,
     "tools/installer/New-PayloadManifest.ps1": 3,
-    "tools/installer/Verify-Payload.ps1": 6,
-    "tools/installer/Wait-ExoCinemaWebView.ps1": 6,
     "tools/update-walkthrough/Program.cs": 16
   }
 }

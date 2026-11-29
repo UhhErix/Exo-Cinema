@@ -1,0 +1,118 @@
+name: Native UI (Rune) CI
+
+on:
+  pull_request:
+    paths:
+      - 'native-ui/**'
+      - 'contracts/**'
+      - 'VERSION'
+      - 'src/ExoCinema/Assets/ExoCinema.ico'
+      - '.github/workflows/native-ui-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'native-ui/**'
+      - 'contracts/**'
+      - 'VERSION'
+      - 'src/ExoCinema/Assets/ExoCinema.ico'
+      - '.github/workflows/native-ui-ci.yml'
+
+permissions: {}
+
+concurrency:
+  group: native-ui-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  rune-check:
+    name: Native UI (Rune)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      CARGO_INCREMENTAL: '0'
+    defaults:
+      run:
+        working-directory: native-ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            native-ui
+            contracts
+            VERSION
+            src/ExoCinema/Assets/ExoCinema.ico
+          persist-credentials: false
+
+      - name: Compute Rust toolchain key
+        id: rust-key
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $info = (rustc -Vv) -join "`n"
+          $bytes = [System.Text.Encoding]::UTF8.GetBytes($info)
+          $hash = ([System.Security.Cryptography.SHA256]::HashData($bytes) | ForEach-Object { $_.ToString('x2') }) -join ''
+          "toolchain=$($hash.Substring(0, 16))" >> $env:GITHUB_OUTPUT
+
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            native-ui/target
+          key: ${{ runner.os }}-cinema-rune-${{ steps.rust-key.outputs.toolchain }}-${{ hashFiles('native-ui/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cinema-rune-${{ steps.rust-key.outputs.toolchain }}-
+
+      - name: Cargo test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $locked = if (Test-Path Cargo.lock) { @('--locked') } else { @() }
+          cargo test --workspace @locked
+
+      - name: Cargo clippy
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $locked = if (Test-Path Cargo.lock) { @('--locked') } else { @() }
+          cargo clippy --workspace --all-targets @locked -- -D warnings
+
+      - name: Cargo release build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $locked = if (Test-Path Cargo.lock) { @('--locked') } else { @() }
+          cargo build --release --bin exo-cinema-ui @locked
+
+      - name: Prune stale target artifacts before cache save
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'SilentlyContinue'
+          $target = 'target'
+          if (Test-Path $target) {
+            foreach ($dir in @('debug/incremental', 'release/incremental', 'doc', 'package', 'tmp')) {
+              $p = Join-Path $target $dir
+              if (Test-Path $p) { Remove-Item -Recurse -Force $p }
+            }
+            $cutoff = (Get-Date).AddDays(-7)
+            Get-ChildItem -Path $target -Recurse -File | Where-Object {
+              $_.Extension -in @('.pdb') -or ($_.LastWriteTime -lt $cutoff -and $_.DirectoryName -match '(\\deps|\\build|\\.fingerprint)' -and $_.DirectoryName -notmatch '\\build\\.+\\out(\\|$)')
+            } | Remove-Item -Force
+          }
+
+      - name: Save cache (main only)
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            native-ui/target
+          key: ${{ runner.os }}-cinema-rune-${{ steps.rust-key.outputs.toolchain }}-${{ hashFiles('native-ui/Cargo.lock') }}
