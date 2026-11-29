@@ -1,0 +1,398 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://getexo.app/schemas/cinema-host-v1.json",
+  "title": "Exo Cinema Host <-> Rune Native UI IPC Contract v1",
+  "version": 1,
+  "transport": {
+    "kind": "windows-named-pipe",
+    "addressPattern": "\\\\.\\pipe\\<pipeName>",
+    "defaultPipePattern": "exo-cinema-rpc-<pid>",
+    "framing": "u32-le-length-prefix + utf8-json",
+    "maxFrameBytes": 16777216,
+    "security": "current-user-dacl"
+  },
+  "privacy": {
+    "rustNetworkEgressAllowed": false,
+    "mediaDelivery": "local-disk-paths-via-host-egress-checkpoint"
+  },
+  "uiToHost": {
+    "discriminator": "cmd (or type)",
+    "envelope": {
+      "required": ["cmd"],
+      "optionalCommon": ["type"]
+    },
+    "messages": {
+      "ready": {
+        "fields": {
+          "hwnd": "u64 (Win32 HWND of the transparent Rune window, 0 when headless)"
+        }
+      },
+      "viewport": {
+        "fields": {
+          "x": "i32 (client-area left in physical screen pixels)",
+          "y": "i32 (client-area top in physical screen pixels)",
+          "w": "i32 (client-area width in physical pixels)",
+          "h": "i32 (client-area height in physical pixels)",
+          "scale": "f64 (window DPI scale factor, e.g. 1.0, 1.5, 2.0)",
+          "playing": "bool (true when player view is active and underlay should show)",
+          "visible": "bool (true when Rune window is visible)",
+          "minimized": "bool (true when Rune window is minimized)",
+          "hwnd": "u64? (optional Win32 HWND)"
+        }
+      },
+      "heartbeat": {
+        "fields": {}
+      },
+      "mark": {
+        "fields": {
+          "what": "string (1..=32 lowercase ASCII letters or hyphens)"
+        }
+      },
+      "toggle-pause": {
+        "fields": {}
+      },
+      "seek": {
+        "fields": {
+          "to": "f64 (target seconds)",
+          "mode": "string? (default 'absolute+keyframes'; e.g. 'absolute', 'relative')"
+        }
+      },
+      "set": {
+        "fields": {
+          "name": "string (mpv property name, e.g. volume, mute, speed, aid, sid, secondary-sid, vid)",
+          "value": "string (mpv string value)"
+        }
+      },
+      "command": {
+        "fields": {
+          "args": "string[] (mpv command argv)"
+        }
+      },
+      "load": {
+        "fields": {
+          "url": "string (local file path or media URL)"
+        }
+      },
+      "tracks": {
+        "fields": {}
+      },
+      "chapters": {
+        "fields": {}
+      },
+      "get": {
+        "fields": {
+          "name": "string (mpv property name)"
+        }
+      },
+      "fullscreen": {
+        "fields": {
+          "on": "bool"
+        }
+      },
+      "glass": {
+        "fields": {
+          "rects": "GlassRect[] (alias: 'shapes'; up to 8 shapes in physical pixels: { x, y, w, h, r, k, a })",
+          "shapes": "GlassRect[]? (legacy alias accepted by host)",
+          "scale": "f64 (DPI scale)",
+          "lift": "f64 (subtitle vertical clearance in physical pixels)"
+        }
+      },
+      "peek": {
+        "fields": {
+          "t": "f64 (requested video timestamp seconds)",
+          "w": "i32 (preview width)",
+          "h": "i32 (preview height)",
+          "d": "f64? (video duration seconds)",
+          "v": "i32? (generation token)"
+        }
+      },
+      "peek-ahead": {
+        "fields": {
+          "d": "f64 (video duration seconds)",
+          "step": "f64 (interval seconds)",
+          "w": "i32 (preview width)",
+          "h": "i32 (preview height)",
+          "v": "i32? (generation token)"
+        }
+      },
+      "seek-intent": {
+        "fields": {
+          "t": "f64 (hovered/dragged target seconds)"
+        }
+      },
+      "anime": {
+        "fields": {
+          "on": "bool"
+        }
+      },
+      "smooth": {
+        "fields": {
+          "on": "bool"
+        }
+      },
+      "media": {
+        "fields": {
+          "off": "bool? (close SMTC session)",
+          "next": "bool? (toggle SMTC next-episode button)",
+          "title": "string?",
+          "subtitle": "string?",
+          "image": "string? (Jellyfin artwork URL fetched by host through ArtCache)"
+        }
+      },
+      "sync-put": {
+        "fields": {
+          "type": "string ('setting' | 'languages' | 'server')",
+          "itemType": "string? (alias of type)",
+          "id": "string",
+          "body": "json | null"
+        }
+      },
+      "sync-seed": {
+        "fields": {
+          "items": "SyncItem[] ({ type, id, body })"
+        }
+      },
+      "open-url": {
+        "fields": {
+          "link": "string? (allowlisted link id)",
+          "url": "string? (allowlisted external URL)"
+        }
+      },
+      "jf": {
+        "fields": {
+          "id": "u32 (request correlation id)",
+          "op": "string",
+          "args": "object?"
+        },
+        "ops": {
+          "rows": { "args": {}, "returns": "RowDef[]" },
+          "search": { "args": { "term": "string" }, "returns": "CatalogCard[] | null" },
+          "watch": { "args": {}, "returns": "WatchData" },
+          "stop": { "args": {}, "returns": "null" },
+          "cache-size": { "args": {}, "returns": "{ bytes: i64 }" },
+          "cache-clear": { "args": {}, "returns": "{ bytes: i64 }" },
+          "jellyfin": { "aliases": ["account"], "args": {}, "returns": "JellyfinAccount | { expired: true } | null" },
+          "jellyfin-connect": { "aliases": ["connect"], "args": { "server": "string", "name": "string", "password": "string" }, "returns": "JellyfinAccount" },
+          "jellyfin-sign-out": { "aliases": ["sign-out"], "args": {}, "returns": "null" },
+          "catalog": { "aliases": ["items"], "args": { "type": "string", "id": "string", "skip": "i32?" }, "returns": "CatalogCard[]" },
+          "meta": { "aliases": ["item", "seasons", "episodes"], "args": { "id": "string" }, "returns": "TitleDetail" },
+          "sources": { "aliases": ["versions"], "args": { "id": "string" }, "returns": "MediaVersion[]" },
+          "play": { "args": { "id": "string", "resume": "bool?", "source": "i32?" }, "returns": "PlayResult | null" },
+          "next": { "aliases": ["next-episode"], "args": { "id": "string" }, "returns": "NextEpisode | null" },
+          "played": { "aliases": ["watched"], "args": { "id": "string", "on": "bool" }, "returns": "{ watched: bool }" },
+          "watch-save": { "aliases": ["favorite"], "args": { "id": "string", "on": "bool" }, "returns": "{ saved: bool }" },
+          "progress": { "args": { "id": "string", "position": "f64", "paused": "bool?" }, "returns": "null" },
+          "art-fetch": { "args": { "url": "string" }, "returns": "{ path: string | null }" }
+        }
+      },
+      "app": {
+        "fields": {
+          "id": "u32 (request correlation id)",
+          "op": "string",
+          "args": "object?"
+        },
+        "ops": {
+          "settings": { "args": {}, "returns": "AppInfoReply" },
+          "set": { "args": { "onboarded": "bool?", "whatsNewSeen": "string?", "accountOffered": "bool?" }, "returns": "AppInfoReply" },
+          "check-update": { "args": {}, "returns": "UpdateState" },
+          "open-check": { "args": {}, "returns": "UpdateState | null" },
+          "install-update": { "args": {}, "returns": "null" },
+          "logs": { "args": {}, "returns": "{ text: string }" },
+          "open": { "args": { "link": "string (allowlisted link id)" }, "returns": "null" },
+          "account": { "args": {}, "returns": "ExoAccountInfo" },
+          "account-create": { "args": { "email": "string", "password": "string" }, "returns": "AccountOutcome" },
+          "account-signin": { "args": { "email": "string", "password": "string" }, "returns": "AccountOutcome" },
+          "account-sync-status": { "args": {}, "returns": "AccountSyncStatus" },
+          "account-sync-now": { "args": {}, "returns": "AccountSyncStatus" },
+          "account-signout": { "args": {}, "returns": "{ ok: bool }" },
+          "account-sessions": { "args": {}, "returns": "json" },
+          "account-revoke": { "args": { "device": "string" }, "returns": "AccountOutcome" },
+          "account-password": { "args": { "current": "string", "password": "string" }, "returns": "AccountOutcome" },
+          "account-recovery": { "args": { "password": "string" }, "returns": "AccountOutcome" },
+          "account-delete": { "args": { "password": "string" }, "returns": "AccountOutcome" },
+          "account-export": { "args": {}, "returns": "{ ok: bool, cancelled?: bool, message?: string }" },
+          "account-reset": { "args": { "email": "string", "code": "string", "password": "string" }, "returns": "AccountOutcome" },
+          "profile-get": { "args": {}, "returns": "ProfileState" },
+          "profile-save": { "args": { "profile": "json" }, "returns": "ProfileState" },
+          "profile-avatar-path": { "args": { "file": "string?" }, "returns": "{ path: string | null }" }
+        }
+      }
+    }
+  },
+  "hostToUi": {
+    "discriminator": "type",
+    "messages": {
+      "hello": {
+        "fields": {
+          "version": "string?",
+          "tuning": "string?",
+          "picture": "string?",
+          "motion": "string?",
+          "timings": "json?",
+          "media": "string?",
+          "bounds": "WindowBounds?",
+          "fullscreen": "bool?",
+          "videoHwnd": "u64?",
+          "app": "AppInfoReply?",
+          "appInfo": "AppInfoReply?"
+        }
+      },
+      "reply": {
+        "fields": {
+          "id": "u32",
+          "ok": "bool",
+          "data": "json | null",
+          "error": "string?"
+        }
+      },
+      "prop": {
+        "fields": {
+          "name": "string (mpv observed property name)",
+          "value": "json | null"
+        }
+      },
+      "event": {
+        "fields": {
+          "name": "string (mpv event name: start-file, file-loaded, video-reconfig, audio-reconfig, playback-restart, end-file)",
+          "data": "json | null"
+        }
+      },
+      "tracks": {
+        "fields": {
+          "list": "MediaTrack[]"
+        }
+      },
+      "chapters": {
+        "fields": {
+          "list": "MediaChapter[]"
+        }
+      },
+      "value": {
+        "fields": {
+          "name": "string",
+          "value": "string | null"
+        }
+      },
+      "peek": {
+        "fields": {
+          "id": "u32?",
+          "t": "f64?",
+          "time": "f64?",
+          "at": "f64?",
+          "v": "i32?",
+          "none": "bool?",
+          "path": "string? (local cached JPEG path on disk)",
+          "jpg": "string? (optional base64 JPEG fallback)"
+        }
+      },
+      "picture": {
+        "fields": {
+          "text": "string (e.g. 'High quality · RTX Super Resolution · RTX Video HDR')"
+        }
+      },
+      "motion": {
+        "fields": {
+          "text": "string"
+        }
+      },
+      "playing": {
+        "fields": {
+          "title": "string?",
+          "started": "bool?"
+        }
+      },
+      "buffer": {
+        "fields": {
+          "wait": "f64",
+          "slow": "bool",
+          "link": "f64"
+        }
+      },
+      "timing": {
+        "fields": {
+          "timing": "{ what: string, ms: f64 }"
+        }
+      },
+      "video-glass": {
+        "fields": {
+          "ok": "bool"
+        }
+      },
+      "fullscreen": {
+        "fields": {
+          "on": "bool"
+        }
+      },
+      "update-progress": {
+        "aliases": ["update"],
+        "fields": {
+          "state": "string ('downloading' | 'installing' | 'failed')",
+          "percent": "i32?",
+          "message": "string?"
+        }
+      },
+      "synced": {
+        "fields": {
+          "items": "SyncItem[]"
+        }
+      },
+      "watch-synced": {
+        "fields": {}
+      },
+      "media-key": {
+        "fields": {
+          "key": "string ('next' | 'prev' | 'play' | 'pause' | 'toggle')"
+        }
+      },
+      "game": {
+        "fields": {
+          "on": "bool"
+        }
+      },
+      "streaming": {
+        "fields": {
+          "on": "bool"
+        }
+      },
+      "activate": {
+        "fields": {
+          "media": "string?"
+        }
+      }
+    }
+  },
+  "types": {
+    "GlassRect": {
+      "x": "f64",
+      "y": "f64",
+      "w": "f64",
+      "h": "f64",
+      "r": "f64",
+      "k": "i32",
+      "a": "f64"
+    },
+    "SyncItem": {
+      "type": "string",
+      "id": "string",
+      "body": "json | null"
+    },
+    "MediaTrack": {
+      "type": "string",
+      "id": "string",
+      "lang": "string?",
+      "title": "string?",
+      "codec": "string?",
+      "selected": "bool",
+      "external": "bool",
+      "forced": "bool",
+      "channels": "string?",
+      "profile": "string?",
+      "isDefault": "bool",
+      "hearing": "bool"
+    },
+    "MediaChapter": {
+      "title": "string?",
+      "time": "f64"
+    }
+  }
+}
