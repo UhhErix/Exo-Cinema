@@ -199,7 +199,7 @@ internal sealed partial class AppLog
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                if (e is DirectoryNotFoundException) _dirReady = false;
+                if (e is DirectoryNotFoundException) ResetMissingDirLocked();
             }
         }
     }
@@ -230,8 +230,15 @@ internal sealed partial class AppLog
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            if (e is DirectoryNotFoundException) _dirReady = false;
+            if (e is DirectoryNotFoundException) ResetMissingDirLocked();
         }
+    }
+
+    private void ResetMissingDirLocked()
+    {
+        _dirReady = false;
+        _fileStarted = false;
+        _flushedCount = 0;
     }
 
     private void EnsureDirLocked()
@@ -249,6 +256,8 @@ internal sealed partial class AppLog
         {
             _lines.RemoveRange(0, first);
             _bytes = SumBytes(_lines);
+            _fileStarted = false;
+            _flushedCount = 0;
         }
         WriteAtomicLocked();
     }

@@ -174,4 +174,68 @@ public sealed class AppLogTests
         Assert.True(Encoding.UTF8.GetByteCount(string.Join("\n", onDisk)) <= 4000);
         Assert.Empty(Directory.GetFiles(folder, "*.tmp.*"));
     }
+
+    [Fact]
+    public void Failed_compaction_rewrite_recovers_on_subsequent_writes_and_marks()
+    {
+        var folder = Folder();
+        var path = Path.Combine(folder, "app.log");
+        var log = new AppLog(path, maxBytes: 1_000_000, maxLines: 20);
+
+        for (var i = 0; i < 20; i++) log.Write($"entry-{i:D2}");
+        Assert.Equal(20, File.ReadAllLines(path).Length);
+
+        // Hold app.log exclusively so File.Move fails during the compaction rewrite.
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            log.Write("entry-20");
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp.*"));
+        }
+
+        // Verify the compaction rewrite actually failed while the file was locked.
+        var whileLocked = File.ReadAllLines(path);
+        Assert.Equal(20, whileLocked.Length);
+        Assert.Contains(whileLocked, l => l.EndsWith("entry-00", StringComparison.Ordinal));
+        Assert.DoesNotContain(whileLocked, l => l.EndsWith("entry-20", StringComparison.Ordinal));
+
+        // Subsequent under-cap Write/Mark must atomically rewrite the compacted log, then resume appending.
+        log.Write("entry-21");
+        log.Mark("after-lock", 12.3);
+
+        var onDisk = File.ReadAllLines(path);
+        Assert.Equal(17, onDisk.Length);
+        Assert.DoesNotContain(onDisk, l => l.EndsWith("entry-00", StringComparison.Ordinal));
+        Assert.DoesNotContain(onDisk, l => l.EndsWith("entry-05", StringComparison.Ordinal));
+        Assert.Contains(onDisk, l => l.EndsWith("entry-06", StringComparison.Ordinal));
+        Assert.Contains(onDisk, l => l.EndsWith("entry-20", StringComparison.Ordinal));
+        Assert.Contains(onDisk, l => l.EndsWith("entry-21", StringComparison.Ordinal));
+        Assert.Contains(onDisk, l => l.Contains("after-lock 12.3 ms", StringComparison.Ordinal));
+        Assert.Equal(onDisk, log.Tail(50).Split(Environment.NewLine));
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp.*"));
+    }
+
+    [Fact]
+    public void Missing_directory_recovery_rewrites_full_in_memory_log()
+    {
+        var folder = Path.Combine(Folder(), "transient");
+        var path = Path.Combine(folder, "app.log");
+        var log = new AppLog(path, maxBytes: 100_000, maxLines: 50);
+
+        log.Write("before-delete-1");
+        log.Write("before-delete-2");
+        Directory.Delete(folder, recursive: true);
+
+        // Hits DirectoryNotFoundException because _dirReady and _fileStarted were true.
+        log.Write("during-missing-dir");
+        // Recreates directory and rewrites all in-memory lines rather than appending only the tail.
+        log.Write("after-recreate");
+
+        var onDisk = File.ReadAllLines(path);
+        Assert.Equal(4, onDisk.Length);
+        Assert.Contains("before-delete-1", onDisk[0]);
+        Assert.Contains("before-delete-2", onDisk[1]);
+        Assert.Contains("during-missing-dir", onDisk[2]);
+        Assert.Contains("after-recreate", onDisk[3]);
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp.*"));
+    }
 }
