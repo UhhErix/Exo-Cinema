@@ -1,0 +1,22 @@
+<Project>
+  <Target Name="SetExoGitVersion" BeforeTargets="InitializeSourceControlInformation;GetAssemblyAttributes"
+          Condition="'$(Configuration)' == 'Debug'">
+    <Exec Command="git rev-parse --short HEAD"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMSBuild="true" StandardOutputImportance="low" StandardErrorImportance="low"
+          IgnoreStandardErrorWarningFormat="true" IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_GitSha" />
+    </Exec>
+    <Exec Command="git -c core.safecrlf=false diff --quiet"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          StandardErrorImportance="low" IgnoreStandardErrorWarningFormat="true" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_GitDirtyExitCode" />
+    </Exec>
+    <PropertyGroup>
+      <_GitSha>$(_GitSha.Trim())</_GitSha>
+      <_GitDirtySuffix Condition="'$(_GitDirtyExitCode)' != '0'">-dirty</_GitDirtySuffix>
+      <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+      <InformationalVersion Condition="'$(_GitSha)' != ''">$(Version)+$(_GitSha)$(_GitDirtySuffix)</InformationalVersion>
+    </PropertyGroup>
+  </Target>
+</Project>

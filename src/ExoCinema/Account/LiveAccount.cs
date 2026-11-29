@@ -24,7 +24,7 @@ internal static class LiveAccount
     internal static async Task<AccountOutcome> SignInAsync(string email, string password)
     {
         using var client = new ExoAccountClient();
-        var reply = await client.SignInAsync(email.Trim(), password, AccountDevice.Id(AppInfo.Data));
+        var reply = await client.SignInAsync(email.Trim(), password, AccountDevice.Id(AppInfo.Data), Current()?.DeviceToken);
         return Finish(reply, email.Trim());
     }
 
@@ -54,21 +54,27 @@ internal static class LiveAccount
         if (!reply.Ok || reply.Body is not JsonObject body) return Outcome(reply);
         var found = AccountDevices.Parse(body["sessions"] as JsonArray ?? []);
         var rows = new JsonArray();
-        foreach (var row in AccountDevices.Merge(found, AccountDevices.OfThisPc(AccountDevice.Id(AppInfo.Data))))
-            rows.Add(new JsonObject
+        foreach (var row in AccountDevices.Merge(found, AccountDevices.OfThisPc(AccountDevice.Id(AppInfo.Data), AppInfo.Data)))
+        {
+            var entry = new JsonObject
             {
                 ["device"] = row.Device,
                 ["created"] = row.Created,
                 ["lastUsed"] = row.LastUsed,
                 ["current"] = row.Current,
                 ["thisPc"] = row.ThisPc,
-            });
+            };
+            if (!string.IsNullOrWhiteSpace(row.Name)) entry["name"] = row.Name;
+            rows.Add(entry);
+        }
         return new JsonObject { ["ok"] = true, ["sessions"] = rows };
     }
 
     internal static async Task<AccountOutcome> RevokeAsync(string device)
     {
         if (Current() is not { } session) return new AccountOutcome(false, "Sign in first.", "signed-out", null, false, null);
+        if (AccountDevices.OfThisPc(AccountDevice.Id(AppInfo.Data), AppInfo.Data).Contains(device))
+            return new AccountOutcome(false, "Use Sign out to sign out of this PC.", "this-pc", null, false, null);
         using var client = new ExoAccountClient();
         return From(await client.RemoveSessionAsync(session.Token, device));
     }
@@ -77,7 +83,8 @@ internal static class LiveAccount
     {
         if (Current() is not { } session) return new AccountOutcome(false, "Sign in first.", "signed-out", null, false, null);
         using var client = new ExoAccountClient();
-        var reply = await client.ChangePasswordAsync(session.Token, current, next);
+        var reply = await client.ChangePasswordAsync(session.Token, current, next, session.DeviceToken);
+        KeepDeviceToken(AppInfo.Data, reply);
         // Other PCs are signed out; this PC keeps its token, so the session here stays as it is.
         return From(reply);
     }
@@ -86,8 +93,9 @@ internal static class LiveAccount
     {
         if (Current() is not { } session) return new AccountOutcome(false, "Sign in first.", "signed-out", null, false, null);
         using var client = new ExoAccountClient();
-        var reply = await client.NewRecoveryCodeAsync(session.Token, password);
+        var reply = await client.NewRecoveryCodeAsync(session.Token, password, session.DeviceToken);
         if (!reply.Ok) return From(reply);
+        KeepDeviceToken(AppInfo.Data, reply);
         var code = (reply.Body as JsonObject)?["recoveryCode"]?.GetValue<string>();
         return code is null ? From(new AccountReply(reply.Status, reply.Body, "bad-response", null)) : AccountOutcome.Done(code);
     }
@@ -96,7 +104,7 @@ internal static class LiveAccount
     {
         if (Current() is not { } session) return new AccountOutcome(false, "Sign in first.", "signed-out", null, false, null);
         using var client = new ExoAccountClient();
-        var reply = await client.DeleteAccountAsync(session.Token, password);
+        var reply = await client.DeleteAccountAsync(session.Token, password, session.DeviceToken);
         if (reply.Status == 204 || reply.Ok)
         {
             Store.Clear();
@@ -110,14 +118,20 @@ internal static class LiveAccount
     internal static async Task<AccountOutcome> ResetAsync(string email, string code, string password)
     {
         using var client = new ExoAccountClient();
-        return Finish(await client.ResetAsync(email.Trim(), code, password, AccountDevice.Id(AppInfo.Data)), email.Trim());
+        return Finish(await client.ResetAsync(email.Trim(), code, password, AccountDevice.Id(AppInfo.Data), Current()?.DeviceToken), email.Trim());
+    }
+
+    internal static void KeepDeviceToken(string dataDir, AccountReply reply)
+    {
+        if (!reply.Ok || reply.Body?["deviceToken"]?.GetValue<string>() is not { Length: > 0 } token) return;
+        new AccountSessionStore(dataDir).Update(session => session with { DeviceToken = token });
     }
 
     private static AccountOutcome Finish(AccountReply reply, string email)
     {
         var signIn = ExoAccountClient.ReadSignIn(reply);
         if (signIn is null) return From(reply);
-        Store.Save(new AccountSession(signIn.Token, signIn.AccountId, email));
+        Store.Save(new AccountSession(signIn.Token, signIn.AccountId, email, signIn.DeviceToken));
         return AccountOutcome.Done(signIn.RecoveryCode);
     }
 

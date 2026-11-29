@@ -67,13 +67,60 @@ internal sealed class PayloadManifest
     /// <summary>A relative path with forward slashes, plain names only: nothing rooted, no "..", no drive or stream colon.</summary>
     public static bool SafePath(string path)
     {
-        if (path.Length is 0 or > 240 || path.Contains('\\')) return false;
+        if (path.Length is 0 or > 240 || path.Contains('\\') || path.StartsWith('/') || path.EndsWith('/')) return false;
         foreach (var part in path.Split('/'))
         {
             if (part.Length == 0 || part is "." or ".." || part.EndsWith('.') || part.EndsWith(' ')) return false;
-            if (part.AsSpan().IndexOfAny(Invalid) >= 0 || part.Any(char.IsControl)) return false;
+            if (part.AsSpan().IndexOfAny(Invalid) >= 0 || part.Any(c => c < 0x20 || char.IsControl(c))) return false;
+            if (IsReservedWindowsName(part)) return false;
         }
         return true;
+    }
+
+    private static bool IsReservedWindowsName(string segment)
+    {
+        var dot = segment.IndexOf('.');
+        var stem = (dot >= 0 ? segment[..dot] : segment).TrimEnd(' ');
+        if (stem.Length is < 3 or > 4) return false;
+        var upper = stem.ToUpperInvariant();
+        if (upper is "CON" or "PRN" or "AUX" or "NUL") return true;
+        if (upper.Length == 4 && (upper.StartsWith("COM", StringComparison.Ordinal) || upper.StartsWith("LPT", StringComparison.Ordinal)))
+        {
+            var c = upper[3];
+            return c is (>= '1' and <= '9') or '\u00B9' or '\u00B2' or '\u00B3';
+        }
+        return false;
+    }
+
+    internal static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            if (!File.Exists(path) && !Directory.Exists(path)) return false;
+            return File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return true;
+        }
+    }
+
+    internal static bool HasReparseAncestor(string root, string candidate)
+    {
+        var fullRoot = System.IO.Path.GetFullPath(root).TrimEnd('\\');
+        var fullCandidate = System.IO.Path.GetFullPath(candidate).TrimEnd('\\');
+        if (IsReparsePoint(fullRoot)) return true;
+        if (string.Equals(fullCandidate, fullRoot, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!fullCandidate.StartsWith(fullRoot + "\\", StringComparison.OrdinalIgnoreCase)) return true;
+        var rel = fullCandidate[(fullRoot.Length + 1)..];
+        var current = fullRoot;
+        foreach (var part in rel.Split('\\'))
+        {
+            current = System.IO.Path.Combine(current, part);
+            if (!File.Exists(current) && !Directory.Exists(current)) break;
+            if (IsReparsePoint(current)) return true;
+        }
+        return false;
     }
 
     private static readonly char[] Invalid = [':', '*', '?', '"', '<', '>', '|'];
@@ -95,6 +142,7 @@ internal sealed class PayloadManifest
     {
         var root = System.IO.Path.GetFullPath(folder).TrimEnd('\\');
         if (!Directory.Exists(root)) return "the folder is missing";
+        if (IsReparsePoint(root)) return "a link is in the folder";
         var expected = new Dictionary<string, PayloadFile>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in Files) expected[f.Path] = f;
         var found = 0;
@@ -117,7 +165,7 @@ internal sealed class PayloadManifest
         }
         if (found != expected.Count) return "a file is missing";
         var own = System.IO.Path.Combine(root, FileName);
-        if (!File.Exists(own) || !File.ReadAllBytes(own).AsSpan().SequenceEqual(manifestBytes)) return "the file list in the folder isn't the release's";
+        if (!File.Exists(own) || IsReparsePoint(own) || !File.ReadAllBytes(own).AsSpan().SequenceEqual(manifestBytes)) return "the file list in the folder isn't the release's";
         return null;
     }
 }

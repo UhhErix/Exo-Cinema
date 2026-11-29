@@ -19,6 +19,7 @@ internal static partial class CrashReport
 {
     internal const string Endpoint = "https://reports.getexo.app/v1/report";
     internal const int MaxExcerpt = 8192;
+    internal const int MaxScrubInput = MaxExcerpt * 8;
     internal const int MaxPerDay = 5;
     internal const int MaxPending = 20;
     internal const string AppName = "cinema";
@@ -30,7 +31,6 @@ internal static partial class CrashReport
     internal static Func<HttpMessageHandler>? FakeTransport { get; set; }
 
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
-    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly object Gate = new();
     private static readonly List<string> Known = [];
     private static readonly HashSet<string> KeptThisRun = [];
@@ -50,7 +50,7 @@ internal static partial class CrashReport
     [GeneratedRegex(@"\\\\[^\s\\""'<>|]+(?:\\[^\r\n""'|()\[\]]*)?", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex SharePath();
 
-    [GeneratedRegex(@"(?<![A-Za-z0-9])/(?:home|Users|root)/[^\r\n""'|()\[\]]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 2000)]
+    [GeneratedRegex(@"/(?:home|Users|root)/[^\r\n""'|()\[\]]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex UnixHome();
 
     [GeneratedRegex(@"\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|gg|app|dev|local|lan|gl|tv|de|co|uk|us|xyz|ru|jp|me|edu|gov)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
@@ -69,7 +69,7 @@ internal static partial class CrashReport
     private static partial Regex ControlChar();
 
     // A three-part token (JWT-like) logged with no label; the same rule as the Launcher's log redaction.
-    [GeneratedRegex(@"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])", RegexOptions.CultureInvariant, 2000)]
+    [GeneratedRegex(@"[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{16,}", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex DottedToken();
 
     [GeneratedRegex(@"\d{9,}", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
@@ -278,29 +278,81 @@ internal static partial class CrashReport
     /// <summary>The personal parts out of a report's text: addresses and the secrets, paths, hosts and machine names, addresses, emails, ids.</summary>
     internal static string Scrub(string text, string userName, string profile, string machineName, IEnumerable<string> secrets)
     {
+        try
+        {
+            return ScrubCore(text, userName, profile, machineName, secrets);
+        }
+        catch (Exception ex) when (ex is RegexMatchTimeoutException or ArgumentException)
+        {
+            return "<redacted: scrub fallback>";
+        }
+    }
+
+    private static string ScrubCore(string text, string userName, string profile, string machineName, IEnumerable<string> secrets)
+    {
+        if (text.Length > MaxScrubInput) text = TailWindow(text, MaxScrubInput);
         // Control characters but tab and newline are refused by the service: take them out first, so a report never fails on one.
         text = ControlChar().Replace(text.Replace("\r", ""), "");
         foreach (var secret in Expand(secrets))
             text = Regex.Replace(text, Regex.Escape(secret), "<hidden>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, RegexTimeout);
         text = ReplaceUser(AppLog.Clean(text), userName, profile);
-        text = DottedToken().Replace(text, "<token>");
+        text = DottedToken().Replace(text, m => IsTokenWordChar(text, m.Index - 1) || IsTokenWordChar(text, m.Index + m.Length) ? m.Value : "<token>");
         text = Url().Replace(text, "<url>");
         text = SharePath().Replace(text, "<path>");
         text = WindowsPath().Replace(text, "<path>");
-        text = UnixHome().Replace(text, "<path>");
+        text = UnixHome().Replace(text, m => m.Index > 0 && char.IsAsciiLetterOrDigit(text[m.Index - 1]) ? m.Value : "<path>");
         text = Email().Replace(text, "<email>");
         text = GuidId().Replace(text, "<id>");
         text = IpAddress().Replace(text, "<address>");
         text = HostName().Replace(text, "<host>");
         if (machineName.Length >= 3)
-            text = Regex.Replace(text, $@"(?<![A-Za-z0-9-]){Regex.Escape(machineName)}(?![A-Za-z0-9-])", "<host>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout);
+            text = ReplaceWholeToken(text, machineName, "<host>", dashIsWordChar: true);
         return LongNumber().Replace(text, "<id>");
     }
+
+    private static bool IsTokenWordChar(string text, int index)
+    {
+        if ((uint)index >= (uint)text.Length) return false;
+        var ch = text[index];
+        return char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-';
+    }
+
+    internal static string ReplaceWholeToken(string text, string token, string replacement, bool dashIsWordChar)
+    {
+        if (text.Length == 0 || token.Length == 0) return text;
+        var idx = text.IndexOf(token, 0, StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return text;
+        var sb = new StringBuilder(text.Length);
+        var pos = 0;
+        while (idx >= 0)
+        {
+            var end = idx + token.Length;
+            var leftOk = idx == 0 || !IsWordChar(text[idx - 1], dashIsWordChar);
+            var rightOk = end == text.Length || !IsWordChar(text[end], dashIsWordChar);
+            if (leftOk && rightOk)
+            {
+                sb.Append(text, pos, idx - pos);
+                sb.Append(replacement);
+                pos = end;
+                idx = text.IndexOf(token, pos, StringComparison.OrdinalIgnoreCase);
+            }
+            else
+            {
+                idx = text.IndexOf(token, idx + 1, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        if (pos == 0) return text;
+        sb.Append(text, pos, text.Length - pos);
+        return sb.ToString();
+    }
+
+    private static bool IsWordChar(char ch, bool dashIsWordChar) =>
+        char.IsAsciiLetterOrDigit(ch) || (dashIsWordChar && ch == '-');
 
     private static string ReplaceUser(string text, string userName, string profile)
     {
         if (profile.Length > 3) text = text.Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
-        if (userName.Length >= 3) text = Regex.Replace(text, $@"(?<![A-Za-z0-9]){Regex.Escape(userName)}(?![A-Za-z0-9])", "<user>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout);
+        if (userName.Length >= 3) text = ReplaceWholeToken(text, userName, "<user>", dashIsWordChar: false);
         return text;
     }
 
@@ -362,20 +414,7 @@ internal static partial class CrashReport
 
     private static string StatePath(string folder) => Path.Combine(folder, "reports-state.json");
 
-    private static void WriteAtomic(string path, string content)
-    {
-        var temp = $"{path}.tmp.{Environment.ProcessId}.{Guid.NewGuid():N}";
-        try
-        {
-            File.WriteAllText(temp, content, Utf8NoBom);
-            File.Move(temp, path, overwrite: true);
-        }
-        finally
-        {
-            try { if (File.Exists(temp)) File.Delete(temp); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        }
-    }
+    private static void WriteAtomic(string path, string content) => AtomicFile.WriteAllText(path, content);
 
     private static void TryDelete(string path)
     {
@@ -413,12 +452,20 @@ internal static partial class CrashReport
     /// Test copies only: EXO_CINEMA_NO_REPORT_SEND=1 keeps every report on disk and sends none (a freeze's or a start's),
     /// so a live run on a test copy cannot send a stray report to the service.
     /// </summary>
-    internal static bool SendingOff => SendingOffFor(AppInfo.OwnData, Environment.GetEnvironmentVariable("EXO_CINEMA_NO_REPORT_SEND"), Environment.GetEnvironmentVariable("EXO_CINEMA_REPORT_SEND"));
+    internal static bool SendingOff => !MayLeave(
+        HostMode.IsDisposable || AppInfo.OwnData,
+        HostMode.TestRun,
+        FakeTransport is not null,
+        Environment.GetEnvironmentVariable("EXO_CINEMA_NO_REPORT_SEND"),
+        Environment.GetEnvironmentVariable("EXO_CINEMA_REPORT_SEND"));
 
     /// <summary>A test copy (its own data folder, EXO_CINEMA_DATA) sends nothing unless EXO_CINEMA_REPORT_SEND=1 asks for
     /// it: a test's freeze or crash is not a person's, and would count and alert as one. Any copy sends nothing with
     /// EXO_CINEMA_NO_REPORT_SEND=1.</summary>
     internal static bool SendingOffFor(bool testCopy, string? never, string? testSends) => never == "1" || testCopy && testSends != "1";
+
+    internal static bool MayLeave(bool disposable, bool testRun, bool hasFakeTransport, string? never, string? testSends) =>
+        (!testRun || hasFakeTransport) && !SendingOffFor(disposable, never, testSends);
 
     /// <summary>Tests only: a run starts with no signature kept.</summary>
     internal static void ForgetKeptThisRun()
@@ -539,10 +586,7 @@ internal static partial class CrashReport
     {
         try
         {
-            using var handler = FakeTransport is null
-                ? Egress.Checkpoint(Egress.Purpose.Reports, new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All })
-                : Egress.Checkpoint(Egress.Purpose.Reports, FakeTransport());
-            using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+            using var http = ExoHttp.Create(Egress.Purpose.Reports, TimeSpan.FromSeconds(15), FakeTransport is null ? new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All } : FakeTransport());
             using var content = new StringContent(ToJson(payload), Encoding.UTF8, "application/json");
             using var response = await http.PostAsync(Endpoint, content, ct).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.Accepted)

@@ -30,6 +30,8 @@ internal sealed class FileUpdater(string appFolder, string baseUrl, Func<string,
     public async Task<StagedUpdate> StageAsync(string version, long? setupBytes, Action<double> progress, CancellationToken ct = default)
     {
         var root = Root;
+        if (PayloadManifest.IsReparsePoint(root) || PayloadManifest.IsReparsePoint(_app))
+            throw new FileUpdateUnavailable("unsafe-path", "The app folder or its parent is a link.");
         // Failed, or started and never finished: either way this version is not tried the same way twice.
         if (UpdateState.Read(root) is { State: not UpdateState.Done } last && last.Version == version)
             throw new FileUpdateUnavailable("failed-before", "This version's files didn't go in last time, so Setup is used.");
@@ -89,6 +91,8 @@ internal sealed class FileUpdater(string appFolder, string baseUrl, Func<string,
                 foreach (var (file, source) in plan.Reuse)
                 {
                     ct.ThrowIfCancellationRequested();
+                    if (PayloadManifest.HasReparseAncestor(_app, source))
+                        throw new FileUpdateUnavailable("unsafe-path", "An installed file path contains a link.");
                     if (CopyHashed(source, Place(incoming, file.Path), file.Size) != file.Sha256)
                         throw new FileUpdateUnavailable("changed-underneath", "An installed file changed while the update was being put together.");
                     Add(file.Size);
@@ -97,9 +101,10 @@ internal sealed class FileUpdater(string appFolder, string baseUrl, Func<string,
                 foreach (var extra in PayloadManifest.InstallExtras)
                 {
                     var from = Path.Combine(_app, extra);
-                    if (extra != PayloadManifest.FileName && File.Exists(from)) File.Copy(from, Path.Combine(incoming, extra));
+                    if (extra != PayloadManifest.FileName && File.Exists(from) && !PayloadManifest.IsReparsePoint(from))
+                        File.Copy(from, Place(incoming, extra));
                 }
-                File.WriteAllBytes(Path.Combine(incoming, PayloadManifest.FileName), manifestBytes);
+                AtomicFile.WriteAllBytes(Path.Combine(incoming, PayloadManifest.FileName), manifestBytes);
                 // The whole staged folder against the release's list: every file, its size and SHA-256, nothing extra.
                 if (target.Mismatch(incoming, manifestBytes) is { } wrong)
                     throw new FileUpdateUnavailable("staged-mismatch", $"The new files didn't check out: {wrong}.");
@@ -168,11 +173,37 @@ internal sealed class FileUpdater(string appFolder, string baseUrl, Func<string,
     }
 
     // The staged place for a release path. Paths were checked when the list was read; this holds them inside the folder anyway.
-    private static string Place(string incoming, string relative)
+    internal static string Place(string incoming, string relative)
     {
-        var path = Path.GetFullPath(Path.Combine(incoming, relative.Replace('/', '\\')));
-        if (!path.StartsWith(incoming + "\\", StringComparison.OrdinalIgnoreCase)) throw new FileUpdateUnavailable("bad-file-list", "A file's path leaves the app folder.");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (!PayloadManifest.SafePath(relative))
+            throw new FileUpdateUnavailable("bad-file-list", "A file's path is not a safe relative path.");
+        var root = Path.GetFullPath(incoming).TrimEnd('\\');
+        if (PayloadManifest.IsReparsePoint(root))
+            throw new FileUpdateUnavailable("unsafe-path", "The staging folder is a link.");
+        var segments = relative.Split('/');
+        var current = root;
+        for (var i = 0; i < segments.Length - 1; i++)
+        {
+            current = Path.Combine(current, segments[i]);
+            if (File.Exists(current))
+                throw new FileUpdateUnavailable("unsafe-path", "A file stands where a folder should be.");
+            if (Directory.Exists(current))
+            {
+                if (PayloadManifest.IsReparsePoint(current))
+                    throw new FileUpdateUnavailable("unsafe-path", "A link is in the staging folder.");
+            }
+            else
+            {
+                Directory.CreateDirectory(current);
+                if (PayloadManifest.IsReparsePoint(current))
+                    throw new FileUpdateUnavailable("unsafe-path", "A link is in the staging folder.");
+            }
+        }
+        var path = Path.GetFullPath(Path.Combine(current, segments[^1]));
+        if (!path.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase))
+            throw new FileUpdateUnavailable("bad-file-list", "A file's path leaves the app folder.");
+        if ((File.Exists(path) || Directory.Exists(path)) && PayloadManifest.IsReparsePoint(path))
+            throw new FileUpdateUnavailable("unsafe-path", "A target file in the staging folder is a link.");
         return path;
     }
 
@@ -204,8 +235,42 @@ internal sealed class FileUpdater(string appFolder, string baseUrl, Func<string,
 
     public static void TryDelete(string folder)
     {
-        try { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+        try { SafeDeleteDirectory(folder); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    internal static void SafeDeleteDirectory(string folder)
+    {
+        if (!Directory.Exists(folder)) return;
+        if (PayloadManifest.IsReparsePoint(folder))
+        {
+            Directory.Delete(folder, recursive: false);
+            return;
+        }
+        var dirs = new Stack<(string Path, bool Expanded)>();
+        dirs.Push((folder, false));
+        while (dirs.Count > 0)
+        {
+            var (current, expanded) = dirs.Pop();
+            if (expanded)
+            {
+                Directory.Delete(current, recursive: false);
+                continue;
+            }
+            dirs.Push((current, true));
+            foreach (var entry in Directory.EnumerateFileSystemEntries(current))
+            {
+                var attrs = File.GetAttributes(entry);
+                if (attrs.HasFlag(FileAttributes.ReparsePoint))
+                {
+                    if (attrs.HasFlag(FileAttributes.Directory)) Directory.Delete(entry, recursive: false);
+                    else File.Delete(entry);
+                    continue;
+                }
+                if (attrs.HasFlag(FileAttributes.Directory)) dirs.Push((entry, false));
+                else File.Delete(entry);
+            }
+        }
     }
 
     /// <summary>The errors that mean "use Setup instead": nothing installed was changed when one of these is thrown.</summary>

@@ -1,20 +1,33 @@
 version: 2
+# Every dependency stays on its newest stable release, majors included. One grouped pull request per ecosystem a day;
+# .github/workflows/dependabot-merge.yml merges it once every check has passed. A hold needs a reason written here.
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: daily
+    groups:
+      actions:
+        patterns: ["*"]
   - package-ecosystem: nuget
     directories:
       - "/src/*"
       - "/tests/*"
       - "/tools/*"
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    ignore:
-      - dependency-name: "System.Security.Cryptography.ProtectedData"
-        versions: [">= 11.0.0"]
+      interval: daily
+    open-pull-requests-limit: 10
     groups:
-      nuget-minor-and-patch:
-        update-types: [minor, patch]
+      nuget:
+        patterns: ["*"]
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: daily
+  - package-ecosystem: pip
+    directory: "/.github/security"
+    schedule:
+      interval: daily
+    groups:
+      semgrep:
+        patterns: ["*"]

@@ -16,9 +16,25 @@ public static class Program
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SetCurrentProcessExplicitAppUserModelID(string appID);
 
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint uMode);
+
+    private const uint ErrorModeNoDialogs = 0x0001 | 0x0002 | 0x8000;
+
     [STAThread]
     public static void Main(string[] args)
     {
+        SetErrorMode(ErrorModeNoDialogs);
+        if (!WindowsRequirement.Supports(Environment.OSVersion.Version.Build))
+        {
+            WindowsRequirement.Refuse();
+            return;
+        }
+        NativeProcessSecurity.HardenDllSearch();
+        ThreadPool.GetMinThreads(out var workers, out var io);
+        ThreadPool.SetMinThreads(Math.Max(workers, 32), Math.Max(io, 16));
+        AppDomain.CurrentDomain.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromSeconds(5));
+
         try { SetCurrentProcessExplicitAppUserModelID(AppUserModelId); } catch { }
 
         // Custom-main WinUI apps must initialize WinRT wrappers before the first Windows App SDK API.

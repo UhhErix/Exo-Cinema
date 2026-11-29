@@ -20,13 +20,12 @@ internal sealed class JellyfinClient
     // API refuses to name the rest of what the old list asked for).
     private const string Fields = "Overview,Genres";
 
-    private static readonly HttpClient Http = new(Net.Egress.Checkpoint(Net.Egress.Purpose.Server, new SocketsHttpHandler
+    private static readonly HttpClient Http = Net.ExoHttp.Create(Net.Egress.Purpose.Server, TimeSpan.FromSeconds(20), new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
         AutomaticDecompression = DecompressionMethods.All,
         PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-    }))
-    { Timeout = TimeSpan.FromSeconds(20) };
+    });
 
     public string Server { get; }
     public string DeviceId { get; }

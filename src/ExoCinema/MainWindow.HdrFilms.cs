@@ -67,6 +67,7 @@ public sealed partial class MainWindow
 
     private void SwitchFilmHdrOn(MpvPlayer? mpv, bool held, bool sdrToHdr)
     {
+        if (HostMode.IsDisposable) return;
         var screen = DisplayHdr.ForWindow(_hwnd);
         var gaming = GameRunning();
         if (!HdrFilms.ShouldSwitchOn(titleIsHdr: true, screenSupportsHdr: screen?.Supported == true, screenHdrOn: screen?.Enabled == true, gameRunning: gaming))
@@ -80,8 +81,7 @@ public sealed partial class MainWindow
         {
             var ramp = DisplayHdr.ReadRamp(screen!.GdiName);
             // The marker goes down before the switch, so a crash between the two still gets HDR turned off at the next start.
-            Directory.CreateDirectory(AppInfo.Data);
-            File.WriteAllText(FilmMarkerPath, HdrFilms.MarkerJson(screen.DevicePath, screen.GdiName));
+            AtomicFile.WriteAllText(FilmMarkerPath, HdrFilms.MarkerJson(screen.DevicePath, screen.GdiName));
             if (!DisplayHdr.Set(screen, true))
             {
                 DeleteFilmMarker();
@@ -220,6 +220,7 @@ public sealed partial class MainWindow
     /// <summary>At start: a marker from a run that ended without switching HDR back turns it off, if that screen is still in HDR.</summary>
     private void RecoverFilmHdr()
     {
+        if (HostMode.IsDisposable) return;
         try
         {
             if (!File.Exists(FilmMarkerPath)) return;

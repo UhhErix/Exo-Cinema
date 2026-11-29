@@ -1,13 +1,14 @@
 # Exo Cinema — agent instructions
 
-Exo Cinema plays the films and shows on your Jellyfin server in Exo's look, on Windows 11 x64: a WinUI 3 / .NET 10 host, libmpv drawing the picture, and one WebView2 page over it. [`docs/BUILDING.md`](docs/BUILDING.md) maps the source; read it before changing anything.
+Exo Cinema plays the films and shows on your Jellyfin server in Exo's look, on Windows 11 x64: a WinUI 3 / .NET 11 host, libmpv drawing the picture, and one WebView2 page over it. [`docs/BUILDING.md`](docs/BUILDING.md) maps the source; read it before changing anything.
 
 ## Rules
 
 - Jellyfin only: the library, its pictures and playback reports come from the one server you signed in to. No other sources, catalogs or picture hosts.
-- Every place Exo Cinema connects passes `src/ExoCinema/Net/Egress.cs`, and each fixed destination is named in `PRIVACY.md` (`EgressTests` checks). A new host needs both.
+- Every place Exo Cinema connects goes through `src/ExoCinema/Net/ExoHttp.cs` (`ExoHttp.Create` / `ExoHttp.CreateInvoker`) and `src/ExoCinema/Net/Egress.cs`; raw `new HttpClient(...)` and `Process.Kill` are build errors via `BannedSymbols.txt`. Each fixed destination is named in `PRIVACY.md` (`EgressTests` checks). A new host needs both.
 - No secrets, tokens, server addresses or user names in commits. Test data stays synthetic (`SECURITY-SCRUB.md`).
-- The look is Exo Launcher's: its [`DESIGN.md`](https://github.com/UhhErix/Exo-Launcher/blob/main/apps/launcher/DESIGN.md) (a map; the full rules are `apps/launcher/.impeccable/design-full.md`) and the `exo-design` skill in Exo-Launcher's `apps/launcher/.agents/skills/`. Words in the app are plain and short; no hint lines under controls.
+- No new prose comments in code: new/cleaned files allow 0 prose comments and legacy files follow the shrinking ratchet enforced by `node tools/check-comments.mjs` (`tools/comments-ratchet.json`).
+- The look follows [`docs/DESIGN.md`](docs/DESIGN.md) (AMOLED Obsidian Void palette, adaptive liquid glass, motion, and typography/iconography). Words in the app are plain and short; no hint lines under controls.
 - `libmpv-2.dll` is not in the repository; `lib/mpv/SOURCE.txt` names the build and its hash.
 
 ## Build and test
@@ -18,9 +19,12 @@ From the repository root (the .NET SDK is pinned in `global.json`):
 dotnet build src/ExoCinema/ExoCinema.csproj -c Release -p:Platform=x64
 dotnet test --project tests/ExoCinema.Tests -c Release -p:Platform=x64
 node --test tests/
+node tools/check-comments.mjs
 ```
 
-`EXO_CINEMA_DATA` points a copy at its own data folder so it never touches an installed Exo Cinema; the tests set it themselves.
+For cached Release publishing and headless smoke checks, run `pwsh -NoProfile -File tools/Build-Cinema.ps1 -Smoke`.
+
+`EXO_CINEMA_DATA` points a copy at its own data folder so it never touches an installed Exo Cinema; the tests set it themselves (`HostMode.TestRun` / `HostMode.IsDisposable`).
 
 ## Verify and ship
 

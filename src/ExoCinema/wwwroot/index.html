@@ -22,11 +22,11 @@
   <div id="app">
     <!-- The Bar, as Exo Launcher's (TitleBar.tsx): Search (Ctrl+K), the libraries, and Tools with the window controls. -->
     <header class="bar">
-      <button class="exo-glass bar-search" id="openSearch" type="button" aria-label="Search" aria-keyshortcuts="Control+K">
+      <button class="exo-glass bar-search" id="openSearch" data-glass-backdrop="black" type="button" aria-label="Search" aria-keyshortcuts="Control+K">
         <img class="bar-mark" src="mark.svg" width="20" height="20" alt="" draggable="false"><span>Search</span>
       </button>
-      <nav class="exo-glass rooms" id="rooms" aria-label="Libraries"></nav>
-      <div class="exo-glass tools">
+      <nav class="exo-glass rooms" id="rooms" data-glass-backdrop="black" aria-label="Libraries"></nav>
+      <div class="exo-glass tools" data-glass-backdrop="black">
         <button class="tool-btn profile-btn" id="profileBtn" type="button" aria-label="Settings"><span class="avatar" id="avatar"></span></button>
         <span class="window-controls" data-window-controls></span>
       </div>

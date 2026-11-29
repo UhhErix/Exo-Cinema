@@ -53,20 +53,23 @@ internal sealed class ArtCache
     }
 
     // Pictures are the signed-in server's and no one else's: a redirect anywhere else is refused at the checkpoint.
-    private static readonly HttpClient ServerHttp = new(Net.Egress.Checkpoint(Net.Egress.Purpose.Server, new SocketsHttpHandler
+    private static readonly HttpClient ServerHttp = CreateServerHttp();
+
+    private static HttpClient CreateServerHttp()
     {
-        PooledConnectionLifetime = TimeSpan.FromMinutes(10),
-        MaxConnectionsPerServer = 32,
-        EnableMultipleHttp2Connections = true,
-        AutomaticDecompression = DecompressionMethods.All,
-        // A redirect is followed here, one hop at a time, each through Egress for where it leads.
-        AllowAutoRedirect = false,
-    }))
-    {
-        Timeout = TimeSpan.FromSeconds(45),
-        DefaultRequestVersion = HttpVersion.Version20,
-        DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
-    };
+        var http = Net.ExoHttp.Create(Net.Egress.Purpose.Server, TimeSpan.FromSeconds(45), new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+            MaxConnectionsPerServer = 32,
+            EnableMultipleHttp2Connections = true,
+            AutomaticDecompression = DecompressionMethods.All,
+            // A redirect is followed here, one hop at a time, each through Egress for where it leads.
+            AllowAutoRedirect = false,
+        });
+        http.DefaultRequestVersion = HttpVersion.Version20;
+        http.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
+        return http;
+    }
 
     private readonly ConcurrentDictionary<string, Lazy<Task<byte[]?>>> _inFlight = new();
     private readonly CoreWebView2Environment _env;
@@ -202,15 +205,12 @@ internal sealed class ArtCache
 
     private static async Task WriteCacheFileAsync(string path, byte[] bytes)
     {
-        var tmp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         try
         {
-            await File.WriteAllBytesAsync(tmp, bytes).ConfigureAwait(false);
-            File.Move(tmp, path, overwrite: true);
+            await AtomicFile.WriteAllBytesAsync(path, bytes).ConfigureAwait(false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 

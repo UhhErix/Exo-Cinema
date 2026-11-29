@@ -36,7 +36,7 @@ internal static class LinkSpeed
         if (mbps is <= 0.1 or > 10_000) return;
         _last = Next(_last, mbps, nowMs);
         var (value, at) = _last.Value;
-        try { File.WriteAllText(FilePath, JsonSerializer.Serialize(new Stored(value, at))); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        try { AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(new Stored(value, at))); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
     /// <summary>The new stored measure: a running average with the old one while it is fresh, the new one alone once it is not.</summary>

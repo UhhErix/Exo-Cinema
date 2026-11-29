@@ -102,7 +102,7 @@ public sealed partial class EgressTests
         AppLog.Shared = new AppLog(Path.Combine(folder, "app.log"));
         try
         {
-            using var client = new HttpClient(Egress.Checkpoint(Egress.Purpose.Reports, new ThrowingHandler()));
+            using var client = ExoHttp.Create(Egress.Purpose.Reports, TimeSpan.FromSeconds(10), new ThrowingHandler());
             await Assert.ThrowsAsync<Egress.Refusal>(() => client.GetAsync("https://evil.example/secret-path?token=1", TestContext.Current.CancellationToken));
             var lines = AppLog.Shared.Tail(100);
             Assert.Contains("egress: refused a reports request", lines);
@@ -149,21 +149,35 @@ public sealed partial class EgressTests
     [Fact]
     public void Every_web_client_in_the_app_is_made_through_the_checkpoint()
     {
-        var sources = Directory.EnumerateFiles(Path.Combine(Repo(), "src", "ExoCinema"), "*.cs", SearchOption.AllDirectories)
+        var app = Path.Combine(Repo(), "src", "ExoCinema");
+        var sources = Directory.EnumerateFiles(app, "*.cs", SearchOption.AllDirectories)
             .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
         var made = 0;
+        var exoHttpChecks = false;
         foreach (var file in sources)
+        {
+            var rel = Path.GetRelativePath(app, file).Replace('\\', '/');
             foreach (var line in File.ReadLines(file))
             {
+                if (rel == "Net/ExoHttp.cs")
+                {
+                    if (line.Contains("Egress.Checkpoint(", StringComparison.Ordinal)) exoHttpChecks = true;
+                    continue;
+                }
+                if (line.Contains("ExoHttp.Create(", StringComparison.Ordinal) || line.Contains("ExoHttp.CreateInvoker(", StringComparison.Ordinal))
+                    made++;
                 if (line.Contains("new SocketsHttpHandler") || line.Contains("new HttpClientHandler"))
                 {
-                    made++;
-                    Assert.True(line.Contains("Egress.Checkpoint("), $"{Path.GetFileName(file)} makes a web client that skips Net/Egress.cs: {line.Trim()}");
+                    Assert.True(
+                        line.Contains("Egress.Checkpoint(", StringComparison.Ordinal) || line.Contains("ExoHttp.Create", StringComparison.Ordinal),
+                        $"{Path.GetFileName(file)} makes a web client that skips Net/Egress.cs: {line.Trim()}");
                 }
                 Assert.False(BareClient().IsMatch(line), $"{Path.GetFileName(file)} makes a web client with .NET's own handler: {line.Trim()}");
                 // No socket of its own either: the only one the app ever made was the mailbox's, gone in 1.5.
                 Assert.False(line.Contains("new ClientWebSocket"), $"{Path.GetFileName(file)} opens a socket that skips Net/Egress.cs: {line.Trim()}");
             }
+        }
+        Assert.True(exoHttpChecks, "Net/ExoHttp.cs must route every client through Egress.Checkpoint");
         Assert.True(made >= 7, $"only {made} web clients found: the scan isn't seeing the app");
     }
 

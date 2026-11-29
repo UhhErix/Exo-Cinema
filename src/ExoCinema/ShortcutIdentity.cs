@@ -14,6 +14,7 @@ internal static partial class ShortcutIdentity
 {
     public static int Stamp()
     {
+        if (HostMode.IsDisposable) return 0;
         var exe = Environment.ProcessPath;
         if (exe is null) return 0;
         var stamped = 0;

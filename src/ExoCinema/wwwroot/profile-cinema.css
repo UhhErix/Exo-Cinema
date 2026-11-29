@@ -150,19 +150,25 @@
 :root[data-exo-motion="reduce"] .exo-profile-opening * { animation: none !important; }
 :root[data-exo-motion="reduce"] .exo-profile-opening.is-leaving { opacity: 0; }
 
-/* The page's buttons sit over the banner, whatever the person made it: the deeper dim of Exo's badges over art, as
-   Exo Launcher's glass.css lists them (its badges-over-art list), so their words read over a white banner. Exo
-   Launcher's profile.css gives the white one its hairline. Solid (Settings › Look) has no glass: its plain dark fill. */
+@media (prefers-reduced-motion: reduce) {
+  .exo-profile-opening,
+  .exo-profile-opening * { animation: none !important; }
+  .exo-profile-opening.is-leaving { opacity: 0; }
+}
+
 .exo-profile-page-actions .set-btn:not(.is-primary) {
-  background: transparent;
-  backdrop-filter: blur(10px) brightness(0.34) contrast(0.9) saturate(1.6);
-  box-shadow: none;
+  background: var(--glassy-control-media);
+  backdrop-filter: var(--exo-control-glass-media);
+  -webkit-backdrop-filter: var(--exo-control-glass-media);
+  box-shadow: var(--glassy-ring-media);
   text-shadow: none;
 }
 
 :root[data-material="solid"] .exo-profile-page-actions .set-btn:not(.is-primary) {
   background: var(--exo-solid-fill);
   backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--exo-glass-rim);
 }
 
 /* Customize's two tabs are Settings' segmented capsule, the one open lit. */

@@ -9,11 +9,9 @@ namespace ExoCinema.Net;
 /// </summary>
 internal static class StreamProbe
 {
-    private static readonly HttpClient Head = new(Egress.Checkpoint(Egress.Purpose.Stream, new SocketsHttpHandler { AllowAutoRedirect = false }))
-    { Timeout = TimeSpan.FromSeconds(10) };
+    private static readonly HttpClient Head = ExoHttp.Create(Egress.Purpose.Stream, TimeSpan.FromSeconds(10), new SocketsHttpHandler { AllowAutoRedirect = false });
 
-    private static readonly HttpClient Ranges = new(Egress.Checkpoint(Egress.Purpose.Stream, new SocketsHttpHandler { MaxAutomaticRedirections = 5 }))
-    { Timeout = TimeSpan.FromSeconds(10) };
+    private static readonly HttpClient Ranges = ExoHttp.Create(Egress.Purpose.Stream, TimeSpan.FromSeconds(10), new SocketsHttpHandler { MaxAutomaticRedirections = 5 });
 
     /// <summary>
     /// The notice a refused link plays (some hosts tie a link to the connection that asked for it and answer anyone else

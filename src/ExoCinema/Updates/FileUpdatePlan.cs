@@ -35,19 +35,28 @@ internal sealed class FileUpdatePlan
         var have = new Dictionary<string, string>(StringComparer.Ordinal); // size:sha256 -> installed file
         var samePath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // relative path -> size:sha256
         var removed = new List<string>();
-        if (Directory.Exists(root))
+        if (Directory.Exists(root) && !PayloadManifest.IsReparsePoint(root))
         {
-            foreach (var file in new DirectoryInfo(root).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
+            var pending = new Stack<string>();
+            pending.Push(root);
+            while (pending.Count > 0)
             {
-                var relative = file.FullName[(root.Length + 1)..].Replace('\\', '/');
-                if (PayloadManifest.InstallExtras.Contains(relative, StringComparer.OrdinalIgnoreCase)) continue;
-                if (!wanted.Contains(relative)) removed.Add(relative);
-                if (!sizes.Contains(file.Length)) continue;
-                string key;
-                try { key = $"{file.Length}:{PayloadManifest.Sha256Of(file.FullName)}"; }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; } // unreadable: downloaded instead
-                samePath[relative] = key;
-                have.TryAdd(key, file.FullName);
+                var currentDir = pending.Pop();
+                foreach (var entry in new DirectoryInfo(currentDir).EnumerateFileSystemInfos())
+                {
+                    if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+                    if (entry is DirectoryInfo) { pending.Push(entry.FullName); continue; }
+                    if (entry is not FileInfo file) continue;
+                    var relative = file.FullName[(root.Length + 1)..].Replace('\\', '/');
+                    if (PayloadManifest.InstallExtras.Contains(relative, StringComparer.OrdinalIgnoreCase)) continue;
+                    if (!wanted.Contains(relative)) removed.Add(relative);
+                    if (!sizes.Contains(file.Length)) continue;
+                    string key;
+                    try { key = $"{file.Length}:{PayloadManifest.Sha256Of(file.FullName)}"; }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; } // unreadable: downloaded instead
+                    samePath[relative] = key;
+                    have.TryAdd(key, file.FullName);
+                }
             }
         }
         var reuse = new List<(PayloadFile, string)>();

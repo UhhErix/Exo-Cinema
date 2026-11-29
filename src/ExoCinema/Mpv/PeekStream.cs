@@ -43,14 +43,14 @@ internal sealed unsafe class PeekStream : IDisposable
     private readonly string? _auth;
     private Uri? _landed; // where the link redirected to
     // A connection of its own, closed with the stream: letting go of the video lets go of the host.
-    private readonly HttpMessageInvoker _http = new(Net.Egress.Checkpoint(Net.Egress.Purpose.Stream, new SocketsHttpHandler
+    private readonly HttpMessageInvoker _http = Net.ExoHttp.CreateInvoker(Net.Egress.Purpose.Stream, new SocketsHttpHandler
     {
         MaxConnectionsPerServer = 1,
         ConnectTimeout = TimeSpan.FromSeconds(10),
         PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30),
         AutomaticDecompression = DecompressionMethods.None,
         UseCookies = false,
-    }));
+    });
     private readonly CancellationTokenSource _cancel = new();
     private long _size = -1, _pos;
     private byte[] _piece = [];

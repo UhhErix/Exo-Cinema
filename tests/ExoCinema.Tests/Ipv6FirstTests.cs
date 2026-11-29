@@ -39,7 +39,7 @@ public sealed class Ipv6FirstTests
         listener.Listen();
         var port = ((IPEndPoint)listener.LocalEndPoint!).Port;
         using var handler = new SocketsHttpHandler { ConnectCallback = Ipv6First.ConnectAsync };
-        using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+        using var http = ExoHttp.Create(Egress.Purpose.Stream, TimeSpan.FromSeconds(10), handler);
         var ct = TestContext.Current.CancellationToken;
         var accept = listener.AcceptAsync(ct).AsTask();
         var ask = http.GetAsync($"http://localhost:{port}/", ct);

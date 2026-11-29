@@ -278,20 +278,17 @@ internal sealed partial class AppLog
         return total;
     }
 
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
     private void WriteAtomicLocked()
     {
-        var temp = $"{_path}.tmp.{Environment.ProcessId}.{Guid.NewGuid():N}";
-        try
+        AtomicFile.Write(_path, stream =>
         {
-            File.WriteAllLines(temp, _lines);
-            File.Move(temp, _path, overwrite: true);
-            _fileStarted = true;
-            _flushedCount = _lines.Count;
-        }
-        finally
-        {
-            try { if (File.Exists(temp)) File.Delete(temp); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        }
+            using var writer = new StreamWriter(stream, Utf8NoBom, bufferSize: 4096, leaveOpen: true);
+            foreach (var line in _lines) writer.WriteLine(line);
+            writer.Flush();
+        });
+        _fileStarted = true;
+        _flushedCount = _lines.Count;
     }
 }

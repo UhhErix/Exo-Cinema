@@ -1,24 +1,52 @@
 name: Cinema CI
 
 on:
+  # Every pull request, with no path filter: `.NET & UI tests` is a required check, so a PR that skipped it could never merge.
   pull_request:
   push:
     branches: [main]
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: cinema-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  comment-ratchet:
+    name: Comment ratchet
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Comment ratchet check
+        run: node tools/check-comments.mjs
+
   test:
     name: .NET & UI tests
     runs-on: windows-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+      DOTNET_NOLOGO: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -28,15 +56,26 @@ jobs:
         with:
           global-json-file: global.json
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'global.json') }}
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
           restore-keys: |
             ${{ runner.os }}-nuget-
 
       - name: JS tests
         run: node --test tests/*.test.mjs
 
-      - name: .NET tests
-        run: dotnet test tests/ExoCinema.Tests/ExoCinema.Tests.csproj -p:Platform=x64 -nologo
+      - name: .NET Release build
+        run: dotnet build src/ExoCinema/ExoCinema.csproj -c Release -p:Platform=x64 -nologo
+
+      - name: .NET Release tests
+        run: dotnet test --project tests/ExoCinema.Tests/ExoCinema.Tests.csproj -c Release -p:Platform=x64 -nologo
+
+      - name: Save cache (main only)
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}

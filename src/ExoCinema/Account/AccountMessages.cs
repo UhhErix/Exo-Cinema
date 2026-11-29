@@ -20,8 +20,10 @@ internal static class AccountMessages
         ["slow-down"] = "Too many attempts. Wait a minute and try again.",
         ["signed-out"] = "Your session ended. Sign in again to keep syncing.",
         ["account-full"] = "Your sync storage is full. Your data stays on this PC.",
+        ["busy"] = "Exo's account service is busy. Try again in a moment.",
         ["server-error"] = "Exo's account service can't be reached right now. Try again later.",
         ["not-configured"] = "Exo's account service can't be reached right now. Try again later.",
+        ["keyring-mismatch"] = "Exo's account service has a problem. Try again later.",
     };
 
     /// <summary>Codes a screen can show: each has its own sentence above. locked is shown through <see cref="Locked"/>.</summary>
@@ -48,6 +50,12 @@ internal sealed record AccountOutcome(bool Ok, string Message, string? Error, in
 
     internal static AccountOutcome From(AccountReply reply)
     {
+        if (reply.Error == ExoAccountClient.TestHostRefusedError)
+            return new AccountOutcome(false, HostMode.Refusal, reply.Error, null, false, null);
+        if (reply.Error == "keyring-mismatch")
+            return new AccountOutcome(false, AccountMessages.For(reply.Error), reply.Error, null, false, null);
+        if (reply.Status == 503 && reply.Error == "busy")
+            return new AccountOutcome(false, AccountMessages.For("busy"), "busy", reply.RetryAfterSeconds, false, null);
         if (reply.Unreachable || reply.Status >= 500) return new AccountOutcome(false, "Can't reach Exo's account service.", reply.Error, null, true, null);
         if (reply.Error == "locked") return new AccountOutcome(false, AccountMessages.Locked(reply.RetryAfterSeconds ?? 60), "locked", reply.RetryAfterSeconds ?? 60, false, null);
         if (reply.Error is null || AccountMessages.Shown.Contains(reply.Error)) return new AccountOutcome(false, AccountMessages.For(reply.Error), reply.Error, null, false, null);

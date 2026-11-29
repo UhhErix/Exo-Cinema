@@ -839,6 +839,7 @@ function placeSources(menu, from) {
   menu.style.left = `${left}px`
   menu.style.top = `${below ? Math.min(r.bottom + 8, innerHeight - gap - m.height) : r.top - 8 - m.height}px`
   menu.style.transformOrigin = `${left === r.left ? 'left' : 'center'} ${below ? 'top' : 'bottom'}`
+  queueAdaptiveGlass()
 }
 
 window.addEventListener('exo:notice', (e) => toast(e.detail, true))
@@ -989,6 +990,44 @@ onHost((m) => { if (m.type === 'page-zoom') { window.exoPageZoom = m.zoom; setHa
 function setHair() { document.documentElement.style.setProperty('--exo-hair', `${1 / (dpr() || 1)}px`) }
 setHair()
 addEventListener('resize', setHair)
+
+function glassBackdropForRect(rect, mediaRects) {
+  if (!rect || rect.width <= 0 || rect.height <= 0 || !mediaRects?.length) return 'black'
+  for (const m of mediaRects) {
+    if (!m || m.width <= 0 || m.height <= 0) continue
+    if (rect.left < m.right && rect.right > m.left && rect.top < m.bottom && rect.bottom > m.top) return 'media'
+  }
+  return 'black'
+}
+
+let adaptiveGlassFrame = 0
+function updateAdaptiveGlass() {
+  adaptiveGlassFrame = 0
+  const body = $('settingsBody')
+  if (body && settingsOpen()) body.classList.toggle('is-scrollable', body.scrollHeight > body.clientHeight + 2)
+  const blocked = inPlayer() || settingsOpen() || (typeof ob !== 'undefined' && ob.active) || document.documentElement.classList.contains('is-held')
+  const mediaRects = []
+  if (!blocked) {
+    for (const el of view.querySelectorAll('.hero-art, .art img:not(.is-missing), .exo-profile-backdrop-layer.is-on, .exo-profile-banner')) {
+      if (el.hidden) continue
+      const r = el.getBoundingClientRect()
+      if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight) mediaRects.push(r)
+    }
+  }
+  for (const el of document.querySelectorAll('.bar .exo-glass, #palette .palette-panel, #sources, .notices .notice')) {
+    if (el.hidden || el.closest('[hidden]')) continue
+    el.dataset.glassBackdrop = blocked ? 'black' : glassBackdropForRect(el.getBoundingClientRect(), mediaRects)
+  }
+}
+function queueAdaptiveGlass() {
+  if (adaptiveGlassFrame) return
+  adaptiveGlassFrame = requestAnimationFrame(updateAdaptiveGlass)
+}
+addEventListener('scroll', queueAdaptiveGlass, { passive: true })
+addEventListener('resize', queueAdaptiveGlass, { passive: true })
+addEventListener('hashchange', queueAdaptiveGlass)
+addEventListener('exo:left-player', queueAdaptiveGlass)
+new MutationObserver(queueAdaptiveGlass).observe(view, { childList: true, subtree: true })
 try { for (const key of ['quality', 'hwdec']) localStorage.removeItem(`exo:pref:${key}`) } catch { }
 
 // One on-or-off choice as Settings shows it: its name, and a switch (Exo Launcher's: on and off are a switch, a list of choices a dropdown).
@@ -1025,6 +1064,7 @@ function openSettings() {
   document.documentElement.classList.add('is-settings')
   if (!settingsPages().some(p => p.id === settingsPage)) settingsPage = settingsPages()[0].id
   renderSettings(true)
+  queueAdaptiveGlass()
   focusWhenActive($('settings').querySelector('.settings-sheet'))
   readImageCache()
   // Each time Settings opens, the server is asked again (its row says Checking… until it answers).
@@ -1043,6 +1083,7 @@ function closeSettings() {
   $('settings').hidden = true
   $('view').inert = false
   document.documentElement.classList.remove('is-settings')
+  queueAdaptiveGlass()
 }
 
 $('settings').addEventListener('click', (e) => { if (e.target === $('settings')) closeSettings() })
@@ -1092,6 +1133,7 @@ function renderSettings(pageChanged = false) {
   body.scrollTop = pageChanged ? 0 : top
   if (typing) body.querySelector(`[data-jellyfin-field="${typing}"]`)?.focus({ preventScroll: true })
   drawAbout()
+  queueAdaptiveGlass()
 }
 
 // ---- Jellyfin: one Connect (Jellyfin/JellyfinLibrary.cs). It says connected only once the server took the name and
@@ -1813,6 +1855,7 @@ function openPalette() {
   $('paletteResults').innerHTML = ''
   paletteItems = []
   searching(false)
+  queueAdaptiveGlass()
   requestAnimationFrame(() => $('paletteInput').focus())
 }
 
@@ -1918,6 +1961,7 @@ function toast(message, bad = false) {
   n.querySelector('.notice-words').textContent = message
   n.querySelector('.notice-close').addEventListener('click', () => { n.classList.add('is-leaving'); setTimeout(() => n.remove(), 220) })
   notices.append(n)
+  queueAdaptiveGlass()
   if (!bad) armNotice(n)
 }
 

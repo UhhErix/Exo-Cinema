@@ -190,10 +190,7 @@ internal sealed class AccountSyncHost : IAsyncDisposable
 
     private void Save()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-        var temp = _path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(_state, Json));
-        File.Move(temp, _path, overwrite: true);
+        AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(_state, Json));
     }
 
     public ValueTask DisposeAsync()

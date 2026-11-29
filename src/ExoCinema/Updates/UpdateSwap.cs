@@ -27,9 +27,7 @@ internal sealed record UpdateState(string Version, string State, string Reason)
     public void Write(string root)
     {
         var json = new JsonObject { ["schema"] = 1, ["version"] = Version, ["state"] = State, ["reason"] = Reason, ["at"] = DateTime.UtcNow.ToString("o") };
-        var temp = Path.Combine(root, FileName + ".new");
-        File.WriteAllText(temp, json.ToJsonString());
-        File.Move(temp, Path.Combine(root, FileName), overwrite: true);
+        AtomicFile.WriteAllText(Path.Combine(root, FileName), json.ToJsonString());
     }
 }
 
@@ -64,7 +62,7 @@ internal static class UpdateSwap
         Process? process = null;
         try
         {
-            File.WriteAllText(script, Script, Encoding.ASCII);
+            AtomicFile.WriteAllText(script, Script, Encoding.ASCII);
             File.Delete(ready);
             new UpdateState(staged.Version, UpdateState.Staged, "").Write(staged.Root);
             List<string> arguments = ["-Version", staged.Version, "-Incoming", Path.GetFileName(staged.Incoming), "-AppPid", appPid.ToString()];
@@ -96,7 +94,9 @@ internal static class UpdateSwap
 
     private static void Abandon(StagedUpdate staged, Process? process)
     {
+#pragma warning disable RS0030
         try { if (process is { HasExited: false }) process.Kill(); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+#pragma warning restore RS0030
         FileUpdater.TryDelete(staged.Incoming);
         try { new UpdateState(staged.Version, UpdateState.Failed, "swap-not-started").Write(staged.Root); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
@@ -118,7 +118,7 @@ internal static class UpdateSwap
             var leftovers = Directory.EnumerateDirectories(root, FileUpdater.IncomingPrefix + "u*").Any() || Directory.EnumerateDirectories(root, FileUpdater.PreviousPrefix + "u*").Any();
             if (!unfinished && !leftovers) { File.Delete(ready); return; }
             var script = Path.Combine(root, ScriptName);
-            File.WriteAllText(script, Script, Encoding.ASCII);
+            AtomicFile.WriteAllText(script, Script, Encoding.ASCII);
             log($"update: an unfinished file-level update is being tidied up ({state?.State ?? "folders left"})");
             Process.Start(StartInfo(script, root, exe, ["-Recover"]))?.Dispose();
         }
@@ -183,7 +183,7 @@ $script:previousName = ''
 
 function Write-State([string]$State, [string]$Reason = '') {
     $json = [ordered]@{ schema = 1; version = $Version; state = $State; reason = $Reason; incoming = $Incoming; previous = $script:previousName; swapper = $PID; at = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json -Compress
-    $temp = "$stateFile.new"
+    $temp = "$stateFile.$PID.new"
     [IO.File]::WriteAllText($temp, $json)
     if ([IO.File]::Exists($stateFile)) { [IO.File]::Delete($stateFile) }
     [IO.File]::Move($temp, $stateFile)
@@ -217,7 +217,13 @@ function Remove-Leftovers {
     if (-not [IO.File]::Exists($appExe)) { return }
     foreach ($pattern in 'app.incoming-u*', 'app.previous-u*', 'app.broken-*') {
         Get-ChildItem -LiteralPath $Root -Directory -Filter $pattern -ErrorAction SilentlyContinue | ForEach-Object {
-            try { [IO.Directory]::Delete($_.FullName, $true) } catch { }
+            try {
+                if (([IO.File]::GetAttributes($_.FullName) -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                    [IO.Directory]::Delete($_.FullName, $false)
+                } else {
+                    [IO.Directory]::Delete($_.FullName, $true)
+                }
+            } catch { }
         }
     }
 }
@@ -255,6 +261,7 @@ function Get-AppVersion {
 # '' when the folder is exactly the release its own file list describes, else what is wrong.
 function Test-Staged([string]$Folder) {
     if (-not [IO.Directory]::Exists($Folder)) { return 'no staged folder' }
+    if (([IO.File]::GetAttributes($Folder) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return 'a link' }
     if (@(Get-ChildItem -LiteralPath $Folder -Recurse -Force -Attributes ReparsePoint).Count -gt 0) { return 'a link' }
     $manifest = [IO.File]::ReadAllText((Join-Path $Folder 'payload-manifest.json')) | ConvertFrom-Json
     if ($manifest.schema -ne 1 -or [string]$manifest.version -ne $Version -or @($manifest.files).Count -eq 0) { return 'the file list' }

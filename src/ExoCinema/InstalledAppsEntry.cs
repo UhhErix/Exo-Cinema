@@ -23,7 +23,7 @@ internal static class InstalledAppsEntry
     /// <summary>Returns how many values it put right.</summary>
     public static int Refresh()
     {
-        if (!AppInfo.Installed) return 0;
+        if (!AppInfo.Installed || HostMode.IsDisposable) return 0;
         using var entry = Registry.CurrentUser.OpenSubKey(Key, writable: true);
         if (entry?.GetValue("InstallLocation") is not string location
             || !string.Equals(Path.TrimEndingDirectorySeparator(location), Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase))
