@@ -1,5 +1,30 @@
 [
   {
+    "version": "2.0.0",
+    "items": [
+      {
+        "icon": "Play",
+        "title": "Native Rust Rune engine — zero WebView2",
+        "detail": "Rebuilt from the ground up in Rust on DirectX 12 for instant startup, silky 120 Hz input, and a fraction of the memory footprint."
+      },
+      {
+        "icon": "Glass",
+        "title": "True #000000 AMOLED Obsidian Void",
+        "detail": "Matches Exo Launcher v4.1.0 with pure #000000 surfaces, crisp 1px architectural borders, and zero resting gray backgrounds."
+      },
+      {
+        "icon": "Skip",
+        "title": "Zero-copy transparent stage over libmpv",
+        "detail": "DirectComposition layers native player pills directly over hardware-decoded 4K HDR10/PQ, NVIDIA RTX VSR & Video HDR, ArtCNN, and GPU exo-glass.glsl blur."
+      },
+      {
+        "icon": "Tracks",
+        "title": "Unified native controls, FramePeek, and live readings",
+        "detail": "Interactive scrub previews, chapter jumps, Audio/Subtitles/Picture popover, CommitMono telemetry overlay, and full Exo Account & Profile management."
+      }
+    ]
+  },
+  {
     "version": "1.6.0",
     "items": [
       {
