@@ -1,5 +1,25 @@
 [
   {
+    "version": "1.6.0",
+    "items": [
+      {
+        "icon": "Glass",
+        "title": "True AMOLED black and adaptive glass",
+        "detail": "Pure #000000 surfaces everywhere, refined liquid glass that activates only over live art and video, cleaner motion, and a custom floating scrollbar."
+      },
+      {
+        "icon": "Play",
+        "title": "Smoother, hang-free playback",
+        "detail": "Player commands and stream opens stay off the UI thread and cancel cleanly, with automatic fallbacks before reporting playback failures."
+      },
+      {
+        "icon": "Private",
+        "title": "Upgraded to .NET 11 and hardened",
+        "detail": "Matches Exo Launcher's security hardening across networking, atomic writes, updates, and account sessions, with cleaner diagnostics and logging."
+      }
+    ]
+  },
+  {
     "version": "1.5.2",
     "items": [
       {
