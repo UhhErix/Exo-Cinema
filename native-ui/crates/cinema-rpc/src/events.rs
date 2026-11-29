@@ -8,7 +8,7 @@ pub struct HelloPayload {
     #[serde(default)]
     pub version: Option<String>,
     #[serde(default)]
-    pub tuning: Option<String>,
+    pub tuning: Option<Value>,
     #[serde(default)]
     pub picture: Option<String>,
     #[serde(default)]
@@ -32,6 +32,22 @@ pub struct HelloPayload {
 impl HelloPayload {
     pub fn resolved_app_info(&self) -> Option<&AppInfoReply> {
         self.app_info.as_ref().or(self.app.as_ref())
+    }
+
+    pub fn tuning_summary(&self) -> Option<String> {
+        let val = self.tuning.as_ref()?;
+        if let Some(s) = val.as_str() {
+            return (!s.is_empty()).then(|| s.to_string());
+        }
+        let obj = val.as_object()?;
+        let gpu = obj.get("gpu").and_then(Value::as_str).unwrap_or_default();
+        let vendor = obj.get("vendor").and_then(Value::as_str).unwrap_or_default();
+        match (gpu.is_empty(), vendor.is_empty()) {
+            (false, false) => Some(format!("{gpu} ({vendor})")),
+            (false, true) => Some(gpu.to_string()),
+            (true, false) => Some(vendor.to_string()),
+            (true, true) => None,
+        }
     }
 }
 

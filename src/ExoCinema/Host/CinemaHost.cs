@@ -239,7 +239,7 @@ internal sealed partial class CinemaHost : IPlayerSurface, IDisposable
 
     internal void DispatchMessage(JsonObject msg)
     {
-        var type = (string?)msg["type"] ?? (string?)msg["cmd"];
+        var type = (string?)msg["cmd"] ?? (string?)msg["type"];
         var opId = type is null or "heartbeat" or "viewport" ? 0 : BeginRunning("rpc " + type);
         try
         {

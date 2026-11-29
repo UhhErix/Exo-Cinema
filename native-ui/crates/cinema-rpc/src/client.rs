@@ -272,7 +272,7 @@ impl CinemaRpcClient {
     pub fn send_sync_put(&self, item: SyncItem) -> Result<(), RpcError> {
         let item_type = item.kind.clone();
         self.send(&UiMessage::SyncPut {
-            kind: item.kind,
+            sync_type: item.kind,
             item_type,
             id: item.id,
             body: item.body,
@@ -499,7 +499,7 @@ impl CinemaRpcClient {
     ) -> Result<(), RpcError> {
         let _: Value = self.call_jf(
             "progress",
-            Some(json!({ "id": id, "position": position, "paused": paused })),
+            Some(json!({ "id": id, "seconds": position, "position": position, "paused": paused })),
             timeout,
         )?;
         Ok(())
@@ -676,7 +676,8 @@ impl CinemaRpcClient {
         profile: &ProfileState,
         timeout: Duration,
     ) -> Result<ProfileState, RpcError> {
-        self.call_app("profile-save", Some(json!({ "profile": profile })), timeout)
+        let args = serde_json::to_value(profile)?;
+        self.call_app("profile-save", Some(args), timeout)
     }
 
     pub fn app_profile_avatar_path(
@@ -725,7 +726,7 @@ fn fail_all_pending(pending: &Arc<PendingMap>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::{HelloPayload, PeekPayload, UpdateProgressPayload};
+    use crate::events::{PeekPayload, UpdateProgressPayload};
     use crate::types::{MediaChapter, MediaTrack};
 
     #[test]
@@ -772,21 +773,38 @@ mod tests {
     #[test]
     fn host_messages_deserialize_all_variants_and_aliases() {
         let hello: HostMessage = serde_json::from_str(
-            r#"{"type":"hello","version":"2.0.0","videoHwnd":999,"appInfo":{"version":"2.0.0","onboarded":true,"server":true}}"#,
+            r#"{"type":"hello","version":"2.0.0","videoHwnd":999,"bounds":{"x":10,"y":20,"w":1280,"h":720},"tuning":{"gpu":"RTX 4080","vendor":"nvidia"},"appInfo":{"version":"2.0.0","onboarded":true,"server":true}}"#,
         )
         .unwrap();
         match hello {
             HostMessage::Hello(payload) => {
-                let HelloPayload {
-                    version,
-                    video_hwnd,
-                    ..
-                } = *payload;
-                assert_eq!(version.as_deref(), Some("2.0.0"));
-                assert_eq!(video_hwnd, Some(999));
+                assert_eq!(payload.version.as_deref(), Some("2.0.0"));
+                assert_eq!(payload.video_hwnd, Some(999));
+                assert_eq!(payload.tuning_summary().as_deref(), Some("RTX 4080 (nvidia)"));
+                let bounds = payload.bounds.as_ref().expect("bounds");
+                assert_eq!((bounds.x, bounds.y, bounds.width, bounds.height), (10, 20, 1280, 720));
             }
             other => panic!("unexpected {other:?}"),
         }
+
+        let play_res: PlayResult = serde_json::from_str(
+            r#"{"item":{"id":"jf:1","type":"movie","name":"Sample","genres":null},"start":12.5}"#,
+        )
+        .unwrap();
+        assert!(play_res.item.genres.is_empty());
+        assert_eq!(play_res.start, 12.5);
+
+        let sync_put = serde_json::to_value(UiMessage::SyncPut {
+            sync_type: "setting".into(),
+            item_type: "setting".into(),
+            id: "material".into(),
+            body: Some(json!("solid")),
+        })
+        .unwrap();
+        assert_eq!(sync_put["cmd"], "sync-put");
+        assert_eq!(sync_put["syncType"], "setting");
+        assert_eq!(sync_put["itemType"], "setting");
+        assert!(sync_put.get("type").is_none());
 
         let upd1: HostMessage = serde_json::from_str(
             r#"{"type":"update-progress","state":"downloading","percent":42}"#,

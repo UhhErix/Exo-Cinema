@@ -447,7 +447,7 @@ impl AppState {
                 if let Some(hwnd) = hello.video_hwnd {
                     self.video_hwnd = hwnd;
                 }
-                if let Some(tuning) = hello.tuning {
+                if let Some(tuning) = hello.tuning_summary() {
                     self.tuning_summary = tuning;
                 }
                 if let Some(picture) = hello.picture {

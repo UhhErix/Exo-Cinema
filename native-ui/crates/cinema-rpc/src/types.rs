@@ -1,5 +1,13 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
+
+fn deserialize_null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    T: Default + Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ViewportRect {
@@ -135,8 +143,8 @@ pub enum UiMessage {
     },
     #[serde(rename = "sync-put")]
     SyncPut {
-        #[serde(rename = "type")]
-        kind: String,
+        #[serde(rename = "syncType")]
+        sync_type: String,
         #[serde(rename = "itemType")]
         item_type: String,
         id: String,
@@ -200,9 +208,13 @@ impl UiMessage {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowBounds {
+    #[serde(default)]
     pub x: i32,
+    #[serde(default)]
     pub y: i32,
+    #[serde(default, alias = "w")]
     pub width: i32,
+    #[serde(default, alias = "h")]
     pub height: i32,
     #[serde(default)]
     pub maximized: bool,
@@ -287,7 +299,7 @@ pub struct CatalogCard {
     pub runtime: Option<String>,
     #[serde(default)]
     pub imdb_rating: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub genres: Vec<String>,
 }
 
@@ -391,7 +403,7 @@ pub struct TitleDetail {
     pub runtime: Option<String>,
     #[serde(default)]
     pub imdb_rating: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub genres: Vec<String>,
     #[serde(default)]
     pub saved: bool,
@@ -399,7 +411,7 @@ pub struct TitleDetail {
     pub watched_at: Option<i64>,
     #[serde(default)]
     pub position: Option<WatchPosition>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub videos: Vec<EpisodeItem>,
 }
 
@@ -445,7 +457,7 @@ pub struct PlayItemMeta {
     pub season: Option<i32>,
     #[serde(default)]
     pub episode: Option<i32>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub genres: Vec<String>,
     #[serde(default)]
     pub country: Option<String>,
@@ -622,9 +634,9 @@ pub struct ProfileAvatarPath {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaTrack {
-    #[serde(rename = "type", default)]
+    #[serde(rename = "type", default, deserialize_with = "deserialize_null_default")]
     pub kind: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub id: String,
     #[serde(default)]
     pub lang: Option<String>,

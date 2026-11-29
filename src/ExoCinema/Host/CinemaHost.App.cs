@@ -120,13 +120,17 @@ internal sealed partial class CinemaHost
     {
         var profile = ReadProfile();
         profile.Remove("avatarPath");
-        if (args is JsonObject input)
+        var input = args?["profile"] as JsonObject ?? args as JsonObject;
+        if (input is not null)
         {
             if (input["displayName"] is { } dn) profile["displayName"] = dn?.DeepClone();
+            if (input["handle"] is { } handle) profile["handle"] = handle?.DeepClone();
             if (input["bio"] is { } bio) profile["bio"] = bio?.DeepClone();
             if (input["accent"] is { } accent) profile["accent"] = accent?.DeepClone();
+            if (input["badge"] is { } badge) profile["badge"] = badge?.DeepClone();
             if (input["avatar"] is { } avatar) profile["avatar"] = avatar?.DeepClone();
             if (input["banner"] is { } banner) profile["banner"] = banner?.DeepClone();
+            if (input["bannerPath"] is { } bannerPath) profile["bannerPath"] = bannerPath?.DeepClone();
             if ((string?)input["avatarSourcePath"] is { Length: > 0 } sourcePath && File.Exists(sourcePath))
             {
                 if (ProfileMedia.Keep(sourcePath, Sync.ProfileMedia.Folder) is { } kept)

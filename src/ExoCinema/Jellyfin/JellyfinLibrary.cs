@@ -498,6 +498,8 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
         if (args is null) return null;
         if (args["seconds"] is JsonValue secVal && secVal.TryGetValue<double>(out var sec))
             OnTime(sec);
+        else if (args["position"] is JsonValue posVal && posVal.TryGetValue<double>(out var pos))
+            OnTime(pos);
         else if (args["positionTicks"] is JsonValue ticksVal && ticksVal.TryGetValue<long>(out var ticks))
             OnTime(ticks / 1e7);
         if (args["paused"] is JsonValue pausedVal && pausedVal.TryGetValue<bool>(out var paused))

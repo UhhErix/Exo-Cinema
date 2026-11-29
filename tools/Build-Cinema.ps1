@@ -586,7 +586,11 @@ if ($Verify) {
             FileName         = 'cargo'
             Arguments        = "test --workspace$cargoLockedArg"
             WorkingDirectory = $nativeUiDir
-            Env              = $cargoEnv
+            Env              = @{
+                CARGO_TARGET_DIR            = $cargoTargetDir
+                EXO_CINEMA_HOST_EXE         = (Join-Path $publishDir 'ExoCinema.exe')
+                EXO_CINEMA_REQUIRE_HOST_E2E = '1'
+            }
         },
         @{
             Name             = 'cargo-clippy'

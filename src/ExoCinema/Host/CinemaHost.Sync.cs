@@ -13,6 +13,7 @@ internal sealed partial class CinemaHost
         var item = msg["item"];
         var hasCmd = msg["cmd"] is not null;
         var type = (string?)item?["type"]
+            ?? (string?)msg["syncType"]
             ?? (string?)msg["itemType"]
             ?? (string?)msg["kind"]
             ?? (string?)msg["category"]

@@ -305,10 +305,18 @@ public sealed class RuneHostTests
             Assert.False((bool?)missingArt["ok"]);
 
             transport.Inject("{\"type\":\"sync-put\",\"itemType\":\"setting\",\"id\":\"material\",\"body\":\"solid\"}");
+            transport.Inject("{\"cmd\":\"sync-put\",\"syncType\":\"setting\",\"itemType\":\"setting\",\"id\":\"motion\",\"body\":\"on\"}");
             transport.Inject("{\"type\":\"sync-seed\",\"items\":[{\"type\":\"setting\",\"id\":\"smooth\",\"body\":\"on\"}]}");
-            transport.Inject("{\"type\":\"app\",\"id\":9,\"op\":\"unknown-op\"}");
+            transport.Inject("{\"cmd\":\"app\",\"id\":9,\"op\":\"unknown-op\"}");
             var unknownReply = await transport.WaitForReplyAsync(9, ct);
             Assert.False((bool?)unknownReply["ok"]);
+
+            lock (CinemaHost.SyncedSettings.Items)
+            {
+                Assert.Equal("solid", (string?)CinemaHost.SyncedSettings.Items.Get("setting", "material")?.Body);
+                Assert.Equal("on", (string?)CinemaHost.SyncedSettings.Items.Get("setting", "motion")?.Body);
+                Assert.Equal("on", (string?)CinemaHost.SyncedSettings.Items.Get("setting", "smooth")?.Body);
+            }
 
             Assert.Equal("https://getexo.app/privacy", CinemaHost.ResolveAllowedUrl("privacy"));
             Assert.Equal("https://getexo.app/help", CinemaHost.ResolveAllowedUrl("https://getexo.app/help"));

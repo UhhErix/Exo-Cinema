@@ -405,11 +405,6 @@ fn playback_tab(state: &AppState) -> El {
                             if let Some(ref rpc) = s.rpc {
                                 let _ = rpc.send_anime(s.player.anime);
                             }
-                            send_setting_sync(
-                                s,
-                                "anime",
-                                if s.player.anime { "on" } else { "off" },
-                            );
                         }),
                 )
                 .build(),
@@ -450,9 +445,6 @@ fn playback_tab(state: &AppState) -> El {
         if let Some(ref rpc) = s.rpc {
             let _ = rpc.send_set("volume", format!("{pct:.0}"));
         }
-        if d.phase == Phase::Up {
-            send_setting_sync(s, "volume", &format!("{pct:.0}"));
-        }
     });
 
     let vol_slider = slider_range(
@@ -468,7 +460,6 @@ fn playback_tab(state: &AppState) -> El {
             if let Some(ref rpc) = s.rpc {
                 let _ = rpc.send_set("volume", format!("{pct:.0}"));
             }
-            send_setting_sync(s, "volume", &format!("{pct:.0}"));
         },
     );
 
@@ -506,11 +497,6 @@ fn playback_tab(state: &AppState) -> El {
                                     if s.player.muted { "yes" } else { "no" },
                                 );
                             }
-                            send_setting_sync(
-                                s,
-                                "mute",
-                                if s.player.muted { "on" } else { "off" },
-                            );
                         },
                     ),
                 )
