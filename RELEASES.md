@@ -5,7 +5,7 @@ Publish it as a [release asset](https://github.com/UhhErix/Exo-Cinema/releases),
 
 | App | Version | Release asset | Bytes | SHA-256 |
 | --- | --- | --- | ---: | --- |
-| Exo Cinema | 1.5.2 | `ExoCinema-1.5.2-Setup.exe` | 63,045,208 | `6e6f5742ca89bd3b068e4a7ad8297bd84f7bdc6bdb18266d7cd115e5bc9b1b53` |
+| Exo Cinema | 1.6.0 | `ExoCinema-1.6.0-Setup.exe` | 58,708,506 | `b2b53cad308f54f7fecba4853366cf64b8341065cb86f25e4a4762f4b035aa3f` |
 
 Verify the installer with `Get-FileHash -Algorithm SHA256 <path>` in PowerShell.
 The existing in-app update endpoint stays unchanged until a compatible cutover is verified.
