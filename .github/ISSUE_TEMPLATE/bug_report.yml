@@ -3,27 +3,46 @@ description: Something in Exo Cinema doesn't work right
 labels: [bug]
 body:
   - type: textarea
+    id: what-happened
     attributes:
       label: What happened?
       description: What you did, what you expected and what happened instead.
     validations:
       required: true
   - type: textarea
+    id: steps
     attributes:
       label: Steps to reproduce
       placeholder: "1. Open ...
 2. Click ...
 3. See ..."
+  - type: textarea
+    id: logs
+    attributes:
+      label: Copy logs
+      description: >-
+        If Exo Cinema showed **Copy logs** (for example beside an update error), click it and paste here.
+        Otherwise you can paste lines from `%LOCALAPPDATA%\ExoCinema\app.log` (or `app.prev.log` for the previous run);
+        server addresses, keys, titles and local paths are already taken out.
+      placeholder: "14:21:05.120 ..."
+      render: text
   - type: input
+    id: version
     attributes:
       label: Exo Cinema version
-      placeholder: Settings > About
+      description: >-
+        Filled in for you when this form is opened with `?template=bug_report.yml&version=X.Y.Z`.
+        Otherwise it's in Settings > About.
+      placeholder: "1.5.2"
     validations:
       required: true
   - type: input
+    id: windows
     attributes:
       label: Windows version
       placeholder: Windows 11 24H2
   - type: textarea
+    id: screenshots
     attributes:
-      label: Logs or screenshots
+      label: Screenshots
+      description: Drag images or recordings here.

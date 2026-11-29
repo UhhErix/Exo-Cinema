@@ -1,0 +1,62 @@
+name: Dependabot merge
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge:
+    name: Merge when green
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'UhhErix/Exo-Cinema'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+    steps:
+      - name: Wait for every other check, then squash-merge
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SELF: Merge when green
+          IGNORED: capy/review
+          REQUIRED: .NET & UI tests
+        run: |
+          set -euo pipefail
+          sleep 90
+          for attempt in $(seq 1 160); do
+            checks=$(gh pr checks "$PR" --json name,bucket 2>/dev/null || echo '[]')
+            others=$(jq --arg self "$SELF" --arg ignored "$IGNORED" '[.[] | select(.name != $self and .name != $ignored)]' <<<"$checks")
+            total=$(jq 'length' <<<"$others")
+            pending=$(jq '[.[] | select(.bucket == "pending")] | length' <<<"$others")
+            required_ok=$(jq --arg req "$REQUIRED" '[.[] | select(.name == $req and .bucket == "pass")] | length' <<<"$others")
+            failed=$(jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel")] | map(.name) | join(", ")' <<<"$others")
+            if [ -n "$failed" ]; then
+              echo "Not merging: failed checks: $failed"
+              exit 1
+            fi
+            if [ "$total" -ge 6 ] && [ "$required_ok" -ge 1 ] && [ "$pending" -eq 0 ]; then
+              current=$(gh pr view "$PR" --json headRefOid,state -q '"\(.state) \(.headRefOid)"')
+              if [ "$current" != "OPEN $HEAD_SHA" ]; then
+                echo "Not merging: the pull request moved on ($current)."
+                exit 0
+              fi
+              gh pr merge "$PR" --squash --match-head-commit "$HEAD_SHA"
+              exit 0
+            fi
+            echo "Waiting: $pending of $total checks pending (attempt $attempt)."
+            sleep 30
+          done
+          echo "Not merging: checks did not finish in time."
+          exit 1
