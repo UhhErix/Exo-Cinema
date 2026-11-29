@@ -41,27 +41,48 @@ public sealed partial class MainWindow
         ("osd-dimensions", MpvNative.Format.None), // the video's place in the window, for the glass
     ];
 
+    // Serialized background command queue for libmpv operations triggered from UI/WebView2: preserves FIFO order
+    // without ever blocking the UI thread on mpv.Command/Set/Get.
+    private readonly MpvCommandQueue _mpvQueue;
+    private int _playGen;
+    private int _nextStartGen;
+    private int _activeEventGen;
+    private bool _mpvRestarting;
+    private double _volumeState = double.NaN;
+    private int _muteState = -1;
+
+    private void QueueMpv(Action work)
+    {
+        if (_closingWindow) return;
+        _mpvQueue.Enqueue(work);
+    }
+
     // Timings: load and seek are measured from the command to mpv's playback-restart.
     private double _loadAt = -1, _seekAt = -1;
-    private bool _firstFrameSeen, _reconfigSeen;
+    private volatile bool _firstFrameSeen;
+    private volatile bool _reconfigSeen;
     private double _lastTimePost;
 
     private bool _fullScreen;
     private (Windows.Graphics.RectInt32 Bounds, bool Maximized)? _beforeFullScreen;
 
     // What the player has open, for the seek bar's hover pictures (FramePeek), and the second mpv that draws them.
-    private (string Url, string? Auth)? _playing;
+    private sealed record PlayingItem(string Url, string? Auth);
+    private volatile PlayingItem? _playing;
+    private volatile string? _playingTitle;
     private FramePeek? _peek;
 
     // The exoplay:// address mpv has the video open at (PlayStream), and how it was loaded, to load it the old way when
     // Exo's reader can't open it.
-    private string? _playingVia, _playOptions;
+    private volatile string? _playingVia, _playOptions;
 
     public void Play(string url, string? authHeader, double startSeconds, string? title)
     {
-        if (!TryStartMpv()) throw new LibraryException("The player couldn't start. If your graphics driver is being updated, try again when it's done.");
-        var mpv = _mpv!;
-        _playing = (url, authHeader);
+        if (!Volatile.Read(ref _mpvRestarting) && !TryStartMpv())
+            throw new LibraryException("The player couldn't start. If your graphics driver is being updated, try again when it's done.");
+        var gen = Interlocked.Increment(ref _playGen);
+        _playing = new PlayingItem(url, authHeader);
+        _playingTitle = title;
         _animeWaitLogged = false;
         if (_warmup is { } running && !running.Cancelled)
         {
@@ -76,45 +97,79 @@ public sealed partial class MainWindow
         // Anime or not is the page's to say for each video (SetAnime); a new one starts as not.
         _anime = false;
         _animeOff = false;
-        _loadAt = MpvPlayer.Now;
+        Volatile.Write(ref _loadAt, MpvPlayer.Now);
         _firstFrameSeen = false;
         _reconfigSeen = false;
-        ResetBuffer(mpv);
-        LogPlan();
-        // The Authorization header has commas in it, so it goes in as one list item rather than a parsed list.
-        mpv.Command("change-list", "http-header-fields", "clr", "");
-        if (authHeader != null) mpv.Command("change-list", "http-header-fields", "append", "Authorization: " + authHeader);
-        mpv.Set("force-media-title", title ?? "");
-        // keep-open pauses at the end of a file, and that pause would carry into the next one.
-        mpv.Set("pause", "no");
-        ChoosePassthrough(mpv);
         var options = startSeconds > 0 ? $"start={startSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}" : "";
         // A file on this PC is read as it plays, as Kodi does: the network's minutes of read-ahead held a 4K file whole
         // in memory (300 MB a minute at 40 Mb/s), and a disk never runs dry the way a link does.
         if (!url.Contains("://") || url.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
             options = string.Join(',', new[] { options, "cache=no,demuxer-readahead-secs=10,demuxer-max-bytes=64MiB,demuxer-max-back-bytes=16MiB" }.Where(o => o.Length > 0));
-        if (_playingVia != null) PlayStream.Unregister(_playingVia);
-        _playingVia = mpv.OwnStreams && PlayStream.Suits(url) ? PlayStream.Register(url, authHeader, _log.Write) : null;
+        if (Interlocked.Exchange(ref _playingVia, null) is { } oldVia) PlayStream.Unregister(oldVia);
+        var via = PlayStream.Suits(url) && (Volatile.Read(ref _mpv)?.OwnStreams ?? true) ? PlayStream.Register(url, authHeader, _log.Write) : null;
+        _playingVia = via;
         _playOptions = options;
-        mpv.Command("loadfile", _playingVia ?? url, "replace", "-1", options);
         _readAheadNetwork = !options.Contains("cache=no");
-        _readAheadSet = (-1, -1);
-        ReadAheadTick();
+        lock (_readAheadGate) _readAheadSet = (-1, -1);
         Post(new { type = "playing", title });
+        QueueMpv(() =>
+        {
+            if (gen != Volatile.Read(ref _playGen) || _closingWindow)
+            {
+                if (via != null) { Interlocked.CompareExchange(ref _playingVia, null, via); PlayStream.Unregister(via); }
+                return;
+            }
+            if (!TryStartMpv() || Volatile.Read(ref _mpv) is not { } mpv)
+            {
+                if (via != null) { Interlocked.CompareExchange(ref _playingVia, null, via); PlayStream.Unregister(via); }
+                if (!_closingWindow && gen == Volatile.Read(ref _playGen))
+                    OnUi(() => { if (gen == Volatile.Read(ref _playGen)) Post(new { type = "event", name = "end-file", data = new { error = "The player couldn't start." } }); });
+                return;
+            }
+            ResetBuffer(mpv);
+            LogPlan();
+            // The Authorization header has commas in it, so it goes in as one list item rather than a parsed list.
+            mpv.Command("change-list", "http-header-fields", "clr", "");
+            if (authHeader != null) mpv.Command("change-list", "http-header-fields", "append", "Authorization: " + authHeader);
+            mpv.Set("force-media-title", title ?? "");
+            // keep-open pauses at the end of a file, and that pause would carry into the next one.
+            mpv.Set("pause", "no");
+            ChoosePassthrough(mpv);
+            var loadTarget = via ?? url;
+            if (via != null && !mpv.OwnStreams)
+            {
+                PlayStream.Unregister(via);
+                Interlocked.CompareExchange(ref _playingVia, null, via);
+                loadTarget = url;
+            }
+            if (gen != Volatile.Read(ref _playGen) || _closingWindow)
+            {
+                if (via != null) { Interlocked.CompareExchange(ref _playingVia, null, via); PlayStream.Unregister(via); }
+                return;
+            }
+            Volatile.Write(ref _nextStartGen, gen);
+            mpv.Command("loadfile", loadTarget, "replace", "-1", options);
+            ReadAheadTick();
+        });
     }
 
     public void Stop()
     {
-        _mpv?.Command("stop");
+        var gen = Interlocked.Increment(ref _playGen);
         RestoreFilmHdr("the player stopped");
         // Out of the player: the hover pictures' mpv goes too, with its memory, until the next video is hovered.
         _playing = null;
+        _playingTitle = null;
         _readAheadNetwork = false;
-        if (_playingVia != null) PlayStream.Unregister(_playingVia);
-        _playingVia = null;
+        if (Interlocked.Exchange(ref _playingVia, null) is { } via) PlayStream.Unregister(via);
         _peek?.Dispose();
         _peek = null;
-        if (_restartWhenIdle) RestartMpv();
+        QueueMpv(() =>
+        {
+            if (gen != Volatile.Read(ref _playGen) || _closingWindow) return;
+            Volatile.Read(ref _mpv)?.Command("stop");
+        });
+        if (_restartWhenIdle) QueueMpv(RestartMpv);
         if (_warmupWhenIdle && _warmup is null) { _warmupWhenIdle = false; StartWarmup(); }
     }
 
@@ -122,9 +177,9 @@ public sealed partial class MainWindow
     // first, never while a game runs. mpv reads its shader cache only as it starts, so once the shaders are in it the
     // player is started again as soon as nothing plays; until then anime gets the driver's upscaler.
     private static string[] AnimeShaderFiles => AnimeChain().Select(f => Path.Combine(AnimeShaders, f)).ToArray();
-    private bool _mpvWarm, _restartWhenIdle, _warmupWhenIdle, _warmupFailed;
+    private volatile bool _mpvWarm, _restartWhenIdle, _animeWaitLogged;
+    private bool _warmupWhenIdle, _warmupFailed;
     private ShaderWarmup? _warmup;
-    private bool _animeWaitLogged;
 
     private void StartWarmup()
     {
@@ -167,7 +222,7 @@ public sealed partial class MainWindow
 
     private void RestartWhenIdle()
     {
-        if (_playing is null) RestartMpv();
+        if (_playing is null) QueueMpv(RestartMpv);
         else _restartWhenIdle = true;
     }
 
@@ -175,10 +230,9 @@ public sealed partial class MainWindow
     private void RestartMpv()
     {
         _restartWhenIdle = false;
-        if (_closingWindow || _playing != null || _mpv is not { } old) return;
-        // This runs on the UI thread. ApplyPicture holds the gate on another thread while mpv answers it, and mpv can be
-        // busy for a minute with a shader compile: the UI thread never waits for the gate. If it is taken, the restart
-        // is tried again at the next idle moment (or the next start), and the player goes on as it is meanwhile.
+        if (_closingWindow || _playing != null || Volatile.Read(ref _mpv) is null) return;
+        // ApplyPicture holds the gate on another thread while mpv answers it, and mpv can be busy for a minute with a
+        // shader compile: never block the queue waiting on it. If it is taken, the restart is tried again shortly.
         if (!_pictureGate.TryEnter())
         {
             // Nothing else will call again when nothing plays: try again shortly, and RestartWhenIdle waits for a film's stop.
@@ -186,30 +240,43 @@ public sealed partial class MainWindow
             _ = Task.Delay(300).ContinueWith(_ => OnUi(RestartWhenIdle));
             return;
         }
+        Volatile.Write(ref _mpvRestarting, true);
         try
         {
-            // Nothing the old player still says reaches the page or reads _mpv while it is null.
-            old.PropertyChanged -= OnProperty;
-            old.EventRaised -= OnMpvEvent;
-            old.Log -= OnMpvLog;
-            _mpv = null;
-            old.Dispose();
-            // What was applied to the old player is applied to the new one again.
-            _shaderList = null;
-            _animeChain = [];
-            _vppFilter = "";
-            _upscaleScale = 0;
-            _vppHdr = false;
-            _smoothOn = false;
-            _pictureHigh = PlayerTuning.Strong;
-            _glassOpts = "";
-            _subPos = "";
+            try
+            {
+                if (_closingWindow) return;
+                if (_playing != null) { _restartWhenIdle = true; return; }
+                var old = Interlocked.Exchange(ref _mpv, null);
+                if (old is null) return;
+                // Nothing the old player still says reaches the page or reads _mpv while it is null.
+                old.PropertyChanged -= OnProperty;
+                old.EventRaised -= OnMpvEvent;
+                old.Log -= OnMpvLog;
+                old.Dispose();
+                // What was applied to the old player is applied to the new one again.
+                _shaderList = null;
+                _animeChain = [];
+                _vppFilter = "";
+                _upscaleScale = 0;
+                _vppHdr = false;
+                _smoothOn = false;
+                _pictureHigh = PlayerTuning.Strong;
+                _glassOpts = "";
+                _subPos = "";
+                _spdif = "";
+                _soundSaid = "";
+                _dialogue = "";
+            }
+            finally { _pictureGate.Exit(); }
+            if (_closingWindow || !TryStartMpv() || Volatile.Read(ref _mpv) is not { } fresh) return;
+            var volume = Volatile.Read(ref _volumeState);
+            if (!double.IsNaN(volume)) fresh.Set("volume", volume.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var mute = Volatile.Read(ref _muteState);
+            if (mute >= 0) fresh.Set("mute", mute == 1 ? "yes" : "no");
+            _log.Write("player: started again with the anime upscaler compiled");
         }
-        finally { _pictureGate.Exit(); }
-        if (!TryStartMpv()) return;
-        if (_props.GetValueOrDefault("volume") is double volume) _mpv!.Set("volume", volume.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        if (_props.GetValueOrDefault("mute") is bool mute) _mpv!.Set("mute", mute ? "yes" : "no");
-        _log.Write("player: started again with the anime upscaler compiled");
+        finally { Volatile.Write(ref _mpvRestarting, false); }
     }
 
     // What makes the player open a new connection to its host (a seek; a track turned on, which mpv reads in with a
@@ -244,7 +311,12 @@ public sealed partial class MainWindow
             LetPeekGo();
             return;
         }
-        _mpv?.Set(name, value);
+        var gen = Volatile.Read(ref _playGen);
+        QueueMpv(() =>
+        {
+            if (gen != Volatile.Read(ref _playGen) || _closingWindow) return;
+            Volatile.Read(ref _mpv)?.Set(name, value);
+        });
     }
 
     private void LetPeekGo()
@@ -255,7 +327,13 @@ public sealed partial class MainWindow
         Task.Run(() => peek.Release(800)).ContinueWith(_ => OnUi(() =>
         {
             _peekLetting = false;
-            foreach (var (name, value) in _setAfterPeek) _mpv?.Set(name, value);
+            var gen = Volatile.Read(ref _playGen);
+            foreach (var (name, value) in _setAfterPeek)
+            {
+                var n = name;
+                var v = value;
+                QueueMpv(() => { if (gen == Volatile.Read(ref _playGen) && !_closingWindow) Volatile.Read(ref _mpv)?.Set(n, v); });
+            }
             _setAfterPeek.Clear();
             if (_intentAfterPeek is { } intent && _playingVia != null) PlayStream.Intent(intent);
             _intentAfterPeek = null;
@@ -268,9 +346,14 @@ public sealed partial class MainWindow
 
     private void SeekNow(double to, string mode)
     {
-        if (_mpv is not { } mpv) return;
-        _seekAt = MpvPlayer.Now;
-        mpv.Command("seek", to.ToString(System.Globalization.CultureInfo.InvariantCulture), mode);
+        if (Volatile.Read(ref _mpv) is null && !Volatile.Read(ref _mpvRestarting)) return;
+        var gen = Volatile.Read(ref _playGen);
+        Volatile.Write(ref _seekAt, MpvPlayer.Now);
+        QueueMpv(() =>
+        {
+            if (gen != Volatile.Read(ref _playGen) || _closingWindow || Volatile.Read(ref _mpv) is not { } mpv) return;
+            mpv.Command("seek", to.ToString(System.Globalization.CultureInfo.InvariantCulture), mode);
+        });
     }
 
     /// <summary>
@@ -285,8 +368,27 @@ public sealed partial class MainWindow
             Post(new { type = "peek", t, v = (int?)msg["v"] ?? 0, none = true });
             return;
         }
-        _peek ??= NewPeek();
-        _peek.Request(now.Url, now.Auth, t, (int)msg["w"]!, (int)msg["h"]!, (double?)msg["d"] ?? 0, (int?)msg["v"] ?? 0);
+        var w = (int)msg["w"]!;
+        var h = (int)msg["h"]!;
+        var d = (double?)msg["d"] ?? 0;
+        var v = (int?)msg["v"] ?? 0;
+        if (_peek is { } existing)
+        {
+            existing.Request(now.Url, now.Auth, t, w, h, d, v);
+            return;
+        }
+        var gen = Volatile.Read(ref _playGen);
+        QueueMpv(() =>
+        {
+            if (gen != Volatile.Read(ref _playGen) || _closingWindow || Volatile.Read(ref _mpv) is not { } mpv) return;
+            var target = PictureRules.PeekTarget(mpv.Get("video-target-params/gamma"), mpv.Get("video-target-params/primaries"), mpv.Get("video-target-params/max-luma"));
+            OnUi(() =>
+            {
+                if (gen != Volatile.Read(ref _playGen) || _closingWindow || _playing?.Url != now.Url) return;
+                _peek ??= NewPeek(target);
+                _peek.Request(now.Url, now.Auth, t, w, h, d, v);
+            });
+        });
     }
 
     /// <summary>
@@ -312,10 +414,25 @@ public sealed partial class MainWindow
 
     private void PeekAhead(JsonNode msg)
     {
-        if (_playing is not { } now || now.Url.Contains(".m3u8", StringComparison.OrdinalIgnoreCase) || _mpv is not { } mpv) return;
-        var bytes = long.TryParse(mpv.Get("file-size"), out var size) ? size : 0;
-        _peek ??= NewPeek();
-        _peek.MakeAhead(now.Url, now.Auth, (double)msg["d"]!, (double)msg["step"]!, (int)msg["w"]!, (int)msg["h"]!, (int?)msg["v"] ?? 0, bytes);
+        if (_playing is not { } now || now.Url.Contains(".m3u8", StringComparison.OrdinalIgnoreCase) || (Volatile.Read(ref _mpv) is null && !Volatile.Read(ref _mpvRestarting))) return;
+        var d = (double)msg["d"]!;
+        var step = (double)msg["step"]!;
+        var w = (int)msg["w"]!;
+        var h = (int)msg["h"]!;
+        var v = (int?)msg["v"] ?? 0;
+        var gen = Volatile.Read(ref _playGen);
+        QueueMpv(() =>
+        {
+            if (gen != Volatile.Read(ref _playGen) || _closingWindow || Volatile.Read(ref _mpv) is not { } mpv) return;
+            var bytes = long.TryParse(mpv.Get("file-size"), out var size) ? size : 0;
+            var target = PictureRules.PeekTarget(mpv.Get("video-target-params/gamma"), mpv.Get("video-target-params/primaries"), mpv.Get("video-target-params/max-luma"));
+            OnUi(() =>
+            {
+                if (gen != Volatile.Read(ref _playGen) || _closingWindow || _playing?.Url != now.Url) return;
+                _peek ??= NewPeek(target);
+                _peek.MakeAhead(now.Url, now.Auth, d, step, w, h, v, bytes);
+            });
+        });
     }
 
     // Whether the player can spare its host a second reader for the pictures made ahead: it isn't waiting on the
@@ -342,10 +459,10 @@ public sealed partial class MainWindow
         if (now - _rangesReadAt >= 500)
         {
             _rangesReadAt = now;
-            if (CacheState.NewRequestComing(_mpv?.Get("demuxer-cache-state"))) _joinSeenAt = now;
+            if (CacheState.NewRequestComing(Volatile.Read(ref _mpv)?.Get("demuxer-cache-state"))) _joinSeenAt = now;
         }
         // The pictures ahead wait for the same read-ahead playback does (FollowBuffer), at least 20 s.
-        _spare = !_starved && !_jumping && now - _joinSeenAt >= 3_000 && _cachedTo - _at >= Math.Min(Math.Max(20, _bufferWait), Math.Max(0, _length - _at - 1));
+        _spare = !_starved && !_jumping && now - _joinSeenAt >= 3_000 && _cachedTo - _at >= Math.Min(Math.Max(20, _buffer.Wait), Math.Max(0, _length - _at - 1));
     }
 
     // The read-ahead playback waits for before it starts and after it runs dry (StartBuffer): the link's speed, measured
@@ -353,51 +470,77 @@ public sealed partial class MainWindow
     // waits longer up front and resumes after one longer wait rather than stuttering. The page hears of it as "buffer";
     // slow is set when the link can't cover the rest of the film even at the longest wait.
     private const double SpeedSettleMs = 10_000;
-    private double _speedBps = -1, _speedSince = -1, _bufferWait = StartBuffer.UnknownSeconds;
+    private readonly Lock _bufferGate = new();
+    private readonly BufferHysteresis _buffer = new();
+    private double _speedBps = -1, _speedSince = -1;
     private long _fileBytes;
-    private bool _bufferSlow, _speedMeasured;
+    private bool _speedMeasured;
 
     private void ResetBuffer(MpvPlayer mpv)
     {
-        _speedBps = -1;
-        _speedSince = -1;
-        _speedMeasured = false;
-        _fileBytes = 0;
-        _bufferWait = StartBuffer.UnknownSeconds;
-        _bufferSlow = false;
-        mpv.Set("cache-pause-wait", _bufferWait.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+        lock (_bufferGate)
+        {
+            _speedBps = -1;
+            _speedSince = -1;
+            _speedMeasured = false;
+            _fileBytes = 0;
+            _buffer.Reset();
+        }
+        mpv.Set("cache-pause-wait", StartBuffer.UnknownSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private void FollowBuffer(string name, object? value)
     {
-        if (name == "cache-speed")
+        double speedBps, length, at;
+        long fileBytes;
+        bool logSpeed;
+        lock (_bufferGate)
         {
-            // Only the samples in which the link gave something; a pause reads 0 and says nothing about the link.
-            if (value is double s && s > 0)
+            if (name == "cache-speed")
             {
-                if (_speedSince < 0) _speedSince = MpvPlayer.Now;
-                _speedBps = _speedBps < 0 ? s : 0.8 * _speedBps + 0.2 * s;
+                // Only the samples in which the link gave something; a pause reads 0 and says nothing about the link.
+                if (value is double s && s > 0)
+                {
+                    if (_speedSince < 0) _speedSince = MpvPlayer.Now;
+                    _speedBps = _speedBps < 0 ? s : 0.8 * _speedBps + 0.2 * s;
+                }
             }
+            else if (name != "duration") return;
+            length = _length;
+            if (length <= 0) return;
+            fileBytes = _fileBytes;
+            speedBps = _speedBps;
+            // The first samples come while the file's head and index are read, not the film: the link is measured for a while
+            // from its first sample before the wait is set from it (the default meanwhile), or a slow open reads as a slow link.
+            if (_speedSince < 0 || MpvPlayer.Now - _speedSince < SpeedSettleMs) return;
+            at = _at;
+            // The first settled measure of this stream is the link's speed now (LinkSpeed keeps when it was taken): a PC that
+            // hasn't streamed lately, or whose measure is stale, plans from the film it is playing rather than from an old guess.
+            logSpeed = !_speedMeasured;
+            if (logSpeed) _speedMeasured = true;
         }
-        else if (name != "duration") return;
-        if (_fileBytes <= 0 && _length > 0 && long.TryParse(_mpv?.Get("file-size"), out var size)) _fileBytes = size;
-        if (_fileBytes <= 0 || _length <= 0) return;
-        // The first samples come while the file's head and index are read, not the film: the link is measured for a while
-        // from its first sample before the wait is set from it (the default meanwhile), or a slow open reads as a slow link.
-        if (_speedSince < 0 || MpvPlayer.Now - _speedSince < SpeedSettleMs) return;
-        // The first settled measure of this stream is the link's speed now (LinkSpeed keeps when it was taken): a PC that
-        // hasn't streamed lately, or whose measure is stale, plans from the film it is playing rather than from an old guess.
-        if (!_speedMeasured) { _speedMeasured = true; LinkSpeed.Record(_speedBps * 8 / 1e6); }
-        var plan = StartBuffer.Estimate(_fileBytes / _length, _speedBps, Math.Max(0, _length - _at));
-        if (Math.Abs(plan.WaitSeconds - _bufferWait) < 1 && plan.TooSlow == _bufferSlow) return;
-        _bufferWait = plan.WaitSeconds;
-        _bufferSlow = plan.TooSlow;
-        _mpv?.Set("cache-pause-wait", _bufferWait.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
-        var wait = _bufferWait;
-        var slow = _bufferSlow;
-        var link = _speedBps * 8 / 1e6;
-        var rate = _fileBytes / _length * 8 / 1e6;
-        _log.Write($"buffer: waits {wait:0} s of read-ahead; the link gives {link:0.0} Mb/s, the file averages {rate:0.0} Mb/s{(slow ? "; too slow for the rest of this film even at the longest wait" : "")}");
+        if (logSpeed) LinkSpeed.Record(speedBps * 8 / 1e6);
+        if (fileBytes <= 0 && long.TryParse(Volatile.Read(ref _mpv)?.Get("file-size"), out var size) && size > 0)
+        {
+            lock (_bufferGate) { if (_fileBytes <= 0) _fileBytes = size; fileBytes = _fileBytes; }
+        }
+        if (fileBytes <= 0) return;
+        var plan = StartBuffer.Estimate(fileBytes / length, speedBps, Math.Max(0, length - at));
+        var now = MpvPlayer.Now;
+        double wait;
+        bool slow, shouldLog;
+        lock (_bufferGate)
+        {
+            if (_speedSince < 0) return;
+            if (!_buffer.TryUpdate(plan, now, out wait, out slow, out shouldLog)) return;
+        }
+        Volatile.Read(ref _mpv)?.Set("cache-pause-wait", wait.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+        var link = speedBps * 8 / 1e6;
+        if (shouldLog)
+        {
+            var rate = fileBytes / length * 8 / 1e6;
+            _log.Write($"buffer: waits {wait:0} s of read-ahead; the link gives {link:0.0} Mb/s, the file averages {rate:0.0} Mb/s{(slow ? "; too slow for the rest of this film even at the longest wait" : "")}");
+        }
         OnUi(() => Post(new { type = "buffer", wait, slow, link }));
     }
 
@@ -416,13 +559,11 @@ public sealed partial class MainWindow
         if (on == _anime) return;
         _anime = on;
         // Off the UI thread: mpv takes new shaders at its next frame, and the call waits for that.
-        Task.Run(() => ApplyPicture());
+        QueuePicture();
     }
 
-    private FramePeek NewPeek()
+    private FramePeek NewPeek((string Trc, string Prim, string Peak) target)
     {
-        var mpv = _mpv;
-        var target = PictureRules.PeekTarget(mpv?.Get("video-target-params/gamma"), mpv?.Get("video-target-params/primaries"), mpv?.Get("video-target-params/max-luma"));
         var peek = new FramePeek(target, () => _spare, _log.Write, OnUi);
         peek.Ready += (asked, at, jpeg, v, gone) => OnUi(() =>
         {
@@ -434,9 +575,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>The open file's tracks, as the page's audio and subtitle menu needs them.</summary>
-    private object Tracks()
+    private static object Tracks(MpvPlayer mpv)
     {
-        var mpv = _mpv!;
         var count = int.TryParse(mpv.Get("track-list/count"), out var n) ? n : 0;
         var list = new List<object>();
         for (var i = 0; i < count; i++)
@@ -454,9 +594,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>The open file's chapters (name and start), where a file marks its opening or credits.</summary>
-    private object Chapters()
+    private static object Chapters(MpvPlayer mpv)
     {
-        var mpv = _mpv!;
         var count = int.TryParse(mpv.Get("chapter-list/count"), out var n) ? n : 0;
         var list = new List<object>();
         for (var i = 0; i < count; i++)
@@ -484,12 +623,13 @@ public sealed partial class MainWindow
 
     private void OnProperty(string name, object? value)
     {
+        if (_closingWindow) return;
         if (name == "core-idle") SignalPlaying(value is false);
         if (name == "osd-dimensions")
         {
             QueueGlass();
             // The window changed size (or went full screen): the upscaler is sized again once it has settled.
-            (_upscaleRecheck ??= new Timer(_ => ApplyPicture())).Change(400, Timeout.Infinite);
+            ScheduleUpscaleRecheck(400);
             return;
         }
         FollowSpare(name, value);
@@ -497,7 +637,7 @@ public sealed partial class MainWindow
         FollowFilmHdr(name, value);
         if (name == "paused-for-cache") LogBuffering(value is true);
         if (name == "audio-out-params/format") OnSoundFormat(value as string);
-        if (name is "audio-params/channels" or "audio-out-params/channel-count" or "audio-out-params/format") OnUi(ApplyDialogue);
+        if (name is "audio-params/channels" or "audio-out-params/channel-count" or "audio-out-params/format") QueueMpv(ApplyDialogue);
         if (name == "time-pos")
         {
             if (value is double pos) OnUi(() => _library.Jellyfin.OnTime(pos));
@@ -509,6 +649,8 @@ public sealed partial class MainWindow
         OnUi(() =>
         {
             if (name == "pause" && value is bool paused) _library.Jellyfin.OnPause(paused);
+            if (name == "volume" && value is double vol) Volatile.Write(ref _volumeState, vol);
+            else if (name == "mute" && value is bool muted) Volatile.Write(ref _muteState, muted ? 1 : 0);
             _props[name] = value;
             MediaFollow(name);
             Post(new { type = "prop", name, value });
@@ -517,98 +659,122 @@ public sealed partial class MainWindow
 
     private void OnMpvEvent(string name, object? data)
     {
-        CrashReport.Running = "mpv " + name;
         try { OnMpvEventCore(name, data); }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             // A player event the app survives: logged, kept for a report (CrashReport), and the app goes on.
             _log.Write($"mpv: an event ({name}) failed ({e.GetType().Name})");
-            CrashReport.Keep(null, $"mpv event {name} failed: {AppLog.Trace(e)}",_log.Tail(200).Split('\n'), AppInfo.Data, sendNow: true);
+            CrashReport.Keep(null, $"mpv event {name} failed: {AppLog.Trace(e)}", _log.Tail(200).Split('\n'), AppInfo.Data, sendNow: true);
         }
     }
 
     private void OnMpvEventCore(string name, object? data)
     {
+        var endError = name == "end-file" ? data?.GetType().GetProperty("error")?.GetValue(data) as string : null;
+        var endReason = name == "end-file" ? data?.GetType().GetProperty("reason")?.GetValue(data) as int? : null;
         if (name == "end-file")
         {
-            // Why a file ended, for the log: the reason, and mpv's words for an error (a playback failure is also reported).
-            var reason = data?.GetType().GetProperty("reason")?.GetValue(data);
-            if (data?.GetType().GetProperty("error")?.GetValue(data) is string failure)
-            {
-                _log.Write($"mpv: the file ended with an error ({failure}; reason {reason})");
-                CrashReport.Keep("PlaybackFailed", $"mpv ended the file with an error: {failure}", _log.Tail(200).Split('\n'), AppInfo.Data, sendNow: true);
-            }
-            else _log.Write($"mpv: the file ended (reason {reason})");
-        }
-        var now = MpvPlayer.Now;
-        object? timing = null;
-        double? landed = null;
-        if (name == "playback-restart")
-        {
-            // Where it landed, so the page can tell its latest seek from an earlier one that landed on the way.
-            landed = double.TryParse(_mpv?.Get("time-pos"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pos) ? pos : null;
-            data = new { pos = landed };
-            if (!_firstFrameSeen && _loadAt >= 0)
-            {
-                _firstFrameSeen = true;
-                timing = new { what = "first-frame", ms = Math.Round(now - _loadAt, 1) };
-                _log.Mark("first-frame", now - _loadAt);
-            }
-            else if (_seekAt >= 0)
-            {
-                timing = new { what = "seek", ms = Math.Round(now - _seekAt, 1) };
-                _log.Mark("seek", now - _seekAt);
-                _seekAt = -1;
-            }
-        }
-        else if (name == "file-loaded" && _loadAt >= 0)
-        {
-            _log.Mark("file-loaded", now - _loadAt);
-        }
-        // The first video-reconfig: the decoder knows the picture's size and format, so the output is set up next. The gap from
-        // here to the first frame is the output (shaders, the swapchain), from file-loaded to here the file and its decoder.
-        else if (name == "video-reconfig" && _loadAt >= 0 && !_reconfigSeen)
-        {
-            _reconfigSeen = true;
-            _log.Mark("video-reconfig", now - _loadAt);
+            // Why a file ended, for the log: the reason, and mpv's words for an error (a playback failure is reported once fallbacks are exhausted).
+            if (endError is not null) _log.Write($"mpv: the file ended with an error ({endError}; reason {endReason})");
+            else _log.Write($"mpv: the file ended (reason {endReason})");
         }
         // A new video starts on the best picture this PC draws; once its decoder and size are known, upscale or not.
         if (name == "start-file")
         {
+            _activeEventGen = Volatile.Read(ref _nextStartGen);
+            _firstFrameSeen = false;
+            _reconfigSeen = false;
             _lighterForThisVideo = false;
             _smoothOff = false;
             _videoHdrAsked = false;
             // The filter stays in mpv's chain from the last video until this one's picture is known (ApplyPicture).
             _vppHdr = false;
         }
-        if (name == "end-file" && !_firstFrameSeen && _playingVia != null && _playing is { } direct
-            && data?.GetType().GetProperty("error")?.GetValue(data) is string why)
+        var eventGen = _activeEventGen;
+        var firstFrame = _firstFrameSeen;
+        var now = MpvPlayer.Now;
+        object? timing = null;
+        double? landed = null;
+        if (name == "playback-restart")
         {
-            OnUi(() =>
+            // Where it landed, so the page can tell its latest seek from an earlier one that landed on the way.
+            landed = double.TryParse(Volatile.Read(ref _mpv)?.Get("time-pos"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pos) ? pos : null;
+            data = new { pos = landed };
+            if (eventGen == Volatile.Read(ref _playGen))
             {
-                if (_playingVia is not { } via || _playing?.Url != direct.Url) return;
-                PlayStream.Unregister(via);
-                _playingVia = null;
-                _log.Write($"stream: Exo's reader couldn't open the video ({why}), FFmpeg's instead");
-                _mpv?.Command("loadfile", direct.Url, "replace", "-1", _playOptions ?? "");
-            });
-            return;
+                var loadAt = Volatile.Read(ref _loadAt);
+                var seekAt = Volatile.Read(ref _seekAt);
+                if (!_firstFrameSeen && loadAt >= 0)
+                {
+                    _firstFrameSeen = true;
+                    timing = new { what = "first-frame", ms = Math.Round(now - loadAt, 1) };
+                    _log.Mark("first-frame", now - loadAt);
+                }
+                else if (seekAt >= 0)
+                {
+                    timing = new { what = "seek", ms = Math.Round(now - seekAt, 1) };
+                    _log.Mark("seek", now - seekAt);
+                    Volatile.Write(ref _seekAt, -1);
+                }
+            }
         }
-        if (name == "video-reconfig") ApplyPicture();
+        else if (name == "file-loaded")
+        {
+            var loadAt = Volatile.Read(ref _loadAt);
+            if (loadAt >= 0 && eventGen == Volatile.Read(ref _playGen)) _log.Mark("file-loaded", now - loadAt);
+        }
+        // The first video-reconfig: the decoder knows the picture's size and format, so the output is set up next. The gap from
+        // here to the first frame is the output (shaders, the swapchain), from file-loaded to here the file and its decoder.
+        else if (name == "video-reconfig")
+        {
+            var loadAt = Volatile.Read(ref _loadAt);
+            if (loadAt >= 0 && !_reconfigSeen && eventGen == Volatile.Read(ref _playGen))
+            {
+                _reconfigSeen = true;
+                _log.Mark("video-reconfig", now - loadAt);
+            }
+            QueuePicture();
+        }
         // The output was opened again (another default device, a receiver turned on): clear dialogue follows it, and
         // smooth motion's timing (sound passed through to a receiver can't be resampled).
-        if (name == "audio-reconfig")
+        else if (name == "audio-reconfig")
         {
-            OnUi(ApplyDialogue);
-            if (_smoothChosen) Task.Run(() => ApplyPicture());
+            QueueMpv(ApplyDialogue);
+            if (_smoothChosen) QueuePicture();
         }
         OnUi(() =>
         {
-            // A Play-chosen version that won't open before its first frame gives way to the next one (JellyfinLibrary).
-            if (name == "end-file" && !_firstFrameSeen && data?.GetType().GetProperty("error")?.GetValue(data) is string failed
-                && _library.Jellyfin.TryNextVersion(failed)) return;
+            if (_closingWindow) return;
+            if (name == "end-file")
+            {
+                if (eventGen != Volatile.Read(ref _playGen)) return;
+                // A stop/replace end-file (reason 2) without an error belongs to a replaced file, never the active one.
+                if (endError is null && endReason == 2 && _playing is not null) return;
+                if (endError is string failure && _playing is { } direct)
+                {
+                    if (!firstFrame && Interlocked.Exchange(ref _playingVia, null) is { } via)
+                    {
+                        PlayStream.Unregister(via);
+                        _log.Write($"stream: Exo's reader couldn't open the video ({failure}), FFmpeg's instead");
+                        var options = _playOptions ?? "";
+                        QueueMpv(() =>
+                        {
+                            if (eventGen != Volatile.Read(ref _playGen) || _closingWindow || Volatile.Read(ref _mpv) is not { } mpv) return;
+                            Volatile.Write(ref _nextStartGen, eventGen);
+                            mpv.Command("loadfile", direct.Url, "replace", "-1", options);
+                        });
+                        return;
+                    }
+                    // A Play-chosen version that won't open before its first frame gives way to the next one (JellyfinLibrary).
+                    if (!firstFrame && _library.Jellyfin.TryNextVersion(failure)) return;
+                    CrashReport.Keep("PlaybackFailed", $"PlaybackFailed: mpv ended the file with an error: {failure}",
+                        _log.Tail(200).Split('\n'), AppInfo.Data, sendNow: true);
+                }
+                _library.Jellyfin.OnEnded();
+            }
             if (name == "playback-restart")
             {
+                if (eventGen != Volatile.Read(ref _playGen)) return;
                 // The server and Windows' media controls hear where it landed, not the time-pos from before the seek.
                 if (landed is { } at)
                 {
@@ -618,10 +784,19 @@ public sealed partial class MainWindow
                 _library.Jellyfin.OnPlaybackRestart();
                 MediaFollow("seek");
             }
-            if (name == "end-file") _library.Jellyfin.OnEnded();
-            if (name == "file-loaded")
-                foreach (var (url, title, lang) in _library.Jellyfin.TakePendingSubtitles())
-                    _mpv?.Command("sub-add", url, "auto", title, lang);
+            if (name == "file-loaded" && eventGen == Volatile.Read(ref _playGen))
+            {
+                var subs = _library.Jellyfin.TakePendingSubtitles();
+                if (subs.Count > 0)
+                {
+                    QueueMpv(() =>
+                    {
+                        if (eventGen != Volatile.Read(ref _playGen) || _closingWindow || Volatile.Read(ref _mpv) is not { } mpv) return;
+                        foreach (var (url, title, lang) in subs)
+                            mpv.Command("sub-add", url, "auto", title, lang);
+                    });
+                }
+            }
             Post(new { type = "event", name, data });
             if (timing != null) Post(new { type = "timing", timing });
         });
@@ -635,24 +810,55 @@ public sealed partial class MainWindow
     // RTX Video HDR goes in the same processor (one d3d11vpp, @exo-vpp): with its switch on in the driver, an SDR film on
     // High quality is turned into HDR by the card (mpv's nvidia-true-hdr, BT.2020 PQ out) on a screen in HDR, and a
     // screen that can show HDR and has it off is switched before the first frame by Auto HDR's rules (HdrFilms).
-    private bool _upscaleOffNoted, _videoHdrOffNoted, _videoHdrScreenNoted, _videoHdrAsked;
+    private bool _upscaleOffNoted, _videoHdrOffNoted, _videoHdrScreenNoted;
+    private volatile bool _videoHdrAsked;
     private string _vppFilter = "";
     private Timer? _upscaleRecheck;
     private double _upscaleScale;
     private volatile bool _vppHdr;
+
+    private void ScheduleUpscaleRecheck(int delayMs)
+    {
+        lock (_timerGate)
+        {
+            if (_closingWindow) return;
+            try { (_upscaleRecheck ??= new Timer(_ => QueuePicture())).Change(delayMs, Timeout.Infinite); }
+            catch (ObjectDisposedException) { }
+        }
+    }
 
     // The picture, chosen for this PC instead of in Settings: High quality (mpv's high-quality scalers, and the AI
     // upscaling above) on a dedicated graphics card on mains power; Balanced on integrated graphics (mpv's own scalers),
     // on battery, and for the rest of a video once it drops frames (a stream too heavy for the card, something else
     // using it). A new video starts on High again. Called from mpv's events and the minute timer, so one at a time.
     private readonly Lock _pictureGate = new();
-    private bool _pictureHigh, _lighterForThisVideo; // _pictureHigh: as mpv was started (StartMpv)
+    private int _pictureRuns;
+    private bool _pictureHigh; // _pictureHigh: as mpv was started (StartMpv)
+    private volatile bool _lighterForThisVideo;
     private string _pictureSaid = "";
     private static readonly (string, string)[] Balanced = [("scale", "spline36"), ("cscale", "spline36"), ("dscale", "mitchell"), ("deband", "no")];
 
+    private void QueuePicture()
+    {
+        if (_closingWindow) return;
+        if (Interlocked.Increment(ref _pictureRuns) == 1) Task.Run(RunApplyPicture);
+    }
+
+    private void RunApplyPicture()
+    {
+        do
+        {
+            Volatile.Write(ref _pictureRuns, 1);
+            if (_closingWindow) break;
+            try { ApplyPicture(); }
+            catch (Exception e) when (e is not OutOfMemoryException) { _log.Write($"picture: {AppLog.Kind(e)}"); }
+        }
+        while (Interlocked.CompareExchange(ref _pictureRuns, 0, 1) != 1);
+    }
+
     private void ApplyPicture(string why = "")
     {
-        if (_mpv is not { } mpv || _closingWindow) return;
+        if (Volatile.Read(ref _mpv) is not { } mpv || _closingWindow) return;
         lock (_pictureGate)
         {
             var high = PictureRules.High(PlayerTuning.Card, PlayerTuning.OnBattery(), _lighterForThisVideo);
@@ -687,8 +893,8 @@ public sealed partial class MainWindow
     // timed to the screen's refreshes and the change from one to the next blended over one refresh, which ends 24 fps
     // judder without inventing frames. Off for the rest of a video that keeps dropping frames, after the automatic
     // picture has gone lighter first; off while a game runs and on battery.
-    private volatile bool _smoothChosen;
-    private bool _smoothOn, _smoothOff;
+    private volatile bool _smoothChosen, _smoothOff;
+    private bool _smoothOn;
     private string _motionSaid = "", _motionPosted = "";
 
     /// <summary>The page says whether Smooth motion is chosen (app.js, at its start and when the choice changes).</summary>
@@ -697,7 +903,7 @@ public sealed partial class MainWindow
         if (on == _smoothChosen) return;
         _smoothChosen = on;
         _log.Write($"motion: smooth motion {(on ? "chosen" : "not chosen")}");
-        if (_mpv is not null) Task.Run(() => ApplyPicture());
+        if (Volatile.Read(ref _mpv) is not null) QueuePicture();
     }
 
     private void ApplyMotion(MpvPlayer mpv)
@@ -725,7 +931,7 @@ public sealed partial class MainWindow
                 _log.Write(on ? $"motion: smooth, {fps:0.###} fps on a {hz:0.###} Hz screen ({sync})" : "motion: as filmed");
             }
             // Not measured yet: asked again in a moment, once mpv has measured the video.
-            if (_smoothChosen && playing && !on && fps <= 0) (_upscaleRecheck ??= new Timer(_ => ApplyPicture())).Change(2000, Timeout.Infinite);
+            if (_smoothChosen && playing && !on && fps <= 0) ScheduleUpscaleRecheck(2000);
             _motionSaid = on ? $"Smooth · {fps:0.###} fps on {hz:0} Hz"
                 : !_smoothChosen || !playing ? ""
                 : _smoothOff ? "Off for this video"
@@ -745,8 +951,7 @@ public sealed partial class MainWindow
     // (2:1 from 1080p and 1440p). Only for SDR video up to 1440p, on High quality, with no game running, once its
     // shaders are compiled (ShaderWarmup); a minute of dropped frames turns it off for that video.
     private static readonly string AnimeShaders = Path.Combine(AppContext.BaseDirectory, "Shaders", "ArtCNN");
-    private bool _anime;
-    private bool _animeOff;
+    private volatile bool _anime, _animeOff;
     private string[] _animeChain = [];
     private string? _shaderList;
 
@@ -909,36 +1114,55 @@ public sealed partial class MainWindow
     private Timer? _performance;
     private long _drops, _late;
 
-    private void WatchPerformance() => _performance ??= new Timer(_ => { LogPerformance(); ApplyPicture(); }, null, 60_000, 60_000);
+    private void WatchPerformance()
+    {
+        lock (_timerGate)
+        {
+            if (_closingWindow) return;
+            _performance ??= new Timer(_ => { LogPerformance(); QueuePicture(); }, null, 60_000, 60_000);
+        }
+    }
 
     // The read-ahead (ReadAhead.Size) follows the memory free now while a network film plays. Looked at every 5 s, which
     // costs nothing: memory that runs short is given back at once; more is taken only once 30 s have passed since the
     // last change, so the limits don't creep with every reading. A game or Lean keeps it from growing (the step-down
     // stays as it was). Local files keep their own small per-file limits (cache=no) and are left alone.
     private Timer? _readAheadWatch;
-    private bool _readAheadNetwork;
+    private readonly Lock _readAheadGate = new();
+    private volatile bool _readAheadNetwork;
     private (long Forward, long Back) _readAheadSet = (-1, -1);
     private long _readAheadAt;
-    private void WatchReadAhead() => _readAheadWatch ??= new Timer(_ => ReadAheadTick(), null, 5_000, 5_000);
+    private void WatchReadAhead()
+    {
+        lock (_timerGate)
+        {
+            if (_closingWindow) return;
+            _readAheadWatch ??= new Timer(_ => ReadAheadTick(), null, 5_000, 5_000);
+        }
+    }
 
     private void ReadAheadTick()
     {
-        if (_closingWindow || _mpv is not { } mpv || !_readAheadNetwork) return;
-        var (total, available) = SystemMemory.Read();
-        if (total <= 0) return;
-        var plan = ReadAhead.Size(total, available);
-        if (plan.ForwardBytes == _readAheadSet.Forward && plan.BackBytes == _readAheadSet.Back) return;
-        var now = Environment.TickCount64;
-        var growing = _readAheadSet.Forward >= 0 && plan.ForwardBytes > _readAheadSet.Forward;
-        if (growing && (now - _readAheadAt < 30_000 || _lean || GameRunning())) return;
-        var inv = System.Globalization.CultureInfo.InvariantCulture;
-        mpv.Set("demuxer-max-bytes", plan.ForwardBytes.ToString(inv));
-        mpv.Set("demuxer-max-back-bytes", plan.BackBytes.ToString(inv));
-        var was = _readAheadSet.Forward < 0 ? "" : $" (was {_readAheadSet.Forward / (double)ReadAhead.Gib:0.00} GiB ahead, {_readAheadSet.Back / (double)ReadAhead.Gib:0.00} GiB behind)";
-        _log.Write($"read-ahead: {plan.ForwardBytes / (double)ReadAhead.Gib:0.00} GiB ahead, {plan.BackBytes / (double)ReadAhead.Gib:0.00} GiB behind; "
-            + $"{available / (double)ReadAhead.Gib:0.0} of {total / (double)ReadAhead.Gib:0.0} GiB free{(plan.Low ? "; memory short, at the floors" : "")}{was}");
-        _readAheadSet = (plan.ForwardBytes, plan.BackBytes);
-        _readAheadAt = now;
+        if (_closingWindow || Volatile.Read(ref _mpv) is not { } mpv || !_readAheadNetwork) return;
+        lock (_readAheadGate)
+        {
+            if (_closingWindow || Volatile.Read(ref _mpv) is not { } current || !_readAheadNetwork) return;
+            var (total, available) = SystemMemory.Read();
+            if (total <= 0) return;
+            var plan = ReadAhead.Size(total, available);
+            if (plan.ForwardBytes == _readAheadSet.Forward && plan.BackBytes == _readAheadSet.Back) return;
+            var now = Environment.TickCount64;
+            var growing = _readAheadSet.Forward >= 0 && plan.ForwardBytes > _readAheadSet.Forward;
+            if (growing && (now - _readAheadAt < 30_000 || _lean || GameRunning())) return;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            current.Set("demuxer-max-bytes", plan.ForwardBytes.ToString(inv));
+            current.Set("demuxer-max-back-bytes", plan.BackBytes.ToString(inv));
+            var was = _readAheadSet.Forward < 0 ? "" : $" (was {_readAheadSet.Forward / (double)ReadAhead.Gib:0.00} GiB ahead, {_readAheadSet.Back / (double)ReadAhead.Gib:0.00} GiB behind)";
+            _log.Write($"read-ahead: {plan.ForwardBytes / (double)ReadAhead.Gib:0.00} GiB ahead, {plan.BackBytes / (double)ReadAhead.Gib:0.00} GiB behind; "
+                + $"{available / (double)ReadAhead.Gib:0.0} of {total / (double)ReadAhead.Gib:0.0} GiB free{(plan.Low ? "; memory short, at the floors" : "")}{was}");
+            _readAheadSet = (plan.ForwardBytes, plan.BackBytes);
+            _readAheadAt = now;
+        }
     }
 
     // A minute with a frame dropped every second or so: lighter scalers for the rest of this video.
@@ -946,7 +1170,7 @@ public sealed partial class MainWindow
 
     private void LogPerformance()
     {
-        if (_mpv is not { } mpv || _closingWindow) return;
+        if (Volatile.Read(ref _mpv) is not { } mpv || _closingWindow) return;
         try
         {
             long N(string name) => long.TryParse(mpv.Get(name), out var v) ? v : 0;
@@ -997,7 +1221,7 @@ public sealed partial class MainWindow
 
     private void LogBuffering(bool waiting)
     {
-        var mpv = _mpv!;
+        if (Volatile.Read(ref _mpv) is not { } mpv) return;
         if (waiting) { _bufferingSince = MpvPlayer.Now; return; }
         if (_bufferingSince < 0) return;
         var seconds = (MpvPlayer.Now - _bufferingSince) / 1000;
@@ -1012,7 +1236,7 @@ public sealed partial class MainWindow
         var size = Num(mpv.Get("file-size"));
         var length = Num(mpv.Get("duration"));
         var rate = length > 0 ? size * 8 / length / 1e6 : 0;
-        _log.Write($"buffering: {seconds:0.0} s; {ahead:0.0} s read ahead; the link gave {speed:0.0} Mb/s, the video needs {needs:0.0} Mb/s, the file averages {rate:0.0} Mb/s; wait {_bufferWait:0} s; {SourceKind()}; hwdec {mpv.Get("hwdec-current") ?? "none"}; {mpv.Get("frame-drop-count") ?? "0"} frames dropped so far");
+        _log.Write($"buffering: {seconds:0.0} s; {ahead:0.0} s read ahead; the link gave {speed:0.0} Mb/s, the video needs {needs:0.0} Mb/s, the file averages {rate:0.0} Mb/s; wait {_buffer.Wait:0} s; {SourceKind()}; hwdec {mpv.Get("hwdec-current") ?? "none"}; {mpv.Get("frame-drop-count") ?? "0"} frames dropped so far");
         // Waiting on the network, the link gives all it has: what it gave is its speed.
         if (seconds >= 1) LinkSpeed.Record(speed);
     }
