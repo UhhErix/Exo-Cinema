@@ -96,11 +96,11 @@ public sealed class CrashReportTests
     }
 
     /// <summary>Writes one kept report file by hand, as an earlier run would have.</summary>
-    private static void KeepFile(string folder, CrashReport.Payload payload)
+    private static void KeepFile(string folder, CrashReport.Payload payload, string? fileName = null)
     {
         var dir = CrashReport.PendingDir(folder);
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, Guid.NewGuid().ToString("N") + ".json"), CrashReport.ToJson(payload), Encoding.UTF8);
+        File.WriteAllText(Path.Combine(dir, fileName ?? Guid.NewGuid().ToString("N") + ".json"), CrashReport.ToJson(payload), Encoding.UTF8);
     }
 
     [Fact]
@@ -563,9 +563,9 @@ public sealed class CrashReportTests
         });
         using var __ = FakeNetwork(transport);
 
-        KeepFile(folder, CrashReport.Build("Failed: SmokeTestException", "case rejected", "1.6.0", "10.0.26300.0", UserName, Profile, Machine, []));
+        KeepFile(folder, CrashReport.Build("Failed: SmokeTestException", "case rejected", "1.6.0", "10.0.26300.0", UserName, Profile, Machine, []), "0-rejected.json");
         for (var i = 0; i < CrashReport.MaxPerDay; i++)
-            KeepFile(folder, CrashReport.Build("Failed: SmokeTestException", $"case ok {(char)('a' + i)}", "1.6.0", "10.0.26300.0", UserName, Profile, Machine, []));
+            KeepFile(folder, CrashReport.Build("Failed: SmokeTestException", $"case ok {(char)('a' + i)}", "1.6.0", "10.0.26300.0", UserName, Profile, Machine, []), $"1-ok-{i}.json");
 
         // First file is rejected permanently and deleted; all 5 valid reports still fit inside MaxPerDay.
         Assert.Equal(CrashReport.MaxPerDay, await CrashReport.SendPendingAsync(folder, day, ct));
