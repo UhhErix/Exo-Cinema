@@ -111,4 +111,67 @@ public sealed class AppLogTests
                 if (logCall.IsMatch(line) && leak.IsMatch(line)) found.Add($"{Path.GetFileName(file)}:{number}");
         Assert.True(found.Count == 0, "log calls that write a message, a whole exception or a title: " + string.Join(", ", found));
     }
+
+    [Fact]
+    public void Writes_and_marks_append_incrementally_and_redact_hidden_hosts_and_tokens()
+    {
+        var folder = Path.Combine(Folder(), "nested");
+        var path = Path.Combine(folder, "app.log");
+        var log = new AppLog(path, maxBytes: 100_000, maxLines: 500);
+
+        log.Hide("https://media.example.net:8920");
+        log.HideText("tok-synthetic-abc");
+        log.Write("first message");
+        log.Mark("window", 123.46);
+        log.Write("reached media.example.net with tok-synthetic-abc");
+
+        var onDisk = File.ReadAllLines(path);
+        Assert.Equal(3, onDisk.Length);
+        Assert.Contains("first message", onDisk[0]);
+        Assert.Contains("window 123.5 ms", onDisk[1]);
+        Assert.Equal(123.5, log.Marks["window"]);
+        Assert.DoesNotContain("media.example.net", onDisk[2]);
+        Assert.DoesNotContain("tok-synthetic-abc", onDisk[2]);
+
+        log.Flush();
+        Assert.Equal(onDisk, File.ReadAllLines(path));
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp.*"));
+    }
+
+    [Fact]
+    public void Line_cap_compaction_keeps_newest_lines_and_leaves_no_temp_files()
+    {
+        var folder = Folder();
+        var path = Path.Combine(folder, "app.log");
+        var log = new AppLog(path, maxBytes: 1_000_000, maxLines: 20);
+
+        for (var i = 0; i < 45; i++) log.Write($"entry-{i:D2}");
+
+        var onDisk = File.ReadAllLines(path);
+        Assert.True(onDisk.Length <= 20, $"expected <= 20 lines, got {onDisk.Length}");
+        Assert.Contains(onDisk, l => l.EndsWith("entry-44", StringComparison.Ordinal));
+        Assert.DoesNotContain(onDisk, l => l.EndsWith("entry-00", StringComparison.Ordinal));
+        Assert.Equal(onDisk, log.Tail(50).Split(Environment.NewLine));
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp.*"));
+    }
+
+    [Fact]
+    public void Concurrent_writes_stay_under_caps_without_corrupting_the_file()
+    {
+        var folder = Folder();
+        var path = Path.Combine(folder, "app.log");
+        var log = new AppLog(path, maxBytes: 4000, maxLines: 80);
+
+        Parallel.For(0, 120, i =>
+        {
+            if (i % 5 == 0) log.Mark($"step-{i}", i * 1.5);
+            else log.Write($"msg-{i:D3} " + new string('k', 40));
+        });
+        log.Flush();
+
+        var onDisk = File.ReadAllLines(path);
+        Assert.True(onDisk.Length <= 80);
+        Assert.True(Encoding.UTF8.GetByteCount(string.Join("\n", onDisk)) <= 4000);
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp.*"));
+    }
 }

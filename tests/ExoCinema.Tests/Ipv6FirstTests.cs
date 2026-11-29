@@ -40,9 +40,10 @@ public sealed class Ipv6FirstTests
         var port = ((IPEndPoint)listener.LocalEndPoint!).Port;
         using var handler = new SocketsHttpHandler { ConnectCallback = Ipv6First.ConnectAsync };
         using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
-        var accept = listener.AcceptAsync();
-        var ask = http.GetAsync($"http://localhost:{port}/");
-        using var peer = await accept.WaitAsync(TimeSpan.FromSeconds(8));
+        var ct = TestContext.Current.CancellationToken;
+        var accept = listener.AcceptAsync(ct).AsTask();
+        var ask = http.GetAsync($"http://localhost:{port}/", ct);
+        using var peer = await accept.WaitAsync(TimeSpan.FromSeconds(8), ct);
         Assert.True(peer.Connected);
         peer.Close();
         await Assert.ThrowsAnyAsync<Exception>(() => ask);
