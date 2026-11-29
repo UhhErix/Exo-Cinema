@@ -24,6 +24,19 @@ updates:
     directory: /
     schedule:
       interval: daily
+  - package-ecosystem: cargo
+    directory: "/native-ui"
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10
+    ignore:
+      # Rune, wgpu and Exo Cinema pass these types to each other: they move with the Rune fork's own windows version.
+      - dependency-name: "windows"
+      - dependency-name: "windows-core"
+      - dependency-name: "windows-future"
+    groups:
+      cargo:
+        patterns: ["*"]
   - package-ecosystem: pip
     directory: "/.github/security"
     schedule:

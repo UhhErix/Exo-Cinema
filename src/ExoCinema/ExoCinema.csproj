@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The same stack as Exo Launcher (ExoLauncher.csproj): WinUI 3 unpackaged and self-contained, one WebView2. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
@@ -14,13 +13,14 @@
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
 
-    <UseWinUI>true</UseWinUI>
-    <EnableMsixTooling>true</EnableMsixTooling>
+    <UseWinUI>false</UseWinUI>
+    <UseWindowsForms>false</UseWindowsForms>
+    <EnableMsixTooling>false</EnableMsixTooling>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
-    <WindowsPackageType>None</WindowsPackageType>
-    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <PublishSelfContained>true</PublishSelfContained>
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
     <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
@@ -45,44 +45,25 @@
     <Company>Exo</Company>
     <Copyright>Copyright (c) 2026 Erix (UhhErix)</Copyright>
     <Description>Everything you watch, in one quiet place.</Description>
-    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
-    <!-- Kept whole when trimming: a custom SystemBackdrop (Ui/TransparentBackdrop.cs) is a WinUI class Exo Cinema
-         derives from, and with WinUI's projection trimmed setting it threw InvalidCastException at start. -->
-    <TrimmerRootAssembly Include="Microsoft.WinUI" />
+    <InternalsVisibleTo Include="ExoCinema.Tests" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK.Base" Version="2.7.0" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.0" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.0" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.7.0" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.0" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" Version="1.7.261119100">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Exo's identity and sync, shared by the three apps (platform plan §2): vendored from Exo Launcher as it is, and
-         held to its vectors by tests\ExoCinema.Tests\IdentityVectorsTests.cs. -->
     <ProjectReference Include="..\Exo.Identity\Exo.Identity.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="wwwroot\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\ExoCinema.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Shaders\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <!-- The licenses travel with the app: libmpv's LGPL texts, the notices and Exo Cinema's own terms. -->
     <Content Include="licenses\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\THIRD_PARTY_NOTICES.md" Link="licenses\THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -92,7 +73,7 @@
   <Target Name="TrimUnusedPublishFiles" AfterTargets="Publish" Condition="'$(DesignTimeBuild)' != 'true'">
     <ItemGroup>
       <_UnusedLocaleMui Include="$(PublishDir)*\*.mui" Exclude="$(PublishDir)en-US\*.mui;$(PublishDir)en-us\*.mui" />
-      <_UnusedPublishFiles Include="$(PublishDir)Microsoft.DiaSymReader.Native.amd64.dll;$(PublishDir)mscordaccore*.dll;$(PublishDir)mscordbi.dll;$(PublishDir)createdump.exe;$(PublishDir)DWriteCore.dll;$(PublishDir)WinUIEdit.dll;$(PublishDir)Microsoft.UI.Xaml.winmd;$(PublishDir)Microsoft.UI.winmd;$(PublishDir)Microsoft.UI.Designer.dll;$(PublishDir)Microsoft.WindowsAppRuntime.Bootstrap.dll" />
+      <_UnusedPublishFiles Include="$(PublishDir)Microsoft.DiaSymReader.Native.amd64.dll;$(PublishDir)mscordaccore*.dll;$(PublishDir)mscordbi.dll;$(PublishDir)createdump.exe" />
     </ItemGroup>
     <Delete Files="@(_UnusedLocaleMui);@(_UnusedPublishFiles)" />
     <RemoveDir Directories="@(_UnusedLocaleMui->'%(RootDir)%(Directory)')" />

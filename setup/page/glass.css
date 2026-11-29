@@ -1,0 +1,334 @@
+:root {
+  color-scheme: dark;
+  --color-bg: #000000;
+  --color-surface: #000000;
+  --color-card: #000000;
+  --color-elevated: #000000;
+  --color-fg: #f2f3f5;
+  --color-fg-pure: #ffffff;
+  --color-secondary: #d0d2d9;
+  --color-muted: #b0b3bc;
+  --color-faint: #858892;
+  --color-primary-fg: #000000;
+  --color-accent: #60baff;
+  --color-accent-hover: #82caff;
+  --color-accent-fill: rgb(96 186 255 / 0.14);
+  --color-accent-border: rgb(96 186 255 / 0.34);
+  --color-good: #3ad992;
+  --color-good-fill: rgb(58 217 146 / 0.14);
+  --color-good-border: rgb(58 217 146 / 0.34);
+  --color-bad: #ff7575;
+  --color-bad-fill: rgb(255 117 117 / 0.14);
+  --color-bad-hover: rgb(255 117 117 / 0.24);
+  --color-bad-border: rgb(255 117 117 / 0.36);
+  --color-warn: #fbc24e;
+  --color-warn-fill: rgb(251 194 78 / 0.14);
+  --color-warn-border: rgb(251 194 78 / 0.34);
+  --color-on-good: #000000;
+  --color-on-bad: #000000;
+  --exo-ink-rgb: 255 255 255;
+  --exo-primary-hover: #dcdde2;
+  --exo-primary-pressed: #c6c8ce;
+  --hover-fill: rgb(255 255 255 / 0.065);
+  --exo-pressed: rgb(255 255 255 / 0.105);
+  --exo-selected: rgb(255 255 255 / 0.12);
+  --exo-track: rgb(255 255 255 / 0.15);
+
+  --exo-float-line: rgb(255 255 255 / 0.06);
+  --exo-hairline: rgb(255 255 255 / 0.08);
+  --exo-card-border: rgb(255 255 255 / 0.12);
+  --exo-control-border: rgb(255 255 255 / 0.15);
+  --exo-border-elevated: rgb(255 255 255 / 0.20);
+  --exo-border-strong: rgb(255 255 255 / 0.24);
+  --exo-line: var(--exo-card-border);
+  --exo-control-line: var(--exo-control-border);
+
+  --exo-panel-ink: #f2f3f5;
+  --exo-glass-secondary: #d0d2d9;
+  --exo-glass-panel-secondary: #d0d2d9;
+
+  --glassy-ring: inset 0 0 0 var(--exo-hair, 1px) var(--exo-control-border);
+  --glassy-ring-elevated: inset 0 0 0 var(--exo-hair, 1px) var(--exo-border-elevated);
+  --glassy-ring-media: inset 0 0 0 var(--exo-hair, 1px) rgb(255 255 255 / 0.18);
+  --glassy-words: none;
+  --glassy-words-media: 0 1px 2px rgb(0 0 0 / 0.55);
+  --glassy-overlay: rgb(0 0 0 / 0.56);
+  --glassy-menu-overlay: rgb(0 0 0 / 0.54);
+  --glassy-control-media: rgb(0 0 0 / 0.46);
+  --glassy-overlay-tone: brightness(0.64);
+  --glassy-still: #000000;
+  --glassy-still-panel: #000000;
+  --glassy-still-control: #000000;
+
+  --exo-fill: #000000;
+  --exo-control-glass: none;
+  --exo-control-glass-media: blur(10px) saturate(1.52) brightness(0.68);
+  --exo-panel-glass-media: blur(20px) saturate(1.45) brightness(0.62);
+  --exo-menu-glass-media: blur(18px) saturate(1.48) brightness(0.64);
+  --exo-rim: var(--glassy-ring);
+  --exo-rim-pressed: inset 0 0 0 var(--exo-hair, 1px) var(--exo-border-strong);
+  --exo-glass-rim: var(--glassy-ring);
+  --exo-field-rim: var(--glassy-ring);
+  --exo-float: #000000;
+  --exo-tile: #000000;
+  --exo-solid-fill: #000000;
+  --exo-solid-panel: #000000;
+  --exo-scrim-k: 1;
+  --exo-scrim: rgb(0 0 0 / calc(0.8 * var(--exo-scrim-k)));
+  --exo-on-media: #f2f3f5;
+
+  --exo-scrollbar-thumb: rgb(255 255 255 / 0.18);
+  --exo-scrollbar-thumb-active: rgb(255 255 255 / 0.40);
+  --exo-scrollbar-thumb-hover: rgb(96 186 255 / 0.85);
+
+  --exo-panel-radius: 18px;
+  --exo-card-radius: 14px;
+  --exo-sheet-radius: 24px;
+  --exo-panel-pad: 6px;
+  --exo-row-radius: calc(var(--exo-panel-radius) - var(--exo-panel-pad));
+}
+
+:root[data-exo-theme="light"] {
+  color-scheme: light;
+  --color-bg: #f5f5f7;
+  --color-surface: #f5f5f7;
+  --color-card: #ffffff;
+  --color-elevated: #ffffff;
+  --color-fg: #141518;
+  --color-fg-pure: #000000;
+  --color-secondary: #3a3d45;
+  --color-muted: #555861;
+  --color-faint: #6c707a;
+  --color-primary-fg: #ffffff;
+  --color-accent: #0066cc;
+  --color-accent-hover: #0055ad;
+  --color-accent-fill: rgb(0 102 204 / 0.12);
+  --color-accent-border: rgb(0 102 204 / 0.30);
+  --color-good: #0a5830;
+  --color-good-fill: rgb(10 88 48 / 0.12);
+  --color-good-border: rgb(10 88 48 / 0.30);
+  --color-bad: #c42020;
+  --color-bad-fill: rgb(196 32 32 / 0.12);
+  --color-bad-hover: rgb(196 32 32 / 0.20);
+  --color-bad-border: rgb(196 32 32 / 0.32);
+  --color-warn: #8a5a00;
+  --color-warn-fill: rgb(138 90 0 / 0.12);
+  --color-warn-border: rgb(138 90 0 / 0.30);
+  --color-on-good: #ffffff;
+  --color-on-bad: #ffffff;
+  --exo-ink-rgb: 20 21 24;
+  --exo-primary-hover: #32353d;
+  --exo-primary-pressed: #454954;
+  --hover-fill: rgb(0 0 0 / 0.05);
+  --exo-pressed: rgb(0 0 0 / 0.09);
+  --exo-selected: rgb(0 0 0 / 0.08);
+  --exo-track: rgb(118 118 128 / 0.2);
+  --exo-float-line: rgb(0 0 0 / 0.08);
+  --exo-hairline: rgb(0 0 0 / 0.10);
+  --exo-card-border: rgb(0 0 0 / 0.12);
+  --exo-control-border: rgb(0 0 0 / 0.16);
+  --exo-border-elevated: rgb(0 0 0 / 0.20);
+  --exo-border-strong: rgb(0 0 0 / 0.26);
+  --exo-line: var(--exo-card-border);
+  --exo-control-line: var(--exo-control-border);
+  --exo-panel-ink: #141518;
+  --exo-glass-secondary: #4a4d57;
+  --exo-glass-panel-secondary: #4a4d57;
+  --glassy-ring: inset 0 0 0 var(--exo-hair, 1px) var(--exo-control-border);
+  --glassy-ring-elevated: inset 0 0 0 var(--exo-hair, 1px) var(--exo-border-elevated);
+  --glassy-ring-media: inset 0 0 0 var(--exo-hair, 1px) rgb(0 0 0 / 0.16);
+  --glassy-words: none;
+  --glassy-words-media: 0 1px 2px rgb(255 255 255 / 0.6);
+  --glassy-overlay: rgb(255 255 255 / 0.80);
+  --glassy-menu-overlay: rgb(255 255 255 / 0.78);
+  --glassy-control-media: rgb(255 255 255 / 0.72);
+  --glassy-overlay-tone: brightness(1.06);
+  --glassy-still: #ffffff;
+  --glassy-still-panel: #ffffff;
+  --glassy-still-control: #ffffff;
+  --exo-fill: #ffffff;
+  --exo-control-glass: none;
+  --exo-control-glass-media: blur(10px) saturate(1.5) brightness(1.06);
+  --exo-panel-glass-media: blur(20px) saturate(1.5) brightness(1.06);
+  --exo-menu-glass-media: blur(18px) saturate(1.5) brightness(1.06);
+  --exo-rim: var(--glassy-ring);
+  --exo-rim-pressed: inset 0 0 0 var(--exo-hair, 1px) var(--exo-border-strong);
+  --exo-glass-rim: var(--glassy-ring);
+  --exo-field-rim: var(--glassy-ring);
+  --exo-float: #ffffff;
+  --exo-tile: #e8e8ec;
+  --exo-solid-fill: #ffffff;
+  --exo-solid-panel: #ffffff;
+  --exo-scrim-k: 0.32;
+  --exo-scrollbar-thumb: rgb(0 0 0 / 0.20);
+  --exo-scrollbar-thumb-active: rgb(0 0 0 / 0.36);
+  --exo-scrollbar-thumb-hover: rgb(0 102 204 / 0.80);
+  --exo-tint-base: #ffffff;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  background: transparent;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-track-piece,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-thumb {
+  min-height: 28px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+  background-color: var(--exo-scrollbar-thumb);
+}
+
+*:hover::-webkit-scrollbar-thumb {
+  background-color: var(--exo-scrollbar-thumb-active);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  border-width: 1px;
+  background-color: var(--exo-scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-thumb:active {
+  border-width: 1px;
+  background-color: var(--color-accent);
+}
+
+@media (forced-colors: active) {
+  * { scrollbar-width: auto; scrollbar-gutter: stable; }
+}
+
+.exo-glass {
+  position: relative;
+  --color-muted: var(--exo-glass-secondary);
+  --color-faint: var(--exo-glass-secondary);
+  isolation: isolate;
+  color: var(--color-fg);
+  background-color: var(--exo-solid-fill);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--exo-glass-rim);
+  text-shadow: var(--glassy-words);
+}
+
+.exo-glass .is-primary { text-shadow: none; }
+
+.exo-glass.is-panel {
+  --color-fg: var(--exo-panel-ink);
+  --color-muted: var(--exo-glass-panel-secondary);
+  --color-faint: var(--exo-glass-panel-secondary);
+  background-color: var(--exo-solid-panel);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--glassy-ring-elevated);
+}
+
+.exo-glass:is(.is-over-art, .is-over-media, [data-glass-backdrop="media"]) {
+  background-color: var(--glassy-control-media);
+  backdrop-filter: var(--exo-control-glass-media);
+  -webkit-backdrop-filter: var(--exo-control-glass-media);
+  box-shadow: var(--glassy-ring-media);
+  text-shadow: var(--glassy-words-media);
+}
+
+.exo-glass.is-panel:is(.is-over-art, .is-over-media, [data-glass-backdrop="media"]) {
+  background-color: var(--glassy-overlay);
+  backdrop-filter: var(--exo-panel-glass-media);
+  -webkit-backdrop-filter: var(--exo-panel-glass-media);
+  box-shadow: var(--glassy-ring-elevated);
+}
+
+.exo-glass.is-menu:is(.is-over-art, .is-over-media, [data-glass-backdrop="media"]) {
+  background-color: var(--glassy-menu-overlay);
+  backdrop-filter: var(--exo-menu-glass-media);
+  -webkit-backdrop-filter: var(--exo-menu-glass-media);
+}
+
+.exo-glass[data-glass-backdrop="black"] {
+  background-color: var(--exo-solid-fill);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--exo-glass-rim);
+  text-shadow: none;
+}
+
+.exo-glass.is-panel[data-glass-backdrop="black"] {
+  background-color: var(--exo-solid-panel);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--glassy-ring-elevated);
+}
+
+.exo-glass :is(button, a, [role="menuitem"], [role="option"], li):hover,
+button.exo-glass:hover {
+  --color-muted: var(--color-fg);
+  --color-faint: var(--color-fg);
+}
+
+.exo-glass * {
+  --exo-control-glass-media: none;
+  --glassy-control-media: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.exo-glass:hover:not(:disabled) {
+    background-image: linear-gradient(var(--hover-fill), var(--hover-fill));
+  }
+}
+
+button.exo-glass:active:not(:disabled) {
+  background-image: linear-gradient(var(--exo-pressed), var(--exo-pressed));
+  box-shadow: var(--exo-rim-pressed);
+}
+
+.exo-glass:focus-visible,
+.exo-glass :focus-visible {
+  outline: 2px solid var(--color-fg);
+  outline-offset: -2px;
+}
+
+:root[data-material="solid"] .exo-glass,
+:root[data-material="solid"] .exo-glass:is(.is-over-art, .is-over-media, [data-glass-backdrop="media"]) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-color: var(--exo-solid-fill);
+  box-shadow: var(--exo-glass-rim);
+}
+:root[data-material="solid"] .exo-glass.is-panel,
+:root[data-material="solid"] .exo-glass.is-panel:is(.is-over-art, .is-over-media, [data-glass-backdrop="media"]) {
+  background-color: var(--exo-solid-panel);
+  box-shadow: var(--glassy-ring-elevated);
+}
+
+@media (prefers-contrast: more) {
+  .exo-glass,
+  .exo-glass:is(.is-over-art, .is-over-media, [data-glass-backdrop="media"]) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: var(--exo-solid-fill);
+    box-shadow: inset 0 0 0 1px var(--color-fg);
+  }
+  .exo-glass.is-panel { background-color: var(--exo-solid-panel); }
+}
+
+@media (forced-colors: active) {
+  .exo-glass,
+  .exo-glass:is(.is-over-art, .is-over-media, [data-glass-backdrop="media"]) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: Canvas;
+    box-shadow: inset 0 0 0 1px CanvasText;
+  }
+}

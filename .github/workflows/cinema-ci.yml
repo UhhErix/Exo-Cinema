@@ -32,31 +32,44 @@ jobs:
       - name: Comment ratchet check
         run: node tools/check-comments.mjs
 
+  secret-history:
+    name: Secret history
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan git history for secrets
+        shell: pwsh
+        run: pwsh -NoProfile -File tools/Test-SecretHistory.ps1
+
   test:
     name: .NET & UI tests
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     permissions:
       contents: read
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
       DOTNET_NOLOGO: '1'
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: blob:none
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
-      - id: cache
+      - id: nuget-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
@@ -64,8 +77,27 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nuget-
 
-      - name: JS tests
-        run: node --test tests/*.test.mjs
+      - name: Compute Rust toolchain key
+        id: rust-key
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $info = (rustc -Vv) -join "`n"
+          $bytes = [System.Text.Encoding]::UTF8.GetBytes($info)
+          $hash = ([System.Security.Cryptography.SHA256]::HashData($bytes) | ForEach-Object { $_.ToString('x2') }) -join ''
+          "toolchain=$($hash.Substring(0, 16))" >> $env:GITHUB_OUTPUT
+
+      - id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            native-ui/target
+          key: ${{ runner.os }}-cinema-rune-${{ steps.rust-key.outputs.toolchain }}-${{ hashFiles('native-ui/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cinema-rune-${{ steps.rust-key.outputs.toolchain }}-
 
       - name: .NET Release build
         run: dotnet build src/ExoCinema/ExoCinema.csproj -c Release -p:Platform=x64 -nologo
@@ -73,9 +105,53 @@ jobs:
       - name: .NET Release tests
         run: dotnet test --project tests/ExoCinema.Tests/ExoCinema.Tests.csproj -c Release -p:Platform=x64 -nologo
 
-      - name: Save cache (main only)
-        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+      - name: Native UI (Rune) tests
+        working-directory: native-ui
+        shell: pwsh
+        run: cargo test --workspace --locked
+
+      - name: Native UI (Rune) clippy
+        working-directory: native-ui
+        shell: pwsh
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Native UI (Rune) release build
+        working-directory: native-ui
+        shell: pwsh
+        run: cargo build --release --bin exo-cinema-ui --locked
+
+      - name: Prune stale Cargo target artifacts before cache save
+        if: always()
+        working-directory: native-ui
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'SilentlyContinue'
+          $target = 'target'
+          if (Test-Path $target) {
+            foreach ($dir in @('debug/incremental', 'release/incremental', 'doc', 'package', 'tmp')) {
+              $p = Join-Path $target $dir
+              if (Test-Path $p) { Remove-Item -Recurse -Force $p }
+            }
+            $cutoff = (Get-Date).AddDays(-7)
+            Get-ChildItem -Path $target -Recurse -File | Where-Object {
+              $_.Extension -in @('.pdb') -or ($_.LastWriteTime -lt $cutoff -and $_.DirectoryName -match '(\\deps|\\build|\\.fingerprint)' -and $_.DirectoryName -notmatch '\\build\\.+\\out(\\|$)')
+            } | Remove-Item -Force
+          }
+
+      - name: Save NuGet cache (main only)
+        if: github.ref == 'refs/heads/main' && steps.nuget-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
           key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+
+      - name: Save Cargo cache (main only)
+        if: github.ref == 'refs/heads/main' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            native-ui/target
+          key: ${{ runner.os }}-cinema-rune-${{ steps.rust-key.outputs.toolchain }}-${{ hashFiles('native-ui/Cargo.lock') }}

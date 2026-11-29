@@ -1,0 +1,13 @@
+title = "Exo Cinema gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic JWT redaction test vector in PropertyInvariantTests.cs"
+paths = [
+  '''^tests/ExoCinema\.Tests/PropertyInvariantTests\.cs$''',
+]
+regexes = [
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.abcdefghijklmnopqrstuvwx''',
+]

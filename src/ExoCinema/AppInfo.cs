@@ -3,6 +3,7 @@ namespace ExoCinema;
 /// <summary>Where Exo Cinema keeps its things, and which version it is.</summary>
 internal static class AppInfo
 {
+    public const string AppUserModelId = "UhhErix.ExoCinema";
     public const string DataOverrideVariable = "EXO_CINEMA_DATA";
 
     private static readonly string Default = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ExoCinema");

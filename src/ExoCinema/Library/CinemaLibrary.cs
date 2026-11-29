@@ -21,7 +21,7 @@ internal sealed class CinemaLibrary(IPlayerSurface player, JellyfinLibrary jelly
     public async Task<JsonNode?> HandleAsync(string op, JsonNode? args) => op switch
     {
         "rows" => new JsonArray([.. await Jellyfin.RowsAsync()]),
-        "search" => await SearchAsync(Text(args, "term") ?? ""),
+        "search" => await SearchAsync(Text(args, "term") ?? Text(args, "query") ?? ""),
         "watch" => await WatchAsync(),
         "stop" => await StopAsync(),
         "cache-size" => new JsonObject { ["bytes"] = await Task.Run(cacheSize) },

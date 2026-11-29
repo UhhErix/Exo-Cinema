@@ -1,17 +1,13 @@
 using System.Runtime.InteropServices;
-using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml;
-using Microsoft.Windows.AppLifecycle;
-using WinRT;
+using System.Security.Cryptography;
+using System.Text;
+using ExoCinema.Host;
 
 namespace ExoCinema;
 
 public static class Program
 {
-    public const string AppUserModelId = "UhhErix.ExoCinema";
-
-    [DllImport("Microsoft.ui.xaml.dll")]
-    private static extern void XamlCheckProcessRequirements();
+    public const string AppUserModelId = AppInfo.AppUserModelId;
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SetCurrentProcessExplicitAppUserModelID(string appID);
@@ -25,73 +21,57 @@ public static class Program
     public static void Main(string[] args)
     {
         SetErrorMode(ErrorModeNoDialogs);
+        UiGuard.Sink = AppCrash.Write;
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => AppCrash.Write("domain", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            AppCrash.Write("task", e.Exception.GetBaseException());
+            e.SetObserved();
+        };
+
         if (!WindowsRequirement.Supports(Environment.OSVersion.Version.Build))
         {
             WindowsRequirement.Refuse();
             return;
         }
-        NativeProcessSecurity.HardenDllSearch();
-        ThreadPool.GetMinThreads(out var workers, out var io);
-        ThreadPool.SetMinThreads(Math.Max(workers, 32), Math.Max(io, 16));
-        AppDomain.CurrentDomain.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromSeconds(5));
 
-        try { SetCurrentProcessExplicitAppUserModelID(AppUserModelId); } catch { }
-
-        // Custom-main WinUI apps must initialize WinRT wrappers before the first Windows App SDK API.
-        ComWrappersSupport.InitializeComWrappers();
-
-        // Its own folder as the working folder, so nothing holds the app folder open when Setup swaps in an update.
-        Directory.CreateDirectory(AppInfo.Data);
-        Environment.CurrentDirectory = AppInfo.Data;
-
-        // One Exo Cinema: a second start brings the first one forward. A test copy with its own data is apart.
-        var current = AppInstance.GetCurrent();
-        var main = AppInstance.FindOrRegisterForKey(AppInfo.OwnData
-            ? "ExoCinema.Main." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(AppInfo.Data.ToLowerInvariant())))[..12]
-            : "ExoCinema.Main");
-        if (!main.IsCurrent)
+        try
         {
-            main.RedirectActivationToAsync(current.GetActivatedEventArgs()).AsTask().GetAwaiter().GetResult();
-            return;
-        }
-        main.Activated += (_, _) => App.MainAppWindow?.DispatcherQueue.Post(() => App.MainAppWindow?.BringForward());
+            NativeProcessSecurity.HardenDllSearch();
+            ThreadPool.GetMinThreads(out var workers, out var io);
+            ThreadPool.SetMinThreads(Math.Max(workers, 32), Math.Max(io, 16));
+            AppDomain.CurrentDomain.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromSeconds(5));
 
-        XamlCheckProcessRequirements();
-        Application.Start(p =>
-        {
-            SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-            _ = new App();
-        });
-    }
-}
+            try { SetCurrentProcessExplicitAppUserModelID(AppUserModelId); } catch { }
 
-/// <summary>
-/// A file or URL to play, then optional --bounds x,y,w,h and --fullscreen. EXO_CINEMA_CDP=port opens the
-/// WebView's debug port; EXO_CINEMA_NO_ACTIVATE=1 shows the window without taking the focus.
-/// </summary>
-public sealed record LaunchArgs(string? Media, Windows.Graphics.RectInt32? Bounds, bool FullScreen)
-{
-    public static LaunchArgs Parse(string[] args)
-    {
-        string? media = null;
-        Windows.Graphics.RectInt32? bounds = null;
-        var full = false;
-        for (var i = 0; i < args.Length; i++)
-        {
-            switch (args[i])
+            Directory.CreateDirectory(AppInfo.Data);
+            Environment.CurrentDirectory = AppInfo.Data;
+
+            var options = RuneHostSession.TryParse(args, onWarning: msg => AppLog.Shared.Write(msg));
+            if (options is { SpawnUi: false })
             {
-                case "--bounds" when i + 1 < args.Length:
-                    var p = args[++i].Split(',').Select(int.Parse).ToArray();
-                    bounds = new Windows.Graphics.RectInt32(p[0], p[1], p[2], p[3]);
-                    break;
-                case "--fullscreen":
-                    full = true;
-                    break;
-                default:
-                    if (!args[i].StartsWith("--")) media ??= args[i];
-                    break;
+                Environment.ExitCode = RuneHostSession.Run(options);
+                return;
             }
+
+            var instanceKey = AppInfo.OwnData
+                ? "ExoCinema.Main." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(AppInfo.Data.ToLowerInvariant())))[..12]
+                : "ExoCinema.Main";
+
+            using var instance = Win32SingleInstance.Acquire(instanceKey);
+            if (!instance.IsPrimary)
+            {
+                instance.TryForwardActivation(args);
+                return;
+            }
+
+            options ??= new RuneHostSession.Options($"exo-cinema-rpc-{Environment.ProcessId}", SpawnUi: true, UiExecutableOverride: null, Launch: LaunchArgs.Parse(args));
+            Environment.ExitCode = RuneHostSession.Run(options, instance);
         }
-        return new LaunchArgs(media, bounds, full);
+        catch (Exception ex)
+        {
+            AppCrash.Write("main", ex);
+            throw;
+        }
     }
 }

@@ -25,33 +25,10 @@ public sealed partial class SettingsTagTests
     }
 
     [Fact]
-    public void Every_page_choice_and_app_setting_is_synced_or_this_pc_only()
+    public void Every_app_setting_is_synced_or_this_pc_only()
     {
-        // The page's choices (app.js PREFS) sync; each is in CinemaSettings.
-        var app = Source("wwwroot", "app.js");
-        var prefs = Prefs().Match(app);
-        Assert.True(prefs.Success);
-        foreach (Match key in PrefKey().Matches(prefs.Groups[1].Value)) Assert.True(CinemaSettings.Synced.ContainsKey($"setting/{key.Groups[1].Value}"), key.Groups[1].Value);
-        // Every other key the page keeps is tagged.
-        foreach (var file in new[] { "app.js", "player.js", "profile.js", "boot.js" })
-            foreach (Match m in StoredKey().Matches(Source("wwwroot", file)))
-            {
-                var key = m.Groups[1].Value;
-                if (key is "exo:pref:" or "exo:lang:") continue;
-                Assert.True(CinemaSettings.ThisPc.Keys.Any(k => key.StartsWith(k, StringComparison.Ordinal)), $"{file}: {key} is neither synced nor this-PC-only");
-            }
-        // Every setting the app itself keeps (AppSettings) is this PC's.
         foreach (Match m in AppSetting().Matches(Source("AppSettings.cs"))) Assert.True(CinemaSettings.ThisPc.ContainsKey(m.Groups[1].Value), m.Groups[1].Value);
     }
-
-    [GeneratedRegex(@"const PREFS = \{(.*?)\n\}", RegexOptions.Singleline)]
-    private static partial Regex Prefs();
-
-    [GeneratedRegex(@"^\s*(\w+): \{ label", RegexOptions.Multiline)]
-    private static partial Regex PrefKey();
-
-    [GeneratedRegex(@"localStorage\.setItem\([`'](exo:[a-z-]+:?)")]
-    private static partial Regex StoredKey();
 
     [GeneratedRegex(@"public (?:bool|string\??|int|long) (\w+) \{ get; set; \}")]
     private static partial Regex AppSetting();
