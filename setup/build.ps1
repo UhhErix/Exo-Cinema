@@ -1,11 +1,3 @@
-# Builds Exo Cinema Setup's window (setup\out\ExoSetup.exe), as Exo Browser's and Exo Launcher's setup\build.ps1 do:
-# its page (setup\page, plain HTML, CSS and JS, with Exo Cinema's glass.css, logo and Geist from the app's wwwroot)
-# staged in setup\build\ui and packed into the exe, then the C++ window with the Visual Studio C++ tools (vcvars64, rc,
-# cl) and WebView2's static loader from the NuGet package the app uses.
-#   pwsh -File setup\build.ps1 [-TestRoot <folder>]     the window (-TestRoot: a walk-through build's, see Build-Release)
-#   pwsh -File setup\build.ps1 -PageOnly                only the page, in setup\build\ui (open index.html there to preview)
-#   pwsh -File setup\build.ps1 -Join -Engine <engine.exe> -AppBytes <n> -Out <ExoCinema-Setup.exe>
-#                                                       the finished installer from the window already built
 [CmdletBinding()]
 param(
     [string]$TestRoot,
@@ -23,7 +15,6 @@ $outDir = Join-Path $here 'out'
 $shell = Join-Path $outDir 'ExoSetup.exe'
 New-Item -ItemType Directory -Force -Path $build, $outDir | Out-Null
 
-# The finished installer: the window, then the engine, its size, the app's size (for progress) and the mark.
 if ($Join) {
     if (-not $Engine -or -not $Out) { throw '-Join needs -Engine and -Out.' }
     if (-not (Test-Path $shell)) { throw "Build the window first ($shell is missing)." }
@@ -43,17 +34,12 @@ if ($Join) {
 $version = (Get-Content (Join-Path $repo 'VERSION') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION should be X.Y.Z, not '$version'." }
 
-# The page: Setup's own files, and from the app what it shares with Exo Cinema (its glass, its logo, Geist and its licence).
 $ui = Join-Path $build 'ui'
 if (Test-Path $ui) { Remove-Item -Recurse -Force $ui }
-New-Item -ItemType Directory -Force -Path (Join-Path $ui 'fonts') | Out-Null
-$www = Join-Path $repo 'src\ExoCinema\wwwroot'
+New-Item -ItemType Directory -Force -Path $ui | Out-Null
 Copy-Item (Join-Path $here 'page\*') $ui -Recurse -Force
-Copy-Item (Join-Path $www 'glass.css'), (Join-Path $www 'logo.svg') $ui -Force
-Copy-Item (Join-Path $www 'fonts\Geist-Variable.woff2'), (Join-Path $www 'fonts\LICENSE-Geist.txt') (Join-Path $ui 'fonts') -Force
 if ($PageOnly) { Write-Output "Exo Cinema Setup page: $(Join-Path $ui 'index.html')"; return }
 
-# One pack the exe serves from memory: [u32 count] then [u16 name][name][u32 size][bytes] per file.
 $files = @(Get-ChildItem -Recurse -File $ui | Sort-Object FullName)
 $pack = [IO.MemoryStream]::new()
 $writer = [IO.BinaryWriter]::new($pack)
@@ -67,7 +53,6 @@ foreach ($file in $files) {
 $writer.Flush()
 [IO.File]::WriteAllBytes((Join-Path $build 'ui.pack'), $pack.ToArray())
 
-# The version (and a walk-through build's folder) for the window and its version details, as one header.
 $config = @(
     '#pragma once',
     "#define VERSION_COMMA $($version -replace '\.', ','),0",
@@ -80,13 +65,36 @@ if ($TestRoot) {
 }
 [IO.File]::WriteAllLines((Join-Path $build 'setup-config.h'), [string[]]$config, [Text.UTF8Encoding]::new($false))
 
+function Resolve-WebView2NativeSdk {
+    param([string]$SetupRoot)
+    $candidates = [System.Collections.Generic.List[string]]::new()
+    if (-not [string]::IsNullOrWhiteSpace($env:EXO_WEBVIEW2_SDK)) {
+        $candidates.Add($env:EXO_WEBVIEW2_SDK)
+    }
+    $candidates.Add((Join-Path $SetupRoot 'third_party\wv2\build\native'))
+    $nugetRoot = Join-Path $env:USERPROFILE '.nuget\packages\microsoft.web.webview2'
+    if (Test-Path -LiteralPath $nugetRoot) {
+        $pkgDirs = @(Get-ChildItem -LiteralPath $nugetRoot -Directory | Sort-Object {
+            $parsed = $null
+            if ([version]::TryParse($_.Name, [ref]$parsed)) { $parsed } else { [version]'0.0.0.0' }
+        } -Descending)
+        foreach ($d in $pkgDirs) {
+            $candidates.Add((Join-Path $d.FullName 'build\native'))
+        }
+    }
+    foreach ($dir in $candidates) {
+        if ([IO.File]::Exists((Join-Path $dir 'x64\WebView2LoaderStatic.lib')) -and [IO.File]::Exists((Join-Path $dir 'include\WebView2.h'))) {
+            return $dir
+        }
+    }
+    throw 'WebView2 native SDK (x64\WebView2LoaderStatic.lib) not found for ExoSetup UI. Install Microsoft.Web.WebView2 in the NuGet cache or set EXO_WEBVIEW2_SDK.'
+}
+
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vs) { throw 'Visual Studio C++ tools (x64) are not installed.' }
 $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
-# WebView2's headers and static loader: the package (and version) Exo Cinema itself uses; a restore of the app fetches it.
-$wv2 = Join-Path $env:USERPROFILE '.nuget\packages\microsoft.web.webview2\1.0.4314.35\build\native'
-if (-not (Test-Path (Join-Path $wv2 'x64\WebView2LoaderStatic.lib'))) { throw "WebView2 SDK not found in $wv2 (dotnet restore src\ExoCinema fetches it)." }
+$wv2 = Resolve-WebView2NativeSdk -SetupRoot $here
 $obj = Join-Path $build 'obj'
 New-Item -ItemType Directory -Force $obj | Out-Null
 $commands = @(

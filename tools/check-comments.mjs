@@ -20,6 +20,8 @@ const EXCLUDED_PREFIXES = [
   'out/',
   'artifacts/',
   'TestResults/',
+  'native-ui/target/',
+  'setup/build/',
 ]
 const EXCLUDED_SEGMENTS = ['/node_modules/', '/bin/', '/obj/']
 const REGEX_PREFIX_KEYWORDS = new Set([
@@ -946,6 +948,7 @@ export function collectStats(root = APP_ROOT) {
 
   return {
     scannedFiles: files.length,
+    existingFiles: new Set(files),
     totalLoc,
     commentLineCount,
     fullLineCount,
@@ -957,10 +960,11 @@ export function collectStats(root = APP_ROOT) {
   }
 }
 
-export function evaluateRatchet(counts, baselineFiles) {
+export function evaluateRatchet(counts, baselineFiles, existingFiles = null) {
   const unbaselined = []
   const increased = []
   const stale = []
+  const removed = []
 
   for (const [rel, count] of Object.entries(counts)) {
     if (!(rel in baselineFiles)) {
@@ -970,6 +974,10 @@ export function evaluateRatchet(counts, baselineFiles) {
     }
   }
   for (const [rel, baseline] of Object.entries(baselineFiles)) {
+    if (existingFiles && !existingFiles.has(rel)) {
+      removed.push({ rel, baseline })
+      continue
+    }
     const current = counts[rel] ?? 0
     if (current < baseline) stale.push({ rel, count: current, baseline })
   }
@@ -979,6 +987,7 @@ export function evaluateRatchet(counts, baselineFiles) {
     unbaselined,
     increased,
     stale,
+    removed,
   }
 }
 
@@ -1057,7 +1066,7 @@ function runCli() {
     return
   }
 
-  const check = evaluateRatchet(stats.counts, ratchet.files)
+  const check = evaluateRatchet(stats.counts, ratchet.files, stats.existingFiles)
   for (const item of check.unbaselined) {
     const text = fs.readFileSync(path.join(APP_ROOT, item.rel), 'utf8')
     const firstLine = analyzeFile(text, item.rel).firstLine
@@ -1072,7 +1081,9 @@ function runCli() {
     console.error(`${item.rel}: stale ratchet entry (${item.baseline} -> ${item.count}); run node tools/check-comments.mjs --update`)
   }
   if (!check.ok) process.exit(1)
-  console.log(`Comment ratchet ok: ${Object.keys(ratchet.files).length} legacy files (${stats.commentLineCount} comment lines), ${stats.scannedFiles - Object.keys(ratchet.files).length} zero-comment files`)
+  const activeLegacyCount = Object.keys(ratchet.files).filter((rel) => stats.existingFiles.has(rel)).length
+  const removedSuffix = check.removed.length > 0 ? `, ${check.removed.length} deleted baseline entries ignored` : ''
+  console.log(`Comment ratchet ok: ${activeLegacyCount} legacy files (${stats.commentLineCount} comment lines), ${stats.scannedFiles - activeLegacyCount} zero-comment files${removedSuffix}`)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
