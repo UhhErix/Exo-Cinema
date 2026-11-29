@@ -51,12 +51,9 @@ internal sealed class KeptItems(string app, string file, string purpose)
         if (_items is not { IsValueCreated: true } loaded) return;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             byte[] sealedBytes;
             lock (loaded.Value) sealedBytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(loaded.Value.ToJson().ToJsonString()), _purpose, DataProtectionScope.CurrentUser);
-            var next = _path + ".new";
-            File.WriteAllBytes(next, sealedBytes);
-            File.Move(next, _path, overwrite: true);
+            AtomicFile.WriteAllBytes(_path, sealedBytes);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { }
     }

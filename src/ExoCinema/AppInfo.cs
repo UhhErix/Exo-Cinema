@@ -3,13 +3,15 @@ namespace ExoCinema;
 /// <summary>Where Exo Cinema keeps its things, and which version it is.</summary>
 internal static class AppInfo
 {
+    public const string DataOverrideVariable = "EXO_CINEMA_DATA";
+
     private static readonly string Default = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ExoCinema");
 
     /// <summary>
     /// %LOCALAPPDATA%\ExoCinema: the sign-in, settings, caches and logs, beside the app folder Setup installs into.
     /// EXO_CINEMA_DATA points a test copy somewhere else, so it never touches yours.
     /// </summary>
-    public static string Data { get; } = Environment.GetEnvironmentVariable("EXO_CINEMA_DATA") is { Length: > 0 } other
+    public static string Data { get; } = Environment.GetEnvironmentVariable(DataOverrideVariable) is { Length: > 0 } other
         ? Path.GetFullPath(other)
         : Default;
 
@@ -21,4 +23,23 @@ internal static class AppInfo
     /// <summary>Running from the copy Setup installed, the only one an update may replace.</summary>
     public static bool Installed { get; } = string.Equals(
         Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), Path.Combine(Default, "app"), StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsUnderRoot(string? candidatePath, string? root)
+    {
+        if (string.IsNullOrWhiteSpace(candidatePath) || string.IsNullOrWhiteSpace(root))
+            return false;
+        try
+        {
+            var fullCandidate = Path.GetFullPath(candidatePath);
+            var fullRoot = Path.GetFullPath(root);
+            var rootWithSeparator = fullRoot.EndsWith(Path.DirectorySeparatorChar)
+                ? fullRoot
+                : fullRoot + Path.DirectorySeparatorChar;
+            return fullCandidate.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
 }

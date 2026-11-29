@@ -23,7 +23,7 @@ internal sealed class MkvIndex
     public static (long SegmentStart, long CuesAt, long Scale)? ReadHead(ReadOnlySpan<byte> head)
     {
         var p = 0;
-        if (!Element(head, ref p, out var id, out var size) || id != Ebml) return null;
+        if (!Element(head, ref p, out var id, out var size) || id != Ebml || size < 0 || size > head.Length - p) return null;
         p += (int)size;
         if (!Element(head, ref p, out id, out _) || id != Segment) return null;
         var segment = (long)p;
@@ -36,17 +36,18 @@ internal sealed class MkvIndex
             {
                 for (var q = p; q < end && Element(head, ref q, out var sid, out var ssize);)
                 {
-                    var sEnd = (int)Math.Min(end, q + ssize);
+                    var sEnd = ssize < 0 ? end : (int)Math.Min(end, q + ssize);
                     if (sid == Seek)
                     {
                         uint target = 0;
                         long position = -1;
                         for (var r = q; r < sEnd && Element(head, ref r, out var fid, out var fsize);)
                         {
-                            var f = head.Slice(r, (int)Math.Min(fsize, sEnd - r));
+                            var fLen = fsize < 0 ? sEnd - r : (int)Math.Min(fsize, sEnd - r);
+                            var f = head.Slice(r, fLen);
                             if (fid == SeekId) target = (uint)Uint(f);
                             else if (fid == SeekPosition) position = (long)Uint(f);
-                            r += (int)fsize;
+                            r += fLen;
                         }
                         if (target == Cues && position >= 0) cues = segment + position;
                     }
@@ -57,8 +58,9 @@ internal sealed class MkvIndex
             {
                 for (var q = p; q < end && Element(head, ref q, out var iid, out var isize);)
                 {
-                    if (iid == TimecodeScale) scale = (long)Uint(head.Slice(q, (int)Math.Min(isize, end - q)));
-                    q += (int)isize;
+                    var iLen = isize < 0 ? end - q : (int)Math.Min(isize, end - q);
+                    if (iid == TimecodeScale) scale = (long)Uint(head.Slice(q, iLen));
+                    q += iLen;
                 }
             }
             else if (id == Cues && cues < 0) cues = start;
@@ -77,20 +79,21 @@ internal sealed class MkvIndex
         var points = new SortedDictionary<double, long>();
         while (p < end && Element(bytes, ref p, out id, out size))
         {
-            var pEnd = (int)Math.Min(end, p + Math.Max(0, size));
+            var pEnd = size < 0 ? end : (int)Math.Min(end, p + size);
             if (id == CuePoint)
             {
                 double time = -1;
                 long cluster = -1;
                 for (var q = p; q < pEnd && Element(bytes, ref q, out var cid, out var csize);)
                 {
-                    var cEnd = (int)Math.Min(pEnd, q + csize);
+                    var cEnd = csize < 0 ? pEnd : (int)Math.Min(pEnd, q + csize);
                     if (cid == CueTime) time = Uint(bytes[q..cEnd]) * (double)scale / 1e9;
                     else if (cid == CueTrackPositions && cluster < 0)
                         for (var r = q; r < cEnd && Element(bytes, ref r, out var tid, out var tsize);)
                         {
-                            if (tid == CueClusterPosition) cluster = segmentStart + (long)Uint(bytes.Slice(r, (int)Math.Min(tsize, cEnd - r)));
-                            r += (int)tsize;
+                            var tLen = tsize < 0 ? cEnd - r : (int)Math.Min(tsize, cEnd - r);
+                            if (tid == CueClusterPosition) cluster = segmentStart + (long)Uint(bytes.Slice(r, tLen));
+                            r += tLen;
                         }
                     q = cEnd;
                 }

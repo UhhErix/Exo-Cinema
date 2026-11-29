@@ -92,8 +92,7 @@ public sealed partial class MainWindow
         if (_normalPlacement is not { } p || p == _savedPlacement) return;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(PlacementPath)!);
-            File.WriteAllText(PlacementPath, JsonSerializer.Serialize(p));
+            AtomicFile.WriteAllText(PlacementPath, JsonSerializer.Serialize(p));
             _savedPlacement = p;
         }
         catch (IOException) { }

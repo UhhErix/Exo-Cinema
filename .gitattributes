@@ -1,0 +1,18 @@
+* text=auto
+*.ps1 text eol=crlf
+*.cs text
+*.js text
+*.mjs text
+*.css text
+*.glsl text
+*.nsi text
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+*.ttf binary
+*.dll binary
+*.gz binary
+*.bin binary
+
+src/Exo.Identity/Vectors/exo-identity-vectors.json text eol=lf

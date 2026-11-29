@@ -32,19 +32,16 @@ internal sealed partial class AppUpdater
 
     public AppUpdater()
     {
-        _http = new HttpClient(Net.Egress.Checkpoint(Net.Egress.Purpose.Updates, new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All }))
-        {
-            Timeout = TimeSpan.FromSeconds(30),
-        };
+        _http = Net.ExoHttp.Create(Net.Egress.Purpose.Updates, TimeSpan.FromSeconds(30), new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All });
         _http.DefaultRequestHeaders.UserAgent.ParseAdd($"ExoCinema/{AppInfo.Version}");
     }
 
     /// <summary>Setups from earlier updates, which are done with once Exo Cinema starts again.</summary>
     public static void CleanUp()
     {
-        try { if (Directory.Exists(Folder)) Directory.Delete(Folder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        if (AppInfo.IsUnderRoot(Folder, AppInfo.Data)) Updates.FileUpdater.TryDelete(Folder);
         // A file-level update that was cut short: its folders go, and how it ended is recorded (Updates\UpdateSwap.cs).
-        if (AppInfo.Installed) Updates.UpdateSwap.OnStart(AppContext.BaseDirectory, AppLog.Shared.Write);
+        if (AppInfo.Installed && !HostMode.IsDisposable) Updates.UpdateSwap.OnStart(AppContext.BaseDirectory, AppLog.Shared.Write);
     }
 
     public async Task<string?> CheckAsync(CancellationToken ct = default)
@@ -107,37 +104,52 @@ internal sealed partial class AppUpdater
             }
         }
         var sumText = await GetAssetStringAsync(version, SetupName + ".sha256", 1024, ct);
-        var sum = Regex.Match(sumText, "^[0-9a-fA-F]{64}").Value;
+        var sum = Sha256Head().Match(sumText).Value;
         if (sum.Length != 64) throw new InvalidDataException("The release's checksum couldn't be read.");
 
         Directory.CreateDirectory(Folder);
-        var part = Path.Combine(Folder, $"ExoCinema-Setup-{version}.exe.part");
-        var exe = Path.ChangeExtension(part, null);
-        using (var r = await GetAssetAsync(version, SetupName, ct))
-        await using (var from = await r.Content.ReadAsStreamAsync(ct))
-        await using (var to = File.Create(part))
+        if (Updates.PayloadManifest.IsReparsePoint(Folder))
+            throw new InvalidDataException("The updates folder is a link, so Setup wasn't written.");
+        var exe = Path.Combine(Folder, $"ExoCinema-Setup-{version}.exe");
+        var part = $"{exe}.{Environment.ProcessId}.{Guid.NewGuid():N}.part";
+        var promoted = false;
+        try
         {
-            var total = r.Content.Headers.ContentLength ?? 0;
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var buffer = new byte[1 << 16];
-            long done = 0;
-            int n;
-            while ((n = await from.ReadAsync(buffer, ct)) > 0)
+            using (var r = await GetAssetAsync(version, SetupName, ct))
+            await using (var from = await r.Content.ReadAsStreamAsync(ct))
+            await using (var to = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, FileOptions.Asynchronous))
             {
-                await to.WriteAsync(buffer.AsMemory(0, n), ct);
-                hash.AppendData(buffer, 0, n);
-                done += n;
-                if (total > 0) progress((double)done / total);
+                var total = r.Content.Headers.ContentLength ?? 0;
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                var buffer = new byte[1 << 16];
+                long done = 0;
+                int n;
+                while ((n = await from.ReadAsync(buffer, ct)) > 0)
+                {
+                    await to.WriteAsync(buffer.AsMemory(0, n), ct);
+                    hash.AppendData(buffer, 0, n);
+                    done += n;
+                    if (total > 0) progress((double)done / total);
+                }
+                if (total > 0 && done != total) throw new InvalidDataException("The download stopped short. Try again.");
+                if (!CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(), Convert.FromHexString(sum)))
+                    throw new InvalidDataException("The download doesn't match the release's checksum, so it wasn't run.");
             }
-            if (total > 0 && done != total) throw new InvalidDataException("The download stopped short. Try again.");
-            if (!CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(), Convert.FromHexString(sum)))
-                throw new InvalidDataException("The download doesn't match the release's checksum, so it wasn't run.");
+            var info = FileVersionInfo.GetVersionInfo(part);
+            if (info.ProductName != "Exo Cinema" || info.FileDescription != "Exo Cinema Setup")
+                throw new InvalidDataException("The download isn't Exo Cinema's Setup, so it wasn't run.");
+            File.Move(part, exe, overwrite: true);
+            promoted = true;
+            return exe;
         }
-        var info = FileVersionInfo.GetVersionInfo(part);
-        if (info.ProductName != "Exo Cinema" || info.FileDescription != "Exo Cinema Setup")
-            throw new InvalidDataException("The download isn't Exo Cinema's Setup, so it wasn't run.");
-        File.Move(part, exe, overwrite: true);
-        return exe;
+        finally
+        {
+            if (!promoted)
+            {
+                try { if (File.Exists(part)) File.Delete(part); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
     }
 
     /// <summary>Runs Setup with no window of its own; it closes this copy and opens the new one.</summary>
@@ -199,12 +211,18 @@ internal sealed partial class AppUpdater
         foreach (var item in items)
         {
             static bool Plain(string? s, int max) => s is { Length: > 0 } && s.Length <= max && !s.Any(char.IsControl);
-            if (!Plain((string?)item?["title"], 80) || !Plain((string?)item?["detail"], 240) || (string?)item?["icon"] is not { } icon || !Regex.IsMatch(icon, "^[A-Za-z]{1,32}$"))
+            if (!Plain((string?)item?["title"], 80) || !Plain((string?)item?["detail"], 240) || (string?)item?["icon"] is not { } icon || !IconName().IsMatch(icon))
                 throw new InvalidDataException("An item isn't plain text.");
         }
         return n;
     }
 
-    [GeneratedRegex(@"^v(\d+\.\d+\.\d+)$")]
+    [GeneratedRegex(@"^v(\d+\.\d+\.\d+)$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex TagOnly();
+
+    [GeneratedRegex(@"^[0-9a-fA-F]{64}", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
+    private static partial Regex Sha256Head();
+
+    [GeneratedRegex(@"^[A-Za-z]{1,32}$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
+    private static partial Regex IconName();
 }

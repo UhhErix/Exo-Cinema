@@ -16,6 +16,7 @@ internal static class TestData
     [ModuleInitializer]
     internal static void Use()
     {
+        HostMode.TestRun = true;
         Directory.CreateDirectory(Folder);
         Environment.SetEnvironmentVariable("EXO_CINEMA_DATA", Folder);
         // A test copy sends no reports by itself (CrashReport.SendingOffFor). The suite's sends go to a fake transport,
@@ -29,6 +30,7 @@ internal static class TestData
     }
 }
 
+[Collection("Shared log")]
 public sealed class TestDataTests
 {
     [Fact]

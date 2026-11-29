@@ -220,7 +220,7 @@ public sealed partial class UiWatchdogTests
         var callerThread = Environment.CurrentManagedThreadId;
         var seen = new List<int>();
         var onDifferentThread = true;
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var done = new ManualResetEventSlim(false);
 
         for (var i = 1; i <= 5; i++)
         {
@@ -230,11 +230,11 @@ public sealed partial class UiWatchdogTests
                 if (Environment.CurrentManagedThreadId == callerThread) onDifferentThread = false;
                 if (step == 3) throw new InvalidOperationException("synthetic mpv fault");
                 seen.Add(step);
-                if (step == 5) done.TrySetResult();
+                if (step == 5) done.Set();
             }));
         }
 
-        await done.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.True(done.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
         queue.Complete();
         await queue.Completion.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 

@@ -206,14 +206,14 @@ internal sealed class PlayStream : IDisposable
             _log?.Invoke($"stream: nothing came for {StallMs / 1000.0:0.#} s, asking again from where it stopped");
             EndRead();
         }, null, every, every);
-        _http = new HttpClient(Net.Egress.Checkpoint(Net.Egress.Purpose.Stream, new SocketsHttpHandler
+        _http = Net.ExoHttp.Create(Net.Egress.Purpose.Stream, Timeout.InfiniteTimeSpan, new SocketsHttpHandler
         {
             MaxConnectionsPerServer = 2,
             ConnectTimeout = TimeSpan.FromSeconds(10),
             PooledConnectionIdleTimeout = TimeSpan.FromSeconds(60),
             AutomaticDecompression = DecompressionMethods.None,
             UseCookies = false,
-        }), disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
+        }, disposeHandler: true);
     }
 
     private HttpRequestMessage Ask(Uri target, long from, long to)

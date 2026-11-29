@@ -92,10 +92,10 @@ public sealed partial class JellyfinOnlyTests
         {
             if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")) continue;
             var name = Path.GetRelativePath(app, file).Replace('\\', '/');
-            if (name == "Net/Egress.cs") continue;
+            if (name is "Net/Egress.cs" or "Net/ExoHttp.cs") continue;
             foreach (var line in File.ReadLines(file))
             {
-                if (!line.Contains("Egress.Checkpoint(", StringComparison.Ordinal)) continue;
+                if (!line.Contains("Egress.Checkpoint(", StringComparison.Ordinal) && !line.Contains("ExoHttp.Create", StringComparison.Ordinal)) continue;
                 var purpose = Checkpoint().Match(line);
                 Assert.True(purpose.Success, $"{name} makes a web client whose purpose isn't written at the checkpoint: {line.Trim()}");
                 Assert.True(!found.TryGetValue(name, out var other) || other == purpose.Groups[1].Value, $"{name} makes clients for two purposes");
@@ -104,10 +104,10 @@ public sealed partial class JellyfinOnlyTests
         }
         Assert.Equal(expected, found);
         // And the library itself, which reads the watch rows at start, makes no client at all: it asks JellyfinLibrary.
-        Assert.DoesNotMatch(@"HttpClient|Egress\.", File.ReadAllText(Path.Combine(app, "Library", "CinemaLibrary.cs")));
+        Assert.DoesNotMatch(@"HttpClient|ExoHttp\.|Egress\.", File.ReadAllText(Path.Combine(app, "Library", "CinemaLibrary.cs")));
     }
 
-    [GeneratedRegex(@"Egress\.Checkpoint\((?:Net\.)?Egress\.Purpose\.(\w+),")]
+    [GeneratedRegex(@"(?:Egress\.Checkpoint|ExoHttp\.Create(?:Invoker)?)\((?:Net\.)?Egress\.Purpose\.(\w+),")]
     private static partial Regex Checkpoint();
 
     [GeneratedRegex(@"stremio|cinemeta|add-?on|metahub", RegexOptions.IgnoreCase)]

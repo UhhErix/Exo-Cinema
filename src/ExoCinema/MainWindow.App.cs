@@ -136,7 +136,7 @@ public sealed partial class MainWindow
                 OnUi(() => Post(new { type = "update", state = "downloading", percent }));
             });
             // A test copy stops here, with the update downloaded and checked: its Setup would replace the installed app.
-            if (!AppInfo.Installed) throw new InvalidOperationException(NotInstalled);
+            if (!AppInfo.Installed || HostMode.IsDisposable) throw new InvalidOperationException(NotInstalled);
             OnUi(() => Post(new { type = "update", state = "installing" }));
             _settings.UpdateTried = _updater.Latest;
             _settings.Save();

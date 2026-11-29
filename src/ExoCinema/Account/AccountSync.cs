@@ -219,10 +219,17 @@ internal sealed class AccountSyncEngine(SyncState state, Random? random = null)
     /// <summary>Applies the answer to a PUT of <paramref name="sent"/> (CLIENT.md 7.4, 7.6).</summary>
     public void ApplyPut(IReadOnlyList<SyncItem>? sent, AccountReply reply, DateTimeOffset now)
     {
-        if (reply.Unreachable || reply.Status >= 500) { Fail(now, null); return; }
+        if (reply.Unreachable || reply.Status >= 500) { Fail(now, reply.RetryAfterSeconds); return; }
         if (reply.Error == "signed-out") { state.SignedOut = true; return; }
         if (reply.Error == "account-full") { state.PushStopped = true; return; }
         if (reply.Status == 429) { Fail(now, reply.RetryAfterSeconds ?? 60); return; }
+        if (reply.Status == 408 || reply.Error == "slow-body")
+        {
+            var count = sent?.Count ?? 0;
+            if (count > 1) { state.BatchLimit = Math.Max(1, count / 2); return; }
+            Fail(now, null);
+            return;
+        }
         if (reply.Error == "too-big")
         {
             // A refused whole PUT is split in halves until the one item that is too big stands alone; only that one is held.
