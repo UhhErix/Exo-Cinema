@@ -159,8 +159,16 @@ const half = (v) => Math.round(v * 2) / 2
 // Device pixels per page pixel: Windows' scale times the page's zoom on a screen bigger than 1080p (app.js › page-zoom).
 const dpr = () => devicePixelRatio * (window.exoPageZoom || 1)
 
+function hasActiveVideo() {
+  return inPlayer() && !state.loading && !state.props['eof-reached'] && (Number(state.props['video-params/w']) > 0 || state.duration > 0)
+}
+
+function syncVideoBackdrop() {
+  stage.dataset.videoActive = hasActiveVideo() ? 'true' : 'false'
+}
+
 function glassShapes() {
-  if (!inPlayer() || document.documentElement.dataset.material === 'solid') return []
+  if (!inPlayer() || document.documentElement.dataset.material === 'solid' || !hasActiveVideo()) return []
   const k = dpr()
   const shapes = []
   for (const el of [...document.querySelectorAll('[data-over-video]')].reverse()) {
@@ -217,9 +225,8 @@ window.chrome.webview.addEventListener('message', ({ data: msg }) => {
       // What the host plays without the page having asked (a file opened with Cinema): the player comes up around it.
       if (!document.body.classList.contains('mode-player')) {
         enterPlayer('Direct play')
-        // It started before the page could hear it: whether it's paused is asked, as after a load.
         send({ cmd: 'get', name: 'pause' })
-        if (msg.started) { state.loading = false; drawSpinner() }
+        if (msg.started) { state.loading = false; syncVideoBackdrop(); drawSpinner(); placeGlass() }
       }
       break
     case 'hello':
@@ -249,7 +256,7 @@ window.chrome.webview.addEventListener('message', ({ data: msg }) => {
           setPause(!!msg.value)
           drawSpinner()
           break
-        case 'duration': state.duration = msg.value || 0; break
+        case 'duration': state.duration = msg.value || 0; syncVideoBackdrop(); placeGlass(); break
         case 'time-pos':
           // A seek still held with nothing on its way (one that landed off its mark): the bar follows mpv again.
           if (state.seekTarget != null && !state.props.seeking && !state.loading && performance.now() - (state.restartAt ?? 0) > 2000 && performance.now() - state.seekAt > 2000) settleSeek()
@@ -273,8 +280,11 @@ window.chrome.webview.addEventListener('message', ({ data: msg }) => {
           volumeInput.closest('.volume').hidden = passingThrough()
           break
         case 'media-title': $('title').textContent = msg.value || ''; break
+        case 'video-params/w': syncVideoBackdrop(); placeGlass(); break
         case 'eof-reached':
+          syncVideoBackdrop()
           drawSpinner()
+          placeGlass()
           if (!msg.value || !inPlayer() || state.loading) break
           if (currentTime() < 1) streamFailed('The stream ended as it started.')
           else if (readAgain()) break
@@ -288,25 +298,26 @@ window.chrome.webview.addEventListener('message', ({ data: msg }) => {
       break
     }
     case 'event':
-      if (msg.name === 'start-file') { state.loading = true; state.buffer = null; delete state.timings.seek; drawSpinner() }
+      if (msg.name === 'start-file') { state.loading = true; state.buffer = null; delete state.timings.seek; syncVideoBackdrop(); drawSpinner(); placeGlass() }
       if (msg.name === 'seek') state.seekTaken = true
       if (msg.name === 'playback-restart') {
-        // Loaded or a seek landed: the bar follows mpv again from here. Seeks sent in a row (a fast scrub, keys held)
-        // can land one by one; one that lands away from the latest target is an earlier one, and the bar holds the
-        // latest until it lands too, instead of jumping back and forth.
         state.loading = false
         state.restartAt = performance.now()
         const pos = msg.data?.pos
         if (state.seekTarget != null && state.seeksOut > 1 && pos != null && Math.abs(pos - state.seekTarget) > 1) state.seeksOut--
         else settleSeek()
+        syncVideoBackdrop()
         drawSpinner()
+        placeGlass()
         send({ cmd: 'get', name: 'pause' })
         peekAhead()
       }
       if (msg.name === 'end-file') {
         state.loading = false
         settleSeek()
+        syncVideoBackdrop()
         drawSpinner()
+        placeGlass()
         if (msg.data?.error && inPlayer()) streamFailed(`The stream couldn't be played: ${msg.data.error}.`)
       }
       break
@@ -360,6 +371,7 @@ function enterPlayer(playMethod) {
   for (const k of ['eof-reached', 'seeking', 'paused-for-cache', 'core-idle']) state.props[k] = false
   delete state.props.seekable
   document.body.classList.replace('mode-app', 'mode-player')
+  syncVideoBackdrop()
   resetPeek()
   again.at = -1
   enteredAt = performance.now()
@@ -378,6 +390,7 @@ function leavePlayer() {
   clearTimeout(spinnerTimer)
   $('spinner').hidden = true
   document.body.classList.replace('mode-player', 'mode-app')
+  syncVideoBackdrop()
   drawBuffering()
   window.dispatchEvent(new Event('exo:left-player'))
   sendGlass()

@@ -274,12 +274,22 @@ vec3 exoLook(int i)
 
 float exoSigma(float kind)
 {
-    return (kind > 0.5 ? 20.0 : 10.0) * exoScale;
+    return (kind > 0.5 ? 18.0 : 9.5) * exoScale;
 }
 
-// One direction of the Gaussian, two taps to a fetch (the filtering between neighbours weighs them).
+bool exoIsBlackSpan(vec2 step, float reach)
+{
+    vec3 s = HOOKED_tex(HOOKED_pos).rgb;
+    s = max(s, HOOKED_tex(HOOKED_pos + step * reach).rgb);
+    s = max(s, HOOKED_tex(HOOKED_pos - step * reach).rgb);
+    s = max(s, HOOKED_tex(HOOKED_pos + step * (reach * 0.5)).rgb);
+    s = max(s, HOOKED_tex(HOOKED_pos - step * (reach * 0.5)).rgb);
+    return max(max(s.r, s.g), s.b) < 0.002;
+}
+
 vec4 exoBlur(vec2 step, float sigma, float reach)
 {
+    if (exoIsBlackSpan(step, reach)) return vec4(0.0, 0.0, 0.0, 1.0);
     float k = -0.5 / (sigma * sigma);
     vec4 sum = vec4(0.0);
     float total = 0.0;
@@ -343,12 +353,22 @@ vec3 exoLook(int i)
 
 float exoSigma(float kind)
 {
-    return (kind > 0.5 ? 20.0 : 10.0) * exoScale;
+    return (kind > 0.5 ? 18.0 : 9.5) * exoScale;
 }
 
-// One direction of the Gaussian, two taps to a fetch (the filtering between neighbours weighs them).
+bool exoIsBlackSpan(vec2 step, float reach)
+{
+    vec3 s = EXOGLASS_tex(HOOKED_pos).rgb;
+    s = max(s, EXOGLASS_tex(HOOKED_pos + step * reach).rgb);
+    s = max(s, EXOGLASS_tex(HOOKED_pos - step * reach).rgb);
+    s = max(s, EXOGLASS_tex(HOOKED_pos + step * (reach * 0.5)).rgb);
+    s = max(s, EXOGLASS_tex(HOOKED_pos - step * (reach * 0.5)).rgb);
+    return max(max(s.r, s.g), s.b) < 0.002;
+}
+
 vec4 exoBlur(vec2 step, float sigma, float reach)
 {
+    if (exoIsBlackSpan(step, reach)) return vec4(0.0, 0.0, 0.0, 1.0);
     float k = -0.5 / (sigma * sigma);
     vec4 sum = vec4(0.0);
     float total = 0.0;
@@ -362,7 +382,6 @@ vec4 exoBlur(vec2 step, float sigma, float reach)
     return sum / total;
 }
 
-// Distance from a rounded box's edge, negative inside.
 float exoEdge(vec2 p, vec4 b, float r)
 {
     vec2 hs = b.zw * 0.5;
@@ -370,14 +389,14 @@ float exoEdge(vec2 p, vec4 b, float r)
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
-// CSS's brightness() and saturate(), in the same order as the page's glass.
 vec3 exoTone(vec3 c, float kind)
 {
     const vec3 luma = vec3(0.213, 0.715, 0.072);
+    if (max(max(c.r, c.g), c.b) < 0.002) return vec3(0.0);
     if (kind > 0.5)
-        return clamp(mix(vec3(dot(c, luma)), c, 1.8), 0.0, 1.0) * 0.66;
-    c *= 0.34;
-    return clamp(mix(vec3(dot(c, luma)), c, 1.6), 0.0, 1.0);
+        return clamp(mix(vec3(dot(c, luma)), c, 1.45), 0.0, 1.0) * 0.54;
+    c *= 0.40;
+    return clamp(mix(vec3(dot(c, luma)), c, 1.52), 0.0, 1.0);
 }
 
 vec4 hook()

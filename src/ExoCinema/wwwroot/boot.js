@@ -7,13 +7,11 @@
 // no file: Windows decides the theme and the motion, and the material is glass.
 function exoApplyAppearance(a) {
   const root = document.documentElement
-  const choice = a?.appearance ?? 'system'
-  root.dataset.exoTheme = choice === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : choice
-  // A choice synced from another PC (the account, 1.4.10) is kept under exo:pref:*; it wins over the Launcher's file here.
+  const choice = a?.appearance ?? 'void'
+  root.dataset.exoTheme = choice === 'light' ? 'light' : 'void'
   const synced = (key) => { try { return localStorage.getItem(`exo:pref:${key}`) } catch { return null } }
   const material = (synced('material') ?? a?.material) === 'solid' ? 'solid' : 'glass'
   root.dataset.material = material
-  // Exo Launcher's name for it, which the Exo Profile's styles (profile.css, its copy) read.
   root.dataset.exoGlass = material
   const motion = synced('motion')
   const reduce = motion != null ? motion === 'on' : typeof a?.reduceMotion === 'boolean' ? a.reduceMotion : matchMedia('(prefers-reduced-motion: reduce)').matches

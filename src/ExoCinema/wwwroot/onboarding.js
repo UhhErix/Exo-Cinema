@@ -10,6 +10,7 @@ function startOnboarding() {
   ob.active = true
   document.body.classList.add('is-onboarding')
   $('onboarding').hidden = false
+  if (typeof queueAdaptiveGlass === 'function') queueAdaptiveGlass()
   drawOb(0, 0)
 }
 
@@ -77,7 +78,8 @@ async function finishOnboarding() {
     el.hidden = true
     el.classList.remove('is-leaving')
     document.body.classList.remove('is-onboarding')
-  }, 220)
+    if (typeof queueAdaptiveGlass === 'function') queueAdaptiveGlass()
+  }, 170)
 }
 
 $('obNext').addEventListener('click', () => {

@@ -35,6 +35,7 @@ function holdWindow(layer, onKey) {
   for (const el of document.body.children) if (el !== layer && !el.inert) { el.inert = true; holding.inert.push(el) }
   document.documentElement.classList.add('is-held')
   layer.hidden = false
+  if (typeof queueAdaptiveGlass === 'function') queueAdaptiveGlass()
   focusWhenActive(layer.querySelector('.whats-new-sheet'))
 }
 function releaseWindow(layer) {
@@ -43,6 +44,7 @@ function releaseWindow(layer) {
   holding = null
   layer.hidden = true
   document.documentElement.classList.remove('is-held')
+  if (typeof queueAdaptiveGlass === 'function') queueAdaptiveGlass()
 }
 window.addEventListener('keydown', (e) => {
   if (!holding) return

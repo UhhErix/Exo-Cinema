@@ -242,8 +242,8 @@
   width: 100%;
   overflow: hidden;
   border-radius: 22px;
-  background: color-mix(in srgb, var(--profile-accent) 16%, #050506);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--profile-accent) 26%, transparent), 0 24px 60px rgb(0 0 0 / 0.45);
+  background: color-mix(in srgb, var(--profile-accent) 16%, #000000);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--profile-accent) 26%, transparent);
 }
 
 .exo-profile-banner > :is(img, video) {
@@ -717,8 +717,8 @@
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border-radius: 18px;
-  background: color-mix(in srgb, var(--profile-accent) 10%, #050506);
-  box-shadow: 0 0 0 1px var(--exo-float-line);
+  background: color-mix(in srgb, var(--profile-accent) 10%, #000000);
+  box-shadow: inset 0 0 0 1px var(--exo-card-border);
 }
 
 .exo-profile-game:first-child {
@@ -2379,9 +2379,10 @@ img.exo-profile-cover-art {
    the effect and the banner through (rain streaked across the figures) and on Light was grey beside the white blocks.
    A number card keeps the accent through its glass. */
 .exo-profile-block.is-clear :is(.exo-profile-tracker, .exo-profile-gear, .exo-profile-rig) {
-  background-color: var(--glassy-overlay);
-  -webkit-backdrop-filter: blur(16px) saturate(1.8) var(--glassy-overlay-tone);
-  backdrop-filter: blur(16px) saturate(1.8) var(--glassy-overlay-tone);
+  background-color: var(--glassy-menu-overlay);
+  -webkit-backdrop-filter: var(--exo-menu-glass-media);
+  backdrop-filter: var(--exo-menu-glass-media);
+  box-shadow: inset 0 0 0 1px var(--exo-card-border);
 }
 
 .exo-profile-block.is-clear .exo-profile-tracker {

@@ -14,11 +14,26 @@ body.mode-player #stage { display: block; }
 
 #stage.is-idle { cursor: none; }
 
-/* Over the video the blur is mpv's own, under each glass shape (player.js); the page adds the rim and a panel's
-   black. A GPU that can't run it gets Exo's still glass. */
-#stage .exo-glass { backdrop-filter: none; }
-:root[data-video-glass="still"] #stage .exo-glass { background-color: var(--glassy-still-control); }
-:root[data-video-glass="still"] #stage .exo-glass.is-panel { background-color: var(--glassy-still-panel); }
+#stage .exo-glass {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-color: transparent;
+}
+#stage .exo-glass.is-panel {
+  background-color: rgb(0 0 0 / 0.44);
+}
+#stage:not([data-video-active="true"]) .exo-glass,
+:root[data-video-glass="still"] #stage .exo-glass,
+:root[data-material="solid"] #stage .exo-glass {
+  background-color: var(--glassy-still-control);
+  box-shadow: var(--exo-glass-rim);
+}
+#stage:not([data-video-active="true"]) .exo-glass.is-panel,
+:root[data-video-glass="still"] #stage .exo-glass.is-panel,
+:root[data-material="solid"] #stage .exo-glass.is-panel {
+  background-color: var(--glassy-still-panel);
+  box-shadow: var(--glassy-ring-elevated);
+}
 
 .top {
   position: absolute;
@@ -144,7 +159,6 @@ input[type="range"]::-webkit-slider-thumb {
   border: 0;
   border-radius: 50%;
   background: var(--color-fg);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
   transition: opacity var(--dur-quick) var(--ease-out);
 }
 
@@ -181,7 +195,7 @@ input[type="range"].is-compact:is(:hover, :focus-visible, :active)::-webkit-slid
   border-radius: 999px;
   background: var(--exo-track);
   overflow: hidden;
-  transition: height var(--dur-move) var(--ease-out);
+  transition: height var(--dur-snappy) var(--ease-spring);
 }
 
 .scrub:hover .track, .scrub.is-dragging .track { height: 6px; }
@@ -213,7 +227,7 @@ input[type="range"].is-compact:is(:hover, :focus-visible, :active)::-webkit-slid
   border-radius: 50%;
   background: var(--color-fg);
   scale: 0;
-  transition: scale var(--dur-move) var(--ease-out);
+  transition: scale var(--dur-snappy) var(--ease-spring);
 }
 
 .scrub:hover .thumb, .scrub.is-dragging .thumb { scale: 1; }
@@ -265,9 +279,8 @@ input[type="range"].is-compact:is(:hover, :focus-visible, :active)::-webkit-slid
 
 .hover-peek.has-picture .peek-time { font-size: var(--type-control); font-weight: 600; }
 
-/* Chrome leaves while the picture plays and the pointer rests. */
 :is(.top, .controls) {
-  transition: opacity var(--dur-flight) var(--ease-out), translate var(--dur-flight) var(--ease-out);
+  transition: opacity var(--dur-flight) var(--ease-out), translate var(--dur-flight) var(--ease-spring);
 }
 
 #stage.is-idle .top { opacity: 0; translate: 0 -8px; pointer-events: none; }
@@ -302,7 +315,7 @@ input[type="range"].is-compact:is(:hover, :focus-visible, :active)::-webkit-slid
   padding: 6px;
   border-radius: 14px;
   transform-origin: top right;
-  animation: menu-in var(--dur-base) var(--ease-out);
+  animation: menu-in var(--dur-popover) var(--ease-spring);
 }
 
 #stage.is-idle .track-menu { opacity: 0; pointer-events: none; }
@@ -334,8 +347,8 @@ input[type="range"].is-compact:is(:hover, :focus-visible, :active)::-webkit-slid
   border-radius: 999px;
   font-size: 16px;
   font-weight: 600;
-  animation: sheet-in var(--dur-base) var(--ease-out);
-  transition: scale var(--dur-quick) var(--ease-out);
+  animation: sheet-in var(--dur-base) var(--ease-spring);
+  transition: scale var(--dur-press) var(--ease-spring);
 }
 
 .skip-btn svg { width: 18px; height: 18px; }
@@ -352,7 +365,7 @@ input[type="range"].is-compact:is(:hover, :focus-visible, :active)::-webkit-slid
   width: 440px;
   padding: 10px;
   border-radius: 18px;
-  animation: sheet-in var(--dur-move) var(--ease-out);
+  animation: sheet-in var(--dur-move) var(--ease-spring);
 }
 
 .up-art {
@@ -361,7 +374,8 @@ input[type="range"].is-compact:is(:hover, :focus-visible, :active)::-webkit-slid
   flex: none;
   overflow: hidden;
   border-radius: 10px;
-  background: rgb(var(--exo-ink-rgb) / 0.08);
+  background: #000000;
+  box-shadow: inset 0 0 0 var(--exo-hair, 1px) var(--exo-card-border);
 }
 
 .up-art img { width: 100%; height: 100%; object-fit: cover; }
@@ -439,3 +453,9 @@ input[type="range"].is-compact:is(:hover, :focus-visible, :active)::-webkit-slid
 }
 .buffering-note { color: var(--color-muted); font-size: 12px; line-height: 1.5; }
 :root[data-exo-motion="reduce"] .buffering { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .buffering, .track-menu, .skip-btn, .up-next { animation: none; }
+  :is(.top, .controls, .readings, .icon, .play, .track, .thumb, .hover-peek, .skip-btn, .buffering-fill) {
+    transition-property: opacity;
+  }
+}

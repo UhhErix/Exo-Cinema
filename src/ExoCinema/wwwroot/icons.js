@@ -81,15 +81,6 @@ function icon(name) {
 
 document.querySelectorAll('svg[data-glyph]').forEach((s) => glyph(s, s.dataset.glyph))
 
-// Light from the press: glass lights from within where it is pressed (glass.css › ::after).
-document.addEventListener('pointerdown', (event) => {
-  const glass = event.target.closest?.('.exo-glass')
-  if (!glass) return
-  const box = glass.getBoundingClientRect()
-  glass.style.setProperty('--glass-x', `${event.clientX - box.left}px`)
-  glass.style.setProperty('--glass-y', `${event.clientY - box.top}px`)
-}, { capture: true, passive: true })
-
 // Focus rings only for moving with Tab: a field clicked into, or a button clicked and then a key pressed (Space to
 // pause, the arrows to seek), wore Chromium's ring though nobody was tabbing. Tab turns them on; the pointer, off.
 // Arrows, Home and End inside a menu, list or tab row move the focus too (a menu opened from a click focuses its first
@@ -161,10 +152,9 @@ function morphTo(el, swap) {
   const to = el.getBoundingClientRect().width
   const css = getComputedStyle(document.documentElement)
   const still = document.documentElement.dataset.exoMotion === 'reduce'
-  if (!still && Math.abs(to - from) > 0.5) el.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration: 220, easing: css.getPropertyValue('--ease-spring').trim() || 'ease-out' })
-  // The words fade, not the control: a control of glass fading whole would show its tint before its glass.
+  if (!still && Math.abs(to - from) > 0.5) el.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration: 170, easing: css.getPropertyValue('--ease-spring').trim() || 'ease-out' })
   const words = el.querySelector('.confirm-words')
-  if (words) words.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: css.getPropertyValue('--ease-out').trim() || 'ease-out' })
+  if (words) words.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 135, easing: css.getPropertyValue('--ease-out').trim() || 'ease-out' })
 }
 
 // In the background (another window focused, or minimized) the page's loops pause (app.css › data-exo-inactive).
