@@ -176,6 +176,7 @@ internal sealed unsafe class MpvPlayer : IDisposable
         if (_ctx == IntPtr.Zero) return;
         // mpv_wait_event must not run during mpv_terminate_destroy: wake the loop, let it leave, then destroy.
         _closing = true;
+        PlayStream.CancelAllOpening();
         MpvNative.Wakeup(_ctx);
         _events.Join(2000);
         IntPtr ctx;
@@ -186,6 +187,6 @@ internal sealed unsafe class MpvPlayer : IDisposable
             _ctx = IntPtr.Zero;
         }
         finally { _use.ExitWriteLock(); }
-        MpvNative.TerminateDestroy(ctx);
+        if (ctx != IntPtr.Zero) MpvNative.TerminateDestroy(ctx);
     }
 }

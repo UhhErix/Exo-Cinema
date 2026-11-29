@@ -29,7 +29,7 @@ public sealed partial class PlayStreamTests : IDisposable
     }
 
     [Fact]
-    public void A_read_waiting_on_a_quiet_host_ends_when_it_is_cancelled()
+    public async Task A_read_waiting_on_a_quiet_host_ends_when_it_is_cancelled()
     {
         using var stream = PlayStream.OpenForTest(_host.Url)!;
         Assert.NotNull(stream);
@@ -38,15 +38,104 @@ public sealed partial class PlayStreamTests : IDisposable
         while (read < FirstPart) read += Positive(stream.ReadForTest(buffer.AsSpan(0, FirstPart - read)));
 
         // The host sends nothing more. The next read waits, as mpv's stream thread does.
-        var waiting = Task.Run(() => stream.ReadForTest(new byte[4096]));
-        Assert.False(waiting.Wait(600), "the host was meant to be quiet");
+        var ct = TestContext.Current.CancellationToken;
+        var waiting = Task.Run(() => stream.ReadForTest(new byte[4096]), ct);
+        await Task.Delay(600, ct);
+        Assert.False(waiting.IsCompleted, "the host was meant to be quiet");
         var cancelled = Stopwatch.StartNew();
         stream.CancelForTest();
-        Assert.True(waiting.Wait(3000), "the read went on waiting after it was cancelled");
-        Assert.Equal(-1, waiting.Result);
+        var result = await waiting.WaitAsync(TimeSpan.FromSeconds(3), ct);
+        Assert.Equal(-1, result);
         Assert.True(cancelled.ElapsedMilliseconds < 1000, $"the read took {cancelled.ElapsedMilliseconds} ms to end");
         // And every read after it ends at once.
         Assert.Equal(-1, stream.ReadForTest(new byte[16]));
+    }
+
+    [Fact]
+    public void Http_refusal_logs_the_status_code_without_any_address_or_token()
+    {
+        using var host = new StubHost(HttpStatusCode.NotFound);
+        var said = new List<string>();
+        const string token = "Bearer test-secret-token-value";
+        var path = PlayStream.Register(host.Url, token, line => { lock (said) said.Add(line); });
+        try
+        {
+            var rc = OpenPath(path);
+            Assert.Equal(-13, rc);
+        }
+        finally
+        {
+            PlayStream.Unregister(path);
+        }
+
+        lock (said)
+        {
+            Assert.Contains("stream: host answered HTTP 404", said);
+            Assert.All(said, line =>
+            {
+                Assert.DoesNotContain("127.0.0.1", line);
+                Assert.DoesNotContain("film.mkv", line);
+                Assert.DoesNotContain(token, line);
+                Assert.DoesNotContain("://", line);
+            });
+        }
+    }
+
+    [Fact]
+    public async Task Unregister_cancels_an_in_flight_open_immediately()
+    {
+        using var host = new StubHost(hangHeaders: true);
+        var ct = TestContext.Current.CancellationToken;
+        var path = PlayStream.Register(host.Url, null, null);
+        var opening = Task.Run(() => OpenPath(path), ct);
+        await host.RequestArrived.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        Assert.False(opening.IsCompleted);
+
+        var sw = Stopwatch.StartNew();
+        PlayStream.Unregister(path);
+        var rc = await opening.WaitAsync(TimeSpan.FromSeconds(2), ct);
+
+        Assert.Equal(-13, rc);
+        Assert.True(sw.ElapsedMilliseconds < 2000, $"Open took {sw.ElapsedMilliseconds} ms to cancel after Unregister");
+
+        // Unregistering before Open runs also fails immediately without contacting the host.
+        var skipped = PlayStream.Register(host.Url, null, null);
+        PlayStream.Unregister(skipped);
+        Assert.Equal(-13, OpenPath(skipped));
+    }
+
+    [Fact]
+    public async Task CancelAllOpening_cancels_an_in_flight_open_immediately()
+    {
+        using var host = new StubHost(hangHeaders: true);
+        var ct = TestContext.Current.CancellationToken;
+        var path = PlayStream.Register(host.Url, null, null);
+        var opening = Task.Run(() => OpenPath(path), ct);
+        await host.RequestArrived.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        Assert.False(opening.IsCompleted);
+
+        var sw = Stopwatch.StartNew();
+        PlayStream.CancelAllOpening();
+        var rc = await opening.WaitAsync(TimeSpan.FromSeconds(2), ct);
+
+        Assert.Equal(-13, rc);
+        Assert.True(sw.ElapsedMilliseconds < 2000, $"Open took {sw.ElapsedMilliseconds} ms to cancel after CancelAllOpening");
+    }
+
+    [Fact]
+    public void Double_dispose_and_cancel_after_dispose_do_not_throw()
+    {
+        var stream = PlayStream.OpenForTest(_host.Url)!;
+        Assert.NotNull(stream);
+        stream.Dispose();
+        stream.Dispose();
+        stream.CancelForTest();
+    }
+
+    private static unsafe int OpenPath(string path)
+    {
+        MpvNative.StreamCbInfo info = default;
+        return PlayStream.OpenStream(path, &info);
     }
 
     [Fact]
@@ -139,5 +228,64 @@ public sealed partial class PlayStreamTests : IDisposable
 
         [GeneratedRegex(@"Range: bytes=(\d+)-", RegexOptions.IgnoreCase)]
         private static partial Regex Range();
+    }
+
+    /// <summary>Answers every request with a fixed status code or holds the connection open without response headers.</summary>
+    private sealed class StubHost : IDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly List<TcpClient> _held = [];
+        private readonly HttpStatusCode _status;
+        private readonly bool _hangHeaders;
+
+        public string Url { get; }
+        public TaskCompletionSource RequestArrived { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public StubHost(HttpStatusCode status = HttpStatusCode.NotFound, bool hangHeaders = false)
+        {
+            _status = status;
+            _hangHeaders = hangHeaders;
+            _listener.Start();
+            Url = $"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}/film.mkv";
+            _ = Task.Run(ServeAsync);
+        }
+
+        private async Task ServeAsync()
+        {
+            while (true)
+            {
+                TcpClient client;
+                try { client = await _listener.AcceptTcpClientAsync(); }
+                catch (Exception e) when (e is SocketException or ObjectDisposedException) { return; }
+                lock (_held) _held.Add(client);
+                _ = AnswerAsync(client);
+            }
+        }
+
+        private async Task AnswerAsync(TcpClient client)
+        {
+            try
+            {
+                var io = client.GetStream();
+                var request = new StringBuilder();
+                var one = new byte[1];
+                while (!request.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))
+                    if (await io.ReadAsync(one) == 0) return;
+                    else request.Append((char)one[0]);
+                RequestArrived.TrySetResult();
+                if (_hangHeaders) return;
+                var head = $"HTTP/1.1 {(int)_status} {_status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                await io.WriteAsync(Encoding.ASCII.GetBytes(head));
+                await io.FlushAsync();
+                client.Close();
+            }
+            catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException) { }
+        }
+
+        public void Dispose()
+        {
+            _listener.Stop();
+            lock (_held) foreach (var c in _held) c.Dispose();
+        }
     }
 }

@@ -583,6 +583,7 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
         public bool Busy;
     }
 
+    private readonly Lock _playGate = new();
     private Playback? _now;
     private Timer? _progressTimer;
     private int _playGeneration;
@@ -600,48 +601,68 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
     /// frame, doesn't. True when this library takes the failure: the page then hears of it only through PlayFailed.</summary>
     public bool TryNextVersion(string why)
     {
-        if (_now is not { Started: false, Fallback: { } f } p) return false;
-        if (f.Busy) return true;
-        f.Busy = true;
-        _ = OpenNextAsync(p, f, why, _playGeneration);
+        Playback p;
+        VersionFallback f;
+        int generation;
+        lock (_playGate)
+        {
+            if (_now is not { Started: false, Fallback: { } fallback } now) return false;
+            if (fallback.Busy) return true;
+            fallback.Busy = true;
+            p = now;
+            f = fallback;
+            generation = _playGeneration;
+        }
+        _ = OpenNextAsync(p, f, why, generation);
         return true;
     }
 
     private async Task OpenNextAsync(Playback p, VersionFallback f, string why, int generation)
     {
         var reason = why;
-        while (f.Tried < VersionTries && f.Index + 1 < f.Versions.Count)
+        try
         {
-            var index = ++f.Index;
-            f.Tried++;
-            var source = f.Versions[index];
-            var (url, notice) = await ResolveAsync(f.Client, f.Bare, source);
-            // A newer Play (or Back) since the failure: this one is no longer wanted.
-            if (generation != _playGeneration) return;
-            if (notice is { } refused)
+            while (f.Tried < VersionTries && f.Index + 1 < f.Versions.Count)
             {
-                reason = StreamProbe.Plain(refused);
-                Log?.Invoke($"play: version {index + 1} of {f.Versions.Count} refused, the next one is asked for");
-                continue;
+                var index = ++f.Index;
+                f.Tried++;
+                var source = f.Versions[index];
+                var (url, notice) = await ResolveAsync(f.Client, f.Bare, source);
+                // A newer Play (or Back) since the failure: this one is no longer wanted.
+                if (Volatile.Read(ref _playGeneration) != generation) return;
+                if (notice is { } refused)
+                {
+                    reason = StreamProbe.Plain(refused);
+                    Log?.Invoke($"play: version {index + 1} of {f.Versions.Count} refused, the next one is asked for");
+                    continue;
+                }
+                lock (_playGate)
+                {
+                    if (generation != _playGeneration) return;
+                    f.Busy = false;
+                    _pendingSubtitles = SubtitlesOf(f.Client, source);
+                    _now = new Playback
+                    {
+                        ItemId = p.ItemId,
+                        MediaSourceId = (string?)source["Id"] ?? f.Bare,
+                        PlaySessionId = f.PlaySessionId,
+                        Client = f.Client,
+                        Position = f.Start,
+                        Fallback = f,
+                    };
+                }
+                Log?.Invoke($"play: version {index + 1} of {f.Versions.Count} asked for after the one before wouldn't open");
+                // The token goes only to this server, never to another address a version points at.
+                player.Play(url, f.Client.IsOwnUrl(url) ? f.Client.AuthHeader : null, f.Start, f.Title);
+                return;
             }
-            Log?.Invoke($"play: version {index + 1} of {f.Versions.Count} asked for after the one before wouldn't open");
-            f.Busy = false;
-            _pendingSubtitles = SubtitlesOf(f.Client, source);
-            _now = new Playback
-            {
-                ItemId = p.ItemId,
-                MediaSourceId = (string?)source["Id"] ?? f.Bare,
-                PlaySessionId = f.PlaySessionId,
-                Client = f.Client,
-                Position = f.Start,
-                Fallback = f,
-            };
-            // The token goes only to this server, never to another address a version points at.
-            player.Play(url, f.Client.IsOwnUrl(url) ? f.Client.AuthHeader : null, f.Start, f.Title);
-            return;
         }
-        if (generation != _playGeneration) return;
-        await CancelPlayAsync();
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Log?.Invoke($"play: fallback failed ({AppLog.Kind(e)})");
+        }
+        if (await CancelPlayCoreAsync(generation) is null) return;
+        CrashReport.Keep("PlaybackFailed", $"PlaybackFailed: all versions failed ({why})", AppLog.Shared.Tail(200).Split('\n'), AppInfo.Data, sendNow: true);
         PlayFailed?.Invoke(f.Versions.Count == 1 ? $"{(string?)f.Versions[0]["Name"] ?? ""}; {why}" : reason);
     }
 
@@ -687,8 +708,7 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
     private async Task<JsonNode?> PlayAsync(JellyfinClient c, string id, bool resume, int? picked)
     {
         // Stop (Back) during the lookups below cancels this play: it must not start behind the library.
-        await CancelPlayAsync();
-        var generation = _playGeneration;
+        if (await CancelPlayCoreAsync(expectedGeneration: null) is not { } generation) return null;
         var asked = Environment.TickCount64;
         var bare = Bare(id);
         var item = await c.ItemAsync(bare);
@@ -700,6 +720,7 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
         var info = await c.PlaybackInfoAsync(bare, startTicks);
         var infoMs = Environment.TickCount64 - infoAt;
         var show = series is null ? null : await series;
+        if (Volatile.Read(ref _playGeneration) != generation) return null;
         Log?.Invoke($"play: the item and the file's info in {Environment.TickCount64 - asked} ms (the file's info {infoMs} ms)");
         var sources = Ranked(info);
         if (sources.Count == 0) throw new JellyfinException("The server has no file for this item.");
@@ -711,6 +732,7 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
         while (true)
         {
             var (opened, notice) = await ResolveAsync(c, bare, sources[index]);
+            if (Volatile.Read(ref _playGeneration) != generation) return null;
             tried++;
             if (notice is null) { url = opened; break; }
             if (chosen >= 0 || index + 1 >= sources.Count || tried >= VersionTries)
@@ -725,7 +747,6 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
             Log?.Invoke($"play: version {index + 1} of {sources.Count} refused, the next one is asked for");
             index++;
         }
-        if (generation != _playGeneration) return null;
         var source = sources[index];
         var start = startTicks / 1e7;
         var name = (string?)item["Name"] ?? "";
@@ -733,18 +754,22 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
         var showName = episode ? (string?)item["SeriesName"] ?? (string?)show?["Name"] ?? "" : null;
         var title = episode ? $"{showName} · S{season}:E{number} {name}".TrimEnd() : name;
         var sessionId = (string?)info["PlaySessionId"];
-        _now = new Playback
+        lock (_playGate)
         {
-            ItemId = bare,
-            MediaSourceId = (string?)source["Id"] ?? bare,
-            PlaySessionId = sessionId,
-            Client = c,
-            Position = start,
-            Fallback = chosen < 0
-                ? new VersionFallback { Client = c, Bare = bare, Versions = sources, Index = index, Tried = tried, Start = start, Title = title, PlaySessionId = sessionId }
-                : null,
-        };
-        _pendingSubtitles = SubtitlesOf(c, source);
+            if (generation != _playGeneration) return null;
+            _now = new Playback
+            {
+                ItemId = bare,
+                MediaSourceId = (string?)source["Id"] ?? bare,
+                PlaySessionId = sessionId,
+                Client = c,
+                Position = start,
+                Fallback = chosen < 0
+                    ? new VersionFallback { Client = c, Bare = bare, Versions = sources, Index = index, Tried = tried, Start = start, Title = title, PlaySessionId = sessionId }
+                    : null,
+            };
+            _pendingSubtitles = SubtitlesOf(c, source);
+        }
         // The token goes only to this server, never to another address a version points at.
         player.Play(url, c.IsOwnUrl(url) ? c.AuthHeader : null, start, title);
         var whole = show ?? item;
@@ -793,62 +818,106 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
     /// <summary>The current file's subtitle files, once: the player adds them when the file has opened.</summary>
     public List<(string Url, string Title, string Lang)> TakePendingSubtitles()
     {
-        var subs = _pendingSubtitles;
-        _pendingSubtitles = [];
-        return subs;
+        lock (_playGate)
+        {
+            var subs = _pendingSubtitles;
+            _pendingSubtitles = [];
+            return subs;
+        }
     }
 
     /// <summary>A play still on its way called off, and one under way reported stopped.</summary>
-    public async Task CancelPlayAsync()
+    public Task CancelPlayAsync() => CancelPlayCoreAsync(expectedGeneration: null);
+
+    private async Task<int?> CancelPlayCoreAsync(int? expectedGeneration)
     {
-        _playGeneration++;
-        var p = _now;
-        _now = null;
-        _progressTimer?.Dispose();
-        _progressTimer = null;
+        Playback? p;
+        Timer? timer;
+        int generation;
+        lock (_playGate)
+        {
+            if (expectedGeneration is { } gen && gen != _playGeneration) return null;
+            generation = ++_playGeneration;
+            p = _now;
+            _now = null;
+            timer = _progressTimer;
+            _progressTimer = null;
+            _pendingSubtitles = [];
+        }
+        timer?.Dispose();
         if (p is { Started: true }) await SafeAsync(p.Client.ReportStoppedAsync(Report(p)));
+        return generation;
     }
 
     // From the player. These arrive on the UI thread.
 
     public void OnPlaybackRestart()
     {
-        if (_now is not { } p) return;
-        if (p.Started)
+        Playback? p;
+        bool alreadyStarted;
+        Timer? previousTimer = null;
+        lock (_playGate)
         {
-            _ = SafeAsync(p.Client.ReportProgressAsync(Report(p)));
-            return;
+            p = _now;
+            if (p is null) return;
+            alreadyStarted = p.Started;
+            if (!alreadyStarted)
+            {
+                p.Started = true;
+                previousTimer = _progressTimer;
+                _progressTimer = new Timer(_ =>
+                {
+                    bool active;
+                    lock (_playGate) active = _now == p;
+                    if (active) _ = SafeAsync(p.Client.ReportProgressAsync(Report(p)));
+                }, null, ReportEveryMs, ReportEveryMs);
+            }
         }
-        p.Started = true;
-        _ = SafeAsync(p.Client.ReportStartAsync(Report(p)));
-        _progressTimer = new Timer(_ => { if (_now == p) _ = SafeAsync(p.Client.ReportProgressAsync(Report(p))); }, null, ReportEveryMs, ReportEveryMs);
+        previousTimer?.Dispose();
+        _ = SafeAsync(alreadyStarted ? p.Client.ReportProgressAsync(Report(p)) : p.Client.ReportStartAsync(Report(p)));
     }
 
     public void OnTime(double seconds)
     {
-        if (_now is { } p) p.Position = seconds;
+        lock (_playGate) if (_now is { } p) p.Position = seconds;
     }
 
     public void OnPause(bool paused)
     {
-        if (_now is not { } p || p.Paused == paused) return;
-        p.Paused = paused;
+        Playback? p;
+        lock (_playGate)
+        {
+            p = _now;
+            if (p is null || p.Paused == paused) return;
+            p.Paused = paused;
+        }
         if (p.Started) _ = SafeAsync(p.Client.ReportProgressAsync(Report(p)));
     }
 
     public void OnEnded() => _ = CancelPlayAsync();
 
-    private static JsonObject Report(Playback p) => new()
+    private JsonObject Report(Playback p)
     {
-        ["ItemId"] = p.ItemId,
-        ["MediaSourceId"] = p.MediaSourceId,
-        ["PlaySessionId"] = p.PlaySessionId,
-        ["PositionTicks"] = (long)(p.Position * 1e7),
-        ["IsPaused"] = p.Paused,
-        ["IsMuted"] = false,
-        ["PlayMethod"] = "DirectPlay",
-        ["CanSeek"] = true,
-    };
+        double position;
+        bool paused;
+        lock (_playGate)
+        {
+            position = p.Position;
+            paused = p.Paused;
+        }
+        var ticks = double.IsFinite(position) && position > 0 ? (long)(position * 1e7) : 0L;
+        return new()
+        {
+            ["ItemId"] = p.ItemId,
+            ["MediaSourceId"] = p.MediaSourceId,
+            ["PlaySessionId"] = p.PlaySessionId,
+            ["PositionTicks"] = ticks,
+            ["IsPaused"] = paused,
+            ["IsMuted"] = false,
+            ["PlayMethod"] = "DirectPlay",
+            ["CanSeek"] = true,
+        };
+    }
 
     private async Task SafeAsync(Task report)
     {

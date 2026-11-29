@@ -12,6 +12,7 @@ namespace ExoCinema.Tests;
 
 /// <summary>The Jellyfin account, against a small server on this PC that answers as Jellyfin's API describes: Connect's
 /// results, the rows, the shapes the page draws, and what's reported back. No real server is signed in to.</summary>
+[Collection("Shared log")]
 public sealed class JellyfinTests : IAsyncLifetime
 {
     private const string Password = "fake-password-for-tests", Token = "feedfacefeedfacefeedfacefeedface", UserId = "aaaa000000000000000000000000000a";
@@ -20,9 +21,15 @@ public sealed class JellyfinTests : IAsyncLifetime
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "exo-jellyfin-tests-" + Guid.NewGuid().ToString("N"));
     private readonly FakePlayer _player = new();
     private JellyfinLibrary _library = null!;
+    private string? _previousNoSend;
+    private HashSet<string> _existingPending = [];
 
     public ValueTask InitializeAsync()
     {
+        _previousNoSend = Environment.GetEnvironmentVariable("EXO_CINEMA_NO_REPORT_SEND");
+        Environment.SetEnvironmentVariable("EXO_CINEMA_NO_REPORT_SEND", "1");
+        var pendingDir = CrashReport.PendingDir(AppInfo.Data);
+        _existingPending = Directory.Exists(pendingDir) ? Directory.GetFiles(pendingDir, "*.json").ToHashSet(StringComparer.OrdinalIgnoreCase) : [];
         Egress.SignedInTo(null);
         _library = New();
         return ValueTask.CompletedTask;
@@ -32,6 +39,12 @@ public sealed class JellyfinTests : IAsyncLifetime
     {
         Egress.SignedInTo(null);
         _server.Dispose();
+        var pendingDir = CrashReport.PendingDir(AppInfo.Data);
+        if (Directory.Exists(pendingDir))
+            foreach (var file in Directory.GetFiles(pendingDir, "*.json"))
+                if (!_existingPending.Contains(file))
+                    try { File.Delete(file); } catch (IOException) { }
+        Environment.SetEnvironmentVariable("EXO_CINEMA_NO_REPORT_SEND", _previousNoSend);
         if (Directory.Exists(_folder)) Directory.Delete(_folder, true);
         return ValueTask.CompletedTask;
     }
@@ -647,6 +660,68 @@ public sealed class JellyfinTests : IAsyncLifetime
             Assert.Single(failures));
     }
 
+    [Fact]
+    public async Task Exhausting_all_versions_keeps_a_PlaybackFailed_crash_report()
+    {
+        var previousLog = AppLog.Shared;
+        AppLog.Shared = new AppLog(Path.Combine(_folder, "app.log"));
+        CrashReport.ForgetKeptThisRun();
+        try
+        {
+            var pendingDir = CrashReport.PendingDir(AppInfo.Data);
+            var before = Directory.Exists(pendingDir) ? Directory.GetFiles(pendingDir, "*.json").ToHashSet(StringComparer.OrdinalIgnoreCase) : [];
+            await Connect();
+            var failures = new List<string>();
+            _library.PlayFailed += failures.Add;
+            await Play("jf:many");
+            for (var k = 2; k <= JellyfinLibrary.VersionTries; k++)
+            {
+                Assert.True(_library.TryNextVersion("loading failed"));
+                await AwaitPlays(k);
+            }
+
+            Assert.True(_library.TryNextVersion("loading failed"));
+            Assert.Equal("loading failed", Assert.Single(failures));
+
+            var added = Directory.GetFiles(pendingDir, "*.json").Where(f => !before.Contains(f)).ToList();
+            var reportPath = Assert.Single(added);
+            var report = JsonNode.Parse(File.ReadAllText(reportPath))!.AsObject();
+            Assert.Equal("PlaybackFailed", (string?)report["errorType"]);
+            Assert.Contains("PlaybackFailed: all versions failed (loading failed)", (string?)report["excerpt"]);
+        }
+        finally
+        {
+            AppLog.Shared = previousLog;
+        }
+    }
+
+    [Fact]
+    public async Task A_fallback_error_when_opening_the_next_version_still_reports_PlayFailed_and_cleans_up()
+    {
+        var previousLog = AppLog.Shared;
+        AppLog.Shared = new AppLog(Path.Combine(_folder, "app.log"));
+        CrashReport.ForgetKeptThisRun();
+        try
+        {
+            await Connect();
+            var failures = new List<string>();
+            _library.PlayFailed += failures.Add;
+            await Play("jf:film1");
+            _player.ThrowOnNextPlay = new LibraryException("player unavailable");
+
+            Assert.True(_library.TryNextVersion("loading failed"));
+            for (var i = 0; i < 200 && failures.Count == 0; i++)
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+
+            Assert.Equal("loading failed", Assert.Single(failures));
+            Assert.False(_library.TryNextVersion("loading failed"));
+        }
+        finally
+        {
+            AppLog.Shared = previousLog;
+        }
+    }
+
     private async Task AwaitPlays(int count)
     {
         for (var k = 0; k < 500 && _player.Urls.Count < count; k++) await Task.Delay(10);
@@ -841,9 +916,15 @@ public sealed class JellyfinTests : IAsyncLifetime
         public string? Url, Auth;
         public double Start = -1;
         public readonly List<string> Urls = [];
+        public Exception? ThrowOnNextPlay;
 
         public void Play(string url, string? authHeader, double startSeconds, string? title)
         {
+            if (ThrowOnNextPlay is { } error)
+            {
+                ThrowOnNextPlay = null;
+                throw error;
+            }
             (Url, Auth, Start) = (url, authHeader, startSeconds);
             Urls.Add(url);
         }

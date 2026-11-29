@@ -29,9 +29,27 @@ internal sealed class PlayStream : IDisposable
     private const int LoadingFailed = -13, Unsupported = -18, Generic = -20; // MPV_ERROR_*
     private const int HeadBytes = 256 << 10, IntentMost = 4 << 20, SkipMost = 512 << 10;
 
-    private static readonly ConcurrentDictionary<int, (string Url, string? Auth, Action<string>? Log)> Sources = new();
+    private sealed class Source(string url, string? auth, Action<string>? log)
+    {
+        public readonly string Url = url;
+        public readonly string? Auth = auth;
+        public readonly Action<string>? Log = log;
+        public volatile bool Cancelled;
+    }
+
+    private static readonly ConcurrentDictionary<int, Source> Sources = new();
+    private static readonly Lock OpeningGate = new();
+    private static readonly Dictionary<PlayStream, int> Opening = new();
     private static int _lastSource;
     private static PlayStream? _current;
+
+    private static bool TryParseSource(string? path, out int n)
+    {
+        if (path is not null && path.StartsWith(Protocol + "://", StringComparison.Ordinal))
+            return int.TryParse(path.AsSpan(Protocol.Length + 3), out n);
+        n = 0;
+        return false;
+    }
 
     /// <summary>Lets an mpv open exoplay:// addresses.</summary>
     public static unsafe int AddTo(IntPtr ctx) => MpvNative.StreamCbAddRo(ctx, Protocol, IntPtr.Zero, &Open);
@@ -40,7 +58,7 @@ internal sealed class PlayStream : IDisposable
     public static string Register(string url, string? auth, Action<string>? log)
     {
         var n = Interlocked.Increment(ref _lastSource);
-        Sources[n] = (url, auth, log);
+        Sources[n] = new Source(url, auth, log);
         return $"{Protocol}://{n}";
     }
 
@@ -50,7 +68,26 @@ internal sealed class PlayStream : IDisposable
 
     public static void Unregister(string path)
     {
-        if (int.TryParse(path.AsSpan(Protocol.Length + 3), out var n)) Sources.TryRemove(n, out _);
+        if (!TryParseSource(path, out var n)) return;
+        if (Sources.TryRemove(n, out var source)) source.Cancelled = true;
+        List<PlayStream>? cancel = null;
+        lock (OpeningGate)
+        {
+            foreach (var (stream, id) in Opening)
+                if (id == n) (cancel ??= []).Add(stream);
+        }
+        if (cancel is null) return;
+        foreach (var stream in cancel) stream.RequestCancel();
+    }
+
+    /// <summary>Cancels any in-flight <see cref="Open"/> requests so closing or stopping never waits on an unresponsive host.</summary>
+    internal static void CancelAllOpening()
+    {
+        foreach (var key in Sources.Keys)
+            if (Sources.TryRemove(key, out var source)) source.Cancelled = true;
+        List<PlayStream> cancel;
+        lock (OpeningGate) cancel = [.. Opening.Keys];
+        foreach (var stream in cancel) stream.RequestCancel();
     }
 
     /// <summary>A seek to <paramref name="seconds"/> is likely soon in the video playing: what it needs is fetched now.</summary>
@@ -62,8 +99,19 @@ internal sealed class PlayStream : IDisposable
     private Uri? _landed;
     private readonly HttpClient _http;
     private readonly CancellationTokenSource _cancel = new();
+    private readonly CancellationToken _token;
+    private readonly CancellationTokenRegistration _cancelReg;
+    private int _disposed;
     private long _size = -1, _pos;
     private bool _ranges;
+
+    private bool IsCancelled => Volatile.Read(ref _disposed) != 0 || _token.IsCancellationRequested;
+
+    private void RequestCancel()
+    {
+        try { _cancel.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
 
     // The open request read on (mpv's stream thread only).
     private HttpResponseMessage? _response;
@@ -88,9 +136,33 @@ internal sealed class PlayStream : IDisposable
         public readonly long At = at;
         public readonly byte[] Bytes = new byte[length];
         public readonly CancellationTokenSource Cancel = cancel;
+        public readonly CancellationToken Token = cancel.Token;
         public int Got;
         public bool Over; // done, failed or replaced
+        private bool _disposed;
         public long End => At + Bytes.Length;
+
+        public void Stop()
+        {
+            lock (this)
+            {
+                if (_disposed) return;
+                try { Cancel.Cancel(); }
+                catch (ObjectDisposedException) { }
+            }
+        }
+
+        public void Complete()
+        {
+            lock (this)
+            {
+                Over = true;
+                Monitor.PulseAll(this);
+                if (_disposed) return;
+                _disposed = true;
+                Cancel.Dispose();
+            }
+        }
     }
     private readonly Lock _gate = new();
     private volatile Ahead? _ahead;
@@ -114,7 +186,7 @@ internal sealed class PlayStream : IDisposable
         try
         {
             // Cancelled between the caller's look and here: the cancel found nothing to close, so it ends here.
-            if (_cancel.IsCancellationRequested) throw new OperationCanceledException();
+            if (IsCancelled) throw new OperationCanceledException();
             return _body!.Read(buffer);
         }
         finally { Volatile.Write(ref _reading, null); }
@@ -125,7 +197,8 @@ internal sealed class PlayStream : IDisposable
         _link = new Uri(url);
         _auth = auth;
         _log = log;
-        _cancel.Token.Register(EndRead);
+        _token = _cancel.Token;
+        _cancelReg = _token.Register(EndRead);
         var every = Math.Clamp(StallMs / 3, 50, 5000);
         _stallWatch = new Timer(_ =>
         {
@@ -157,6 +230,7 @@ internal sealed class PlayStream : IDisposable
     /// link landed on, else the link; null when the host refuses or can't be reached.</summary>
     private async Task<(HttpResponseMessage, Stream)?> RequestAsync(long from, long to, CancellationToken ct)
     {
+        if (ct.IsCancellationRequested || Volatile.Read(ref _disposed) != 0) return null;
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var target = attempt == 0 && _landed != null ? _landed : _link;
@@ -171,8 +245,10 @@ internal sealed class PlayStream : IDisposable
                 var whole = from == 0 && answer.StatusCode == HttpStatusCode.OK;
                 if (!partial && !whole)
                 {
+                    var code = (int)answer.StatusCode;
                     answer.Dispose();
                     if (target == _landed) { _landed = null; continue; }
+                    _log?.Invoke($"stream: host answered HTTP {code}");
                     return null;
                 }
                 if (partial)
@@ -184,10 +260,10 @@ internal sealed class PlayStream : IDisposable
                 if (answer.RequestMessage?.RequestUri is { } landed && landed != target) _landed = landed;
                 return (answer, await answer.Content.ReadAsStreamAsync(ct));
             }
-            catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException)
+            catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or ObjectDisposedException)
             {
                 answer?.Dispose();
-                if (ct.IsCancellationRequested) return null;
+                if (ct.IsCancellationRequested || Volatile.Read(ref _disposed) != 0) return null;
                 if (target == _landed) { _landed = null; continue; }
                 return null;
             }
@@ -205,7 +281,12 @@ internal sealed class PlayStream : IDisposable
 
     private void DropNext()
     {
-        if (_next is { } next) _ = next.ContinueWith(t => { if (t.Result is { } r) { r.Item2.Dispose(); r.Item1.Dispose(); } }, TaskScheduler.Default);
+        if (_next is { } next)
+            _ = next.ContinueWith(
+                static t => { if (t.Result is { } r) { r.Item2.Dispose(); r.Item1.Dispose(); } },
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnRanToCompletion,
+                TaskScheduler.Default);
         _next = null;
         _nextAt = -1;
     }
@@ -215,13 +296,13 @@ internal sealed class PlayStream : IDisposable
     {
         CloseBody();
         // A fetch ahead for another place would only share the line with this one.
-        if (_ahead is { Over: false } stale && (at < stale.At || at >= stale.End)) stale.Cancel.Cancel();
+        if (_ahead is { Over: false } stale && (at < stale.At || at >= stale.End)) stale.Stop();
         Task<(HttpResponseMessage, Stream)?> task;
         if (_next != null && _nextAt == at) { task = _next; _next = null; _nextAt = -1; }
         else
         {
             DropNext();
-            task = RequestAsync(at, -1, _cancel.Token);
+            task = RequestAsync(at, -1, _token);
         }
         if (task.GetAwaiter().GetResult() is not { } open) return false;
         (_response, _body) = open;
@@ -270,7 +351,7 @@ internal sealed class PlayStream : IDisposable
             catch (Exception e) when (e is not OutOfMemoryException)
             {
                 CloseBody();
-                if (_cancel.IsCancellationRequested || attempt >= 5) return -1;
+                if (IsCancelled || attempt >= 5) return -1;
                 _log?.Invoke($"stream: read again from {_pos / 1048576.0:0.0} MB ({AppLog.Kind(e)})");
                 Thread.Sleep(Math.Min(4000, 250 << attempt));
             }
@@ -287,16 +368,16 @@ internal sealed class PlayStream : IDisposable
         bool over;
         lock (a)
         {
-            while (a.Got <= from && !a.Over && !_cancel.IsCancellationRequested) Monitor.Wait(a, 100);
+            while (a.Got <= from && !a.Over && !IsCancelled) Monitor.Wait(a, 100);
             (got, over) = (a.Got, a.Over);
         }
         if (got <= from) return 0;
         // What follows is asked for once the fetch is in, so the two don't share the line.
-        if (over && got == a.Bytes.Length && _nextAt != a.End)
+        if (over && got == a.Bytes.Length && _nextAt != a.End && !IsCancelled)
         {
             DropNext();
             _nextAt = a.End;
-            _next = RequestAsync(a.End, -1, _cancel.Token);
+            _next = RequestAsync(a.End, -1, _token);
         }
         var n = Math.Min(buffer.Length, got - from);
         a.Bytes.AsSpan(from, n).CopyTo(buffer);
@@ -313,17 +394,18 @@ internal sealed class PlayStream : IDisposable
             _headLength += keep;
         }
         _pos += n;
-        if (_headLength >= 64 << 10 && _index is null && _ranges && Interlocked.Exchange(ref _indexAsked, 1) == 0) _ = Task.Run(ReadIndexAsync);
+        if (_headLength >= 64 << 10 && _index is null && _ranges && !IsCancelled && Interlocked.Exchange(ref _indexAsked, 1) == 0)
+            _ = Task.Run(() => ReadIndexAsync(_token));
     }
 
     // The Cues, asked for once after the head has passed: a few hundred KB from near the end of the file.
-    private async Task ReadIndexAsync()
+    private async Task ReadIndexAsync(CancellationToken ct)
     {
         try
         {
             if (MkvIndex.ReadHead(_head.AsSpan(0, _headLength)) is not { } head || head.CuesAt >= _size) return;
             var length = (int)Math.Min(IntentMost, _size - head.CuesAt);
-            if (await FetchAsync(head.CuesAt, length, _cancel.Token) is not { } bytes) return;
+            if (await FetchAsync(head.CuesAt, length, ct) is not { } bytes) return;
             _index = MkvIndex.ReadCues(bytes, head.SegmentStart, head.Scale);
             if (_index != null)
             {
@@ -332,6 +414,7 @@ internal sealed class PlayStream : IDisposable
             }
             _log?.Invoke(_index is { } i ? $"stream: keyframe index read ({i.Count} points)" : "stream: no keyframe index");
         }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { }
         catch (Exception e) { _log?.Invoke($"stream: keyframe index not read ({AppLog.Kind(e)})"); }
     }
 
@@ -353,30 +436,34 @@ internal sealed class PlayStream : IDisposable
 
     private void Prefetch(double seconds)
     {
-        if (_index is not { } index || _cancel.IsCancellationRequested) return;
+        if (_index is not { } index || IsCancelled) return;
         var (from, to) = index.For(seconds);
         var length = (int)Math.Min(IntentMost, (to > from ? to : _size) - from);
         if (length <= 0) return;
         Ahead ahead;
         lock (_gate)
         {
+            if (IsCancelled) return;
             if (_ahead is { } old)
             {
                 if (old.At == from && !(old.Over && old.Got < old.Bytes.Length)) return;
-                old.Cancel.Cancel();
+                old.Stop();
             }
-            _ahead = ahead = new Ahead(from, length, CancellationTokenSource.CreateLinkedTokenSource(_cancel.Token));
+            CancellationTokenSource linked;
+            try { linked = CancellationTokenSource.CreateLinkedTokenSource(_token); }
+            catch (ObjectDisposedException) { return; }
+            _ahead = ahead = new Ahead(from, length, linked);
         }
         _ = Task.Run(async () =>
         {
             try
             {
-                if (await RequestAsync(from, from + length - 1, ahead.Cancel.Token) is not { } open) return;
+                if (await RequestAsync(from, from + length - 1, ahead.Token) is not { } open) return;
                 using var response = open.Item1;
                 await using var body = open.Item2;
                 while (ahead.Got < length)
                 {
-                    var r = await body.ReadAsync(ahead.Bytes.AsMemory(ahead.Got), ahead.Cancel.Token);
+                    var r = await body.ReadAsync(ahead.Bytes.AsMemory(ahead.Got), ahead.Token);
                     if (r <= 0) break;
                     lock (ahead)
                     {
@@ -387,26 +474,32 @@ internal sealed class PlayStream : IDisposable
             }
             catch (OperationCanceledException) { }
             catch (Exception e) when (e is HttpRequestException or IOException) { _log?.Invoke($"stream: seek ahead failed ({AppLog.Kind(e)})"); }
-            finally
-            {
-                lock (ahead)
-                {
-                    ahead.Over = true;
-                    Monitor.PulseAll(ahead);
-                }
-            }
+            finally { ahead.Complete(); }
         });
     }
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _stallWatch.Dispose();
-        _cancel.Cancel();
-        if (_ahead is { } a) lock (a) Monitor.PulseAll(a);
+        RequestCancel();
+        _cancelReg.Dispose();
+        Ahead? ahead;
+        lock (_gate)
+        {
+            ahead = _ahead;
+            _ahead = null;
+        }
+        if (ahead is not null)
+        {
+            ahead.Stop();
+            lock (ahead) Monitor.PulseAll(ahead);
+        }
         Interlocked.CompareExchange(ref _current, null, this);
         CloseBody();
         DropNext();
         _http.Dispose();
+        _cancel.Dispose();
     }
 
     // For tests, which have no mpv: the same open, read and cancel mpv's callbacks make.
@@ -418,7 +511,7 @@ internal sealed class PlayStream : IDisposable
         return null;
     }
     internal int ReadForTest(Span<byte> buffer) => ReadInto(buffer);
-    internal void CancelForTest() => _cancel.Cancel();
+    internal void CancelForTest() => RequestCancel();
 
     private static PlayStream Of(IntPtr cookie) => (PlayStream)GCHandle.FromIntPtr(cookie).Target!;
 
@@ -428,10 +521,37 @@ internal sealed class PlayStream : IDisposable
         try
         {
             var path = Marshal.PtrToStringUTF8((IntPtr)uri) ?? "";
-            if (!path.StartsWith(Protocol + "://", StringComparison.Ordinal) || !int.TryParse(path.AsSpan(Protocol.Length + 3), out var n) || !Sources.TryGetValue(n, out var source))
+            return OpenStream(path, info);
+        }
+        catch
+        {
+            return LoadingFailed;
+        }
+    }
+
+    internal static unsafe int OpenStream(string path, MpvNative.StreamCbInfo* info)
+    {
+        try
+        {
+            if (info == null || !TryParseSource(path, out var n) || !Sources.TryGetValue(n, out var source))
                 return LoadingFailed;
             var stream = new PlayStream(source.Url, source.Auth, source.Log);
-            if (!stream.OpenAt(0))
+            lock (OpeningGate)
+            {
+                if (source.Cancelled)
+                {
+                    stream.Dispose();
+                    return LoadingFailed;
+                }
+                Opening[stream] = n;
+            }
+            bool opened;
+            try { opened = stream.OpenAt(0); }
+            finally
+            {
+                lock (OpeningGate) Opening.Remove(stream);
+            }
+            if (!opened || source.Cancelled || stream.IsCancelled)
             {
                 stream.Dispose();
                 return LoadingFailed;
@@ -500,7 +620,7 @@ internal sealed class PlayStream : IDisposable
     [UnmanagedCallersOnly]
     private static void Cancel(IntPtr cookie)
     {
-        try { Of(cookie)._cancel.Cancel(); }
+        try { Of(cookie).RequestCancel(); }
         catch { }
     }
 }
