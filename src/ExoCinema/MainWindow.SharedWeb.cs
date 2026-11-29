@@ -29,8 +29,8 @@ public sealed partial class MainWindow
     private static readonly string SharedFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Exo", "WebView2");
 
     /// <summary>Whether this run's WebView2 is the shared one (and Lean must touch only Cinema's renderer).</summary>
-    private bool _sharedWeb;
-    private int[] _ownRenderers = [];
+    private volatile bool _sharedWeb;
+    private volatile int[] _ownRenderers = [];
 
     /// <summary>A test group's own shared folder (Browser's stress test, never the live one): with it, a test copy joins
     /// that folder under the same marker rule. Without it, test copies never share.</summary>
@@ -83,11 +83,11 @@ public sealed partial class MainWindow
     private async Task<(CoreWebView2Environment Env, CoreWebView2Controller Controller)> CreateWebAsync(string oldFolder)
     {
         var cdp = Environment.GetEnvironmentVariable("EXO_CINEMA_CDP") is { Length: > 0 } port ? port : null;
-        if (SharedFolder() is { } shared)
+        if (await Task.Run(SharedFolder) is { } shared)
         {
             try
             {
-                CarryLocalStorage(oldFolder, shared);
+                await Task.Run(() => CarryLocalStorage(oldFolder, shared));
                 var options = new CoreWebView2EnvironmentOptions
                 {
                     // A live run's debugging port is the shared 9333; a test group's is its own.
@@ -149,7 +149,7 @@ public sealed partial class MainWindow
         }
         foreach (var pid in _ownRenderers)
             try { list.Add(Process.GetProcessById(pid)); }
-            catch (ArgumentException) { }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException) { }
         return list;
     }
 }

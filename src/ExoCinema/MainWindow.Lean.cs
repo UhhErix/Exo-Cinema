@@ -25,10 +25,12 @@ public sealed partial class MainWindow
 
     private Timer? _leanWatch;
     private readonly Lock _leanGate = new();
-    private bool _lean, _streaming, _leanOn, _playingNow;
+    private volatile bool _lean, _leanOn, _playingNow;
+    private bool _streaming;
     private long _behindSince, _ownLookAt;
     private (bool Lean, bool Streaming) _ownLook;
     private long _trimmedHost = -1, _trimmedBrowser = -1;
+    private int _browserProcessId;
 
     private void StartLeanWatch() => _leanWatch = new Timer(_ => LeanTick(), null, 0, 5000);
 
@@ -214,8 +216,10 @@ public sealed partial class MainWindow
 
     private Process? BrowserProcess()
     {
-        try { return _core is { } core ? Process.GetProcessById((int)core.BrowserProcessId) : null; }
-        catch (Exception e) when (e is ArgumentException or COMException or InvalidOperationException) { return null; }
+        var pid = Volatile.Read(ref _browserProcessId);
+        if (pid <= 0) return null;
+        try { return Process.GetProcessById(pid); }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return null; }
     }
 
     [StructLayout(LayoutKind.Sequential)]

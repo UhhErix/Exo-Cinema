@@ -27,8 +27,10 @@ internal static partial class CrashReport
     internal sealed record Payload(string App, string Version, string OsBuild, string ErrorType, string Excerpt);
 
     /// <summary>Tests only: the transport a post goes through instead of the network (still through Egress).</summary>
-    internal static Func<HttpMessageHandler>? FakeTransport;
+    internal static Func<HttpMessageHandler>? FakeTransport { get; set; }
 
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly object Gate = new();
     private static readonly List<string> Known = [];
     private static readonly HashSet<string> KeptThisRun = [];
@@ -38,69 +40,70 @@ internal static partial class CrashReport
     /// <summary>What the page or the player is doing now (an operation's name, never its arguments): a freeze's report says it.</summary>
     internal static volatile string Running = "start";
 
-    [GeneratedRegex(@"\b[a-z][a-z0-9+.-]{1,15}://[^\s""'<>]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b[a-z][a-z0-9+.-]{1,15}://[^\s""'<>]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex Url();
 
     // Windows drive, %USERPROFILE% or <user> followed by a path; a UNC share; a Unix home folder; a drive written with a slash.
-    [GeneratedRegex(@"(?:%[A-Za-z_]+%\\|<user>\\|\b[A-Za-z]:\\|\b[A-Za-z]:/)[^\r\n""'|()\[\]]*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:%[A-Za-z_]+%\\|<user>\\|\b[A-Za-z]:\\|\b[A-Za-z]:/)[^\r\n""'|()\[\]]*", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex WindowsPath();
 
-    [GeneratedRegex(@"\\\\[^\s\\""'<>|]+(?:\\[^\r\n""'|()\[\]]*)?", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\\\\[^\s\\""'<>|]+(?:\\[^\r\n""'|()\[\]]*)?", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex SharePath();
 
-    [GeneratedRegex(@"(?<![A-Za-z0-9])/(?:home|Users|root)/[^\r\n""'|()\[\]]*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])/(?:home|Users|root)/[^\r\n""'|()\[\]]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 2000)]
     private static partial Regex UnixHome();
 
-    [GeneratedRegex(@"\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|gg|app|dev|local|lan|gl|tv|de|co|uk|us|xyz|ru|jp|me|edu|gov)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|gg|app|dev|local|lan|gl|tv|de|co|uk|us|xyz|ru|jp|me|edu|gov)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex HostName();
 
-    [GeneratedRegex(@"\b\d{1,3}(?:\.\d{1,3}){3}\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b\d{1,3}(?:\.\d{1,3}){3}\b", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex IpAddress();
 
-    [GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex Email();
 
-    [GeneratedRegex(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex GuidId();
 
-    [GeneratedRegex(@"[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex ControlChar();
 
     // A three-part token (JWT-like) logged with no label; the same rule as the Launcher's log redaction.
-    [GeneratedRegex(@"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])", RegexOptions.CultureInvariant, 2000)]
     private static partial Regex DottedToken();
 
-    [GeneratedRegex(@"\d{9,}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\d{9,}", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex LongNumber();
 
-    [GeneratedRegex(@"\b[A-Za-z][A-Za-z0-9_]{0,70}(?:Exception|Error)\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b[A-Za-z][A-Za-z0-9_]{0,70}(?:Exception|Error)\b", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex ErrorName();
 
-    [GeneratedRegex(@"^\d{1,4}(?:\.\d{1,4}){2}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\d{1,4}(?:\.\d{1,4}){2}", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex VersionHead();
 
-    [GeneratedRegex(@"^\d{1,4}\.\d{1,4}\.\d{1,4}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\d{1,4}\.\d{1,4}\.\d{1,4}$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex VersionShape();
 
-    [GeneratedRegex(@"^\d{1,5}\.\d{1,6}(\.\d{1,6}){0,2}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\d{1,5}\.\d{1,6}(\.\d{1,6}){0,2}$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex OsBuildShape();
 
-    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_.]{0,79}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_.]{0,79}$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex ErrorTypeShape();
 
-    [GeneratedRegex(@"[A-Za-z]:\\|\b[A-Za-z]:/", RegexOptions.CultureInvariant)] private static partial Regex WindowsPathSweep();
-    [GeneratedRegex(@"\\\\[^\s\\]+\\", RegexOptions.CultureInvariant)] private static partial Regex SharePathSweep();
-    [GeneratedRegex(@"(^|[^A-Za-z0-9])/(home|Users)/", RegexOptions.CultureInvariant)] private static partial Regex UnixHomeSweep();
-    [GeneratedRegex(@"[a-z][a-z0-9+.-]{1,15}://", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex UrlSweep();
-    [GeneratedRegex(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}", RegexOptions.CultureInvariant)] private static partial Regex EmailSweep();
-    [GeneratedRegex(@"\d{15,}", RegexOptions.CultureInvariant)] private static partial Regex LongRun();
-    [GeneratedRegex(@"[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{16,}", RegexOptions.CultureInvariant)] private static partial Regex TokenSweep();
+    [GeneratedRegex(@"[A-Za-z]:\\|\b[A-Za-z]:/", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)] private static partial Regex WindowsPathSweep();
+    [GeneratedRegex(@"\\\\[^\s\\]+\\", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)] private static partial Regex SharePathSweep();
+    [GeneratedRegex(@"(^|[^A-Za-z0-9])/(home|Users)/", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)] private static partial Regex UnixHomeSweep();
+    [GeneratedRegex(@"[a-z][a-z0-9+.-]{1,15}://", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)] private static partial Regex UrlSweep();
+    [GeneratedRegex(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)] private static partial Regex EmailSweep();
+    [GeneratedRegex(@"\d{15,}", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)] private static partial Regex LongRun();
+    [GeneratedRegex(@"[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{16,}", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)] private static partial Regex TokenSweep();
+    [GeneratedRegex(@"\[[^\]]*\]|\d+", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)] private static partial Regex SignatureNoise();
 
     /// <summary>
     /// A media file's name (Cinema's own: a title's file), from the last dot-name before a line break. A line holding one
     /// goes whole, and app.log takes the name out too (AppLog.Clean).
     /// </summary>
-    [GeneratedRegex(AppLog.MediaFilePattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(AppLog.MediaFilePattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
     private static partial Regex MediaFile();
 
     /// <summary>What the service also refuses (cloud/reports/src/validate.js › PERSONAL), and the media file names. A line matching any is removed whole.</summary>
@@ -154,16 +157,122 @@ internal static partial class CrashReport
     /// <paramref name="errorType"/> names a report type (Hang.Ui, Hang.Page, PlaybackFailed, ServerUnreachable), or null to
     /// take the first exception or error name in the text.
     /// </summary>
-    internal static Payload Build(string error, string report, string version, string windows, string userName, string profile, string machineName, IEnumerable<string> secrets, string? errorType = null)
+    internal static Payload Build(string error, string report, string version, string windows, string userName, string profile, string machineName, IEnumerable<string> secrets, string? errorType = null) =>
+        BuildCore(error, report, headline: null, version, windows, userName, profile, machineName, secrets, errorType);
+
+    private static Payload BuildCore(string error, string report, string? headline, string version, string windows, string userName, string profile, string machineName, IEnumerable<string> secrets, string? errorType)
     {
-        var raw = report.Length > MaxExcerpt * 4 ? report[..(MaxExcerpt * 4)] : report;
-        var excerpt = Scrub(raw, userName, profile, machineName, secrets);
-        excerpt = string.Join('\n', excerpt.Split('\n').Select(line => PersonalPatterns.Any(p => p.IsMatch(line)) ? "<removed>" : line));
-        // Cut after the lines are replaced: "<removed>" is longer than some lines, so the cap is checked last.
-        if (excerpt.Length > MaxExcerpt) excerpt = excerpt[..MaxExcerpt];
+        var raw = TailWindow(report.Replace("\r", ""), MaxExcerpt * 4);
         var type = errorType ?? (ErrorName().Match(error + "\n" + raw) is { Success: true } named ? named.Value : "AppError");
+        var logLines = ScrubAndFilterLines(raw, userName, profile, machineName, secrets);
+        string excerpt;
+        if (headline is null)
+        {
+            excerpt = JoinTailWithin(logLines, MaxExcerpt);
+        }
+        else
+        {
+            var headlineLines = ScrubAndFilterLines(headline.Replace("\r", "").TrimEnd('\n'), userName, profile, machineName, secrets);
+            var scrubbedHeadline = JoinHeadWithin(headlineLines, MaxExcerpt);
+            if (scrubbedHeadline.Length == 0)
+            {
+                excerpt = JoinTailWithin(logLines, MaxExcerpt);
+            }
+            else
+            {
+                var logCount = logLines.Length;
+                while (logCount > 0 && logLines[logCount - 1].Length == 0) logCount--;
+                var logBudget = MaxExcerpt - scrubbedHeadline.Length - 1;
+                var logTail = logBudget > 0 && logCount > 0 ? JoinCompleteTailWithin(logLines, logCount, logBudget) : "";
+                excerpt = logTail.Length > 0 ? logTail + "\n" + scrubbedHeadline : scrubbedHeadline;
+            }
+        }
         var head = VersionHead().Match(version);
         return new Payload(AppName, head.Success ? head.Value : "0.0.0", OsBuild(windows), type, excerpt);
+    }
+
+    private static string TailWindow(string text, int maxChars)
+    {
+        if (text.Length <= maxChars) return text;
+        var start = text.Length - maxChars;
+        var nl = text.IndexOf('\n', start);
+        // Start on a complete line boundary so Scrub never sees a half-cut token or path.
+        return nl >= 0 && nl + 1 < text.Length ? text[(nl + 1)..] : text[start..];
+    }
+
+    private static string TailLinesText(IEnumerable<string> lines, int maxChars)
+    {
+        var kept = new Queue<string>();
+        var total = 0;
+        foreach (var raw in lines)
+        {
+            var clean = raw.Replace("\r", "");
+            foreach (var part in clean.Split('\n'))
+            {
+                kept.Enqueue(part);
+                total += part.Length + (kept.Count > 1 ? 1 : 0);
+                while (kept.Count > 1 && total > maxChars)
+                {
+                    var dropped = kept.Dequeue();
+                    total -= dropped.Length + 1;
+                }
+            }
+        }
+        var arr = kept.ToArray();
+        var count = arr.Length;
+        while (count > 0 && arr[count - 1].Length == 0) count--;
+        return count == 0 ? "" : string.Join('\n', arr.Take(count));
+    }
+
+    private static string[] ScrubAndFilterLines(string text, string userName, string profile, string machineName, IEnumerable<string> secrets)
+    {
+        if (text.Length == 0) return [];
+        var lines = Scrub(text, userName, profile, machineName, secrets).Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+            if (PersonalPatterns.Any(p => p.IsMatch(lines[i]))) lines[i] = "<removed>";
+        return lines;
+    }
+
+    private static string JoinCompleteTailWithin(string[] lines, int count, int maxChars)
+    {
+        if (count == 0 || maxChars <= 0) return "";
+        var total = 0;
+        var first = count;
+        for (var i = count - 1; i >= 0; i--)
+        {
+            var add = lines[i].Length + (first < count ? 1 : 0);
+            if (total + add > maxChars) break;
+            total += add;
+            first = i;
+        }
+        return first < count ? string.Join('\n', lines[first..count]) : "";
+    }
+
+    private static string JoinTailWithin(string[] lines, int maxChars)
+    {
+        if (lines.Length == 0 || maxChars <= 0) return "";
+        var complete = JoinCompleteTailWithin(lines, lines.Length, maxChars);
+        if (complete.Length > 0 || lines[^1].Length == 0) return complete;
+        // Single newest line alone exceeds maxChars: trim it safely to fit the cap.
+        var trimmed = lines[^1][..maxChars];
+        return PersonalPatterns.Any(p => p.IsMatch(trimmed)) ? "<removed>" : trimmed;
+    }
+
+    private static string JoinHeadWithin(string[] lines, int maxChars)
+    {
+        if (lines.Length == 0 || maxChars <= 0) return "";
+        var total = 0;
+        var count = 0;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var add = lines[i].Length + (count > 0 ? 1 : 0);
+            if (total + add > maxChars) break;
+            total += add;
+            count++;
+        }
+        if (count > 0) return string.Join('\n', lines[..count]);
+        var trimmed = lines[0][..maxChars];
+        return PersonalPatterns.Any(p => p.IsMatch(trimmed)) ? "<removed>" : trimmed;
     }
 
     /// <summary>The personal parts out of a report's text: addresses and the secrets, paths, hosts and machine names, addresses, emails, ids.</summary>
@@ -172,7 +281,7 @@ internal static partial class CrashReport
         // Control characters but tab and newline are refused by the service: take them out first, so a report never fails on one.
         text = ControlChar().Replace(text.Replace("\r", ""), "");
         foreach (var secret in Expand(secrets))
-            text = Regex.Replace(text, Regex.Escape(secret), "<hidden>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            text = Regex.Replace(text, Regex.Escape(secret), "<hidden>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, RegexTimeout);
         text = ReplaceUser(AppLog.Clean(text), userName, profile);
         text = DottedToken().Replace(text, "<token>");
         text = Url().Replace(text, "<url>");
@@ -184,14 +293,14 @@ internal static partial class CrashReport
         text = IpAddress().Replace(text, "<address>");
         text = HostName().Replace(text, "<host>");
         if (machineName.Length >= 3)
-            text = Regex.Replace(text, $@"(?<![A-Za-z0-9-]){Regex.Escape(machineName)}(?![A-Za-z0-9-])", "<host>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            text = Regex.Replace(text, $@"(?<![A-Za-z0-9-]){Regex.Escape(machineName)}(?![A-Za-z0-9-])", "<host>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout);
         return LongNumber().Replace(text, "<id>");
     }
 
     private static string ReplaceUser(string text, string userName, string profile)
     {
         if (profile.Length > 3) text = text.Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
-        if (userName.Length >= 3) text = Regex.Replace(text, $@"(?<![A-Za-z0-9]){Regex.Escape(userName)}(?![A-Za-z0-9])", "<user>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (userName.Length >= 3) text = Regex.Replace(text, $@"(?<![A-Za-z0-9]){Regex.Escape(userName)}(?![A-Za-z0-9])", "<user>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout);
         return text;
     }
 
@@ -199,13 +308,17 @@ internal static partial class CrashReport
     internal static bool Acceptable(Payload p) =>
         p.App == AppName && VersionShape().IsMatch(p.Version) && OsBuildShape().IsMatch(p.OsBuild)
         && ErrorTypeShape().IsMatch(p.ErrorType) && p.Excerpt.Length <= MaxExcerpt
-        && !Regex.IsMatch(p.Excerpt, "[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]")
+        && !ControlChar().IsMatch(p.Excerpt)
         && !PersonalPatterns.Any(x => x.IsMatch(p.Excerpt) || x.IsMatch(p.ErrorType));
 
     /// <summary>The report as the service takes it, now: <paramref name="headline"/> is its last line.</summary>
-    internal static Payload Current(string headline, IEnumerable<string> lines, string? errorType = null) =>
-        Build(headline, string.Join('\n', lines.Append(headline)), AppInfo.Version, Environment.OSVersion.Version.ToString(),
+    internal static Payload Current(string headline, IEnumerable<string> lines, string? errorType = null)
+    {
+        var normalizedHeadline = headline.Replace("\r", "");
+        var logTail = TailLinesText(lines, MaxExcerpt * 4);
+        return BuildCore(normalizedHeadline, logTail, normalizedHeadline, AppInfo.Version, Environment.OSVersion.Version.ToString(),
             Environment.UserName, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.MachineName, KnownSecrets(), errorType);
+    }
 
     /// <summary>The JSON a report is posted as: exactly its five fields.</summary>
     public static string ToJson(Payload payload) => new JsonObject
@@ -228,18 +341,47 @@ internal static partial class CrashReport
         catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or InvalidCastException) { return null; }
     }
 
+    private static bool IsReportLogLine(string line) =>
+        line.StartsWith("report: ", StringComparison.Ordinal) || line.Contains(" report: ", StringComparison.Ordinal);
+
     /// <summary>The signature for the once-a-day rule: the error type and its line's words, without times, numbers or brackets. Kept here; never sent.</summary>
     internal static string Signature(Payload p)
     {
-        var lines = p.Excerpt.Split('\n');
-        var first = lines.FirstOrDefault(l => l.Contains(p.ErrorType, StringComparison.Ordinal)) ?? lines.FirstOrDefault() ?? "";
-        var norm = Regex.Replace(first, @"\[[^\]]*\]|\d+", "").Trim();
+        var candidates = p.Excerpt
+            .Split('\n')
+            .Where(l => !string.IsNullOrWhiteSpace(l) && !IsReportLogLine(l))
+            .ToArray();
+        var target = candidates.LastOrDefault(l => l.Contains(p.ErrorType, StringComparison.Ordinal))
+            ?? candidates.LastOrDefault()
+            ?? "";
+        var norm = SignatureNoise().Replace(target, "").Trim();
         return p.ErrorType + "-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(norm)))[..12];
     }
 
     internal static string PendingDir(string folder) => Path.Combine(folder, "reports");
 
     private static string StatePath(string folder) => Path.Combine(folder, "reports-state.json");
+
+    private static void WriteAtomic(string path, string content)
+    {
+        var temp = $"{path}.tmp.{Environment.ProcessId}.{Guid.NewGuid():N}";
+        try
+        {
+            File.WriteAllText(temp, content, Utf8NoBom);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
 
     /// <summary>
     /// Keeps one report for the next start (<paramref name="sendNow"/> false: a crash, which ends the process), or sends it
@@ -260,7 +402,7 @@ internal static partial class CrashReport
             var dir = PendingDir(folder);
             Directory.CreateDirectory(dir);
             if (Directory.GetFiles(dir, "*.json").Length >= MaxPending) return;
-            File.WriteAllText(Path.Combine(dir, Guid.NewGuid().ToString("N") + ".json"), ToJson(payload), Encoding.UTF8);
+            WriteAtomic(Path.Combine(dir, Guid.NewGuid().ToString("N") + ".json"), ToJson(payload));
             AppLog.Shared.Write($"report: {payload.ErrorType} kept for sending");
             if (sendNow && !SendingOff) _ = Task.Run(() => SendPendingAsync(folder, DateTime.UtcNow));
         }
@@ -319,14 +461,22 @@ internal static partial class CrashReport
             var sent = new JsonObject();
             foreach (var pair in state.Sent) sent[pair.Key] = pair.Value;
             n["sent"] = sent;
-            File.WriteAllText(StatePath(folder), n.ToJsonString());
+            WriteAtomic(StatePath(folder), n.ToJsonString());
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
+    private enum PostOutcome
+    {
+        Accepted,
+        PermanentReject,
+        TransientFailure,
+    }
+
     /// <summary>
-    /// Sends the kept reports, within the day's limits: each signature once a day and <see cref="MaxPerDay"/> in all. Every
-    /// file is deleted whether it went or not; a refusal is logged. Returns how many the service stored.
+    /// Sends the kept reports, within the day's limits: each signature once a day and <see cref="MaxPerDay"/> in all.
+    /// Accepted, invalid, duplicate, and permanently rejected (400/413/415/422) files are deleted; transient failures stay on
+    /// disk for retry without counting against the day's quota. Returns how many the service stored.
     /// </summary>
     internal static async Task<int> SendPendingAsync(string folder, DateTime utcNow, CancellationToken ct = default)
     {
@@ -345,15 +495,36 @@ internal static partial class CrashReport
                     AppLog.Shared.Write("report: today's five are sent; the rest wait for tomorrow");
                     break;
                 }
-                Payload? payload = null;
-                try { payload = FromJson(File.ReadAllText(file)); File.Delete(file); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                if (payload is null || !Acceptable(payload)) continue;
+                Payload? payload;
+                try { payload = FromJson(File.ReadAllText(file)); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+                if (payload is null || !Acceptable(payload))
+                {
+                    TryDelete(file);
+                    continue;
+                }
                 var signature = Signature(payload);
-                if (state.Sent.ContainsKey(signature)) continue;
-                state.Count++;
-                state.Sent[signature] = state.Day;
-                if (await PostAsync(payload, ct).ConfigureAwait(false)) stored++;
+                if (state.Sent.ContainsKey(signature))
+                {
+                    TryDelete(file);
+                    continue;
+                }
+                var outcome = await PostAsync(payload, ct).ConfigureAwait(false);
+                if (outcome == PostOutcome.Accepted)
+                {
+                    TryDelete(file);
+                    state.Count++;
+                    state.Sent[signature] = state.Day;
+                    stored++;
+                }
+                else if (outcome == PostOutcome.PermanentReject)
+                {
+                    TryDelete(file);
+                }
+                else if (ct.IsCancellationRequested)
+                {
+                    break;
+                }
             }
             WriteState(folder, state);
             return stored;
@@ -364,7 +535,7 @@ internal static partial class CrashReport
         }
     }
 
-    private static async Task<bool> PostAsync(Payload payload, CancellationToken ct)
+    private static async Task<PostOutcome> PostAsync(Payload payload, CancellationToken ct)
     {
         try
         {
@@ -377,15 +548,19 @@ internal static partial class CrashReport
             if (response.StatusCode == HttpStatusCode.Accepted)
             {
                 AppLog.Shared.Write($"report: {payload.ErrorType} stored by the service (202)");
-                return true;
+                return PostOutcome.Accepted;
             }
-            AppLog.Shared.Write($"report: the service answered {(int)response.StatusCode}");
-            return false;
+            var code = (int)response.StatusCode;
+            AppLog.Shared.Write($"report: the service answered {code}");
+            return response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge
+                or HttpStatusCode.UnsupportedMediaType or HttpStatusCode.UnprocessableEntity
+                ? PostOutcome.PermanentReject
+                : PostOutcome.TransientFailure;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             AppLog.Shared.Write($"report: not sent ({e.GetType().Name})");
-            return false;
+            return PostOutcome.TransientFailure;
         }
     }
 

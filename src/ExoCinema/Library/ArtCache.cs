@@ -68,14 +68,22 @@ internal sealed class ArtCache
         DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
     };
 
-    private readonly ConcurrentDictionary<string, Task<byte[]?>> _inFlight = new();
+    private readonly ConcurrentDictionary<string, Lazy<Task<byte[]?>>> _inFlight = new();
     private readonly CoreWebView2Environment _env;
+    private readonly Task _prepareDir;
 
     public ArtCache(CoreWebView2 core, CoreWebView2Environment env)
     {
         _env = env;
-        Directory.CreateDirectory(Dir);
-        _ = Task.Run(MoveOldCache);
+        _prepareDir = Task.Run(() =>
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                MoveOldCache();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        });
         core.AddWebResourceRequestedFilter($"https://{Host}/*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += (s, e) => UiGuard.Run(() => OnRequest(s, e), "page");
     }
@@ -127,12 +135,10 @@ internal sealed class ArtCache
     /// may hold transparency (logos).</summary>
     internal async Task<byte[]?> GetFittedAsync(string url, int width)
     {
+        await _prepareDir.ConfigureAwait(false);
         var path = Path.Combine(Dir, $"{Key(url)}-w{width}");
-        if (File.Exists(path))
-        {
-            try { return await File.ReadAllBytesAsync(path); } catch (IOException) { }
-        }
-        if (await GetAsync(url) is not { } original) return null;
+        if (await TryReadFileAsync(path).ConfigureAwait(false) is { } cached) return cached;
+        if (await GetAsync(url).ConfigureAwait(false) is not { } original) return null;
         try
         {
             using var input = new MemoryStream(original, writable: false);
@@ -152,13 +158,8 @@ internal sealed class ArtCache
             encoder.SetSoftwareBitmap(bitmap);
             await encoder.FlushAsync();
             var bytes = new byte[output.Size];
-            using (var read = output.GetInputStreamAt(0).AsStreamForRead()) await read.ReadExactlyAsync(bytes);
-            try
-            {
-                await File.WriteAllBytesAsync(path + ".tmp", bytes);
-                File.Move(path + ".tmp", path, overwrite: true);
-            }
-            catch (IOException) { }
+            using (var read = output.GetInputStreamAt(0).AsStreamForRead()) await read.ReadExactlyAsync(bytes).ConfigureAwait(false);
+            await WriteCacheFileAsync(path, bytes).ConfigureAwait(false);
             return bytes;
         }
         catch (Exception e) when (e is not OutOfMemoryException) { return original; }
@@ -177,22 +178,43 @@ internal sealed class ArtCache
         return null;
     }
 
-    internal Task<byte[]?> GetAsync(string url)
+    internal async Task<byte[]?> GetAsync(string url)
     {
+        await _prepareDir.ConfigureAwait(false);
         var path = Path.Combine(Dir, Key(url));
-        if (File.Exists(path))
-        {
-            try { return Task.FromResult<byte[]?>(File.ReadAllBytes(path)); } catch (IOException) { }
-        }
+        if (await TryReadFileAsync(path).ConfigureAwait(false) is { } cached) return cached;
         // Shared while it downloads, then let go: kept here for good, every picture ever fetched stayed in memory.
-        return _inFlight.GetOrAdd(url, key => DownloadAsync(key, path).ContinueWith(t =>
+        var entry = _inFlight.GetOrAdd(url, key =>
         {
-            _inFlight.TryRemove(url, out _);
-            return t.Result;
-        }, TaskScheduler.Default));
+            Lazy<Task<byte[]?>>? box = null;
+            box = new Lazy<Task<byte[]?>>(() => DownloadAsync(key, path, box!), LazyThreadSafetyMode.ExecutionAndPublication);
+            return box;
+        });
+        return await entry.Value.ConfigureAwait(false);
     }
 
-    private async Task<byte[]?> DownloadAsync(string url, string path)
+    private static Task<byte[]?> TryReadFileAsync(string path) => Task.Run(async () =>
+    {
+        if (!File.Exists(path)) return null;
+        try { return await File.ReadAllBytesAsync(path).ConfigureAwait(false); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    });
+
+    private static async Task WriteCacheFileAsync(string path, byte[] bytes)
+    {
+        var tmp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await File.WriteAllBytesAsync(tmp, bytes).ConfigureAwait(false);
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    private async Task<byte[]?> DownloadAsync(string url, string path, Lazy<Task<byte[]?>> entry)
     {
         try
         {
@@ -200,17 +222,15 @@ internal sealed class ArtCache
             HttpResponseMessage res;
             for (var hop = 0; ; hop++)
             {
-                res = await ServerHttp.GetAsync(at);
+                res = await ServerHttp.GetAsync(at).ConfigureAwait(false);
                 if ((int)res.StatusCode is not (>= 300 and < 400) || res.Headers.Location is not { } next || hop == 3) break;
                 res.Dispose();
                 at = next.IsAbsoluteUri ? next : new Uri(at, next);
             }
             using var _ = res;
             if (!res.IsSuccessStatusCode || res.Content.Headers.ContentType?.MediaType?.StartsWith("image/") == false) return null;
-            var bytes = await res.Content.ReadAsByteArrayAsync();
-            var tmp = path + ".tmp";
-            await File.WriteAllBytesAsync(tmp, bytes);
-            File.Move(tmp, path, overwrite: true);
+            var bytes = await res.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+            await WriteCacheFileAsync(path, bytes).ConfigureAwait(false);
             return bytes;
         }
         catch
@@ -219,20 +239,22 @@ internal sealed class ArtCache
         }
         finally
         {
-            _inFlight.TryRemove(url, out _);
+            _inFlight.TryRemove(new KeyValuePair<string, Lazy<Task<byte[]?>>>(url, entry));
         }
     }
 
     /// <summary>Bytes the cache holds on disk.</summary>
     public static long SizeOnDisk()
     {
-        try { return new DirectoryInfo(Dir).EnumerateFiles().Sum(f => f.Length); } catch (IOException) { return 0; }
+        try { return new DirectoryInfo(Dir).EnumerateFiles().Sum(f => f.Length); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return 0; }
     }
 
     /// <summary>Removes every cached picture; returns what is left (files in use stay).</summary>
     public static long Clear()
     {
-        try { foreach (var f in new DirectoryInfo(Dir).EnumerateFiles()) try { f.Delete(); } catch (IOException) { } } catch (IOException) { }
+        try { foreach (var f in new DirectoryInfo(Dir).EnumerateFiles()) try { f.Delete(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return SizeOnDisk();
     }
 

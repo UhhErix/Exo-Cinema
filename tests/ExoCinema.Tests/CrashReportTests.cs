@@ -75,14 +75,17 @@ public sealed class CrashReportTests
         public void Dispose() => undo();
     }
 
-    /// <summary>A transport that answers each request with the status it is given and remembers what was posted.</summary>
-    private sealed class FakeTransport(HttpStatusCode status) : HttpMessageHandler
+    /// <summary>A transport that answers each request with the status or handler it is given and remembers what was posted.</summary>
+    private sealed class FakeTransport : HttpMessageHandler
     {
+        private readonly Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> _reply;
+        public FakeTransport(HttpStatusCode status) => _reply = (_, _) => Task.FromResult(new HttpResponseMessage(status));
+        public FakeTransport(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> reply) => _reply = reply;
         public List<(Uri? Uri, string Body)> Posts { get; } = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Posts.Add((request.RequestUri, request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct)));
-            return new HttpResponseMessage(status);
+            return await _reply(request, ct);
         }
     }
 
@@ -93,11 +96,11 @@ public sealed class CrashReportTests
     }
 
     /// <summary>Writes one kept report file by hand, as an earlier run would have.</summary>
-    private static void KeepFile(string folder, CrashReport.Payload payload)
+    private static void KeepFile(string folder, CrashReport.Payload payload, string? fileName = null)
     {
         var dir = CrashReport.PendingDir(folder);
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, Guid.NewGuid().ToString("N") + ".json"), CrashReport.ToJson(payload), Encoding.UTF8);
+        File.WriteAllText(Path.Combine(dir, fileName ?? Guid.NewGuid().ToString("N") + ".json"), CrashReport.ToJson(payload), Encoding.UTF8);
     }
 
     [Fact]
@@ -238,7 +241,7 @@ public sealed class CrashReportTests
     public void Control_characters_never_fail_a_report()
     {
         var payload = Build(["[2026-11-05T19:42:10.1230000Z] WARN Player: bell\u0007 and a return\r here"]);
-        Assert.False(Regex.IsMatch(payload.Excerpt, "[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]"));
+        Assert.DoesNotMatch("[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]", payload.Excerpt);
         Assert.Contains("bell and a return here", payload.Excerpt);
         Assert.True(CrashReport.Acceptable(payload));
     }
@@ -261,7 +264,7 @@ public sealed class CrashReportTests
         CrashReport.Keep(null, "xaml: SmokeTestException: boom", [], folder);
         Assert.Single(Directory.GetFiles(CrashReport.PendingDir(folder)));
 
-        var sent = await CrashReport.SendPendingAsync(folder, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc));
+        var sent = await CrashReport.SendPendingAsync(folder, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc), TestContext.Current.CancellationToken);
 
         Assert.Equal(1, sent);
         Assert.Single(transport.Posts);
@@ -284,10 +287,10 @@ public sealed class CrashReportTests
         {
             Assert.True(CrashReport.SendingOff);
             CrashReport.Keep("Hang", "Hang: the UI thread didn't answer for 60 s; running: start", [], folder, sendNow: true);
-            await Task.Delay(200);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
             Assert.Empty(transport.Posts);
             Assert.Single(Directory.GetFiles(CrashReport.PendingDir(folder)));
-            Assert.Equal(0, await CrashReport.SendPendingAsync(folder, DateTime.UtcNow));
+            Assert.Equal(0, await CrashReport.SendPendingAsync(folder, DateTime.UtcNow, TestContext.Current.CancellationToken));
             Assert.Empty(transport.Posts);
             Assert.Single(Directory.GetFiles(CrashReport.PendingDir(folder)));
         }
@@ -307,14 +310,14 @@ public sealed class CrashReportTests
         var payload = Build(Log);
         KeepFile(folder, payload);
         KeepFile(folder, payload);
-        Assert.Equal(1, await CrashReport.SendPendingAsync(folder, day));
+        Assert.Equal(1, await CrashReport.SendPendingAsync(folder, day, TestContext.Current.CancellationToken));
 
         KeepFile(folder, payload);
-        Assert.Equal(0, await CrashReport.SendPendingAsync(folder, day.AddHours(3)));
+        Assert.Equal(0, await CrashReport.SendPendingAsync(folder, day.AddHours(3), TestContext.Current.CancellationToken));
         Assert.Single(transport.Posts);
 
         KeepFile(folder, payload);
-        Assert.Equal(1, await CrashReport.SendPendingAsync(folder, day.AddDays(1)));
+        Assert.Equal(1, await CrashReport.SendPendingAsync(folder, day.AddDays(1), TestContext.Current.CancellationToken));
         Assert.Equal(2, transport.Posts.Count);
     }
 
@@ -327,11 +330,11 @@ public sealed class CrashReportTests
         for (var i = 0; i < 7; i++)
             KeepFile(folder, CrashReport.Build("Failed: SmokeTestException", $"[2026-11-05T19:42:10.1230000Z] WARN Player: case {(char)('a' + i)}", "1.6.0", "10.0.26300.0", UserName, Profile, Machine, []));
 
-        Assert.Equal(5, await CrashReport.SendPendingAsync(folder, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(5, await CrashReport.SendPendingAsync(folder, new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc), TestContext.Current.CancellationToken));
         Assert.Equal(5, transport.Posts.Count);
         // The other two wait for tomorrow, where they are kept.
         Assert.Equal(2, Directory.GetFiles(CrashReport.PendingDir(folder)).Length);
-        Assert.Equal(2, await CrashReport.SendPendingAsync(folder, new DateTime(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(2, await CrashReport.SendPendingAsync(folder, new DateTime(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc), TestContext.Current.CancellationToken));
         Assert.Equal(7, transport.Posts.Count);
     }
 
@@ -343,7 +346,7 @@ public sealed class CrashReportTests
         using var __ = FakeNetwork(transport);
         CrashReport.Keep(null, "xaml: SmokeTestException: boom", [], folder);
 
-        Assert.Equal(0, await CrashReport.SendPendingAsync(folder, DateTime.UtcNow));
+        Assert.Equal(0, await CrashReport.SendPendingAsync(folder, DateTime.UtcNow, TestContext.Current.CancellationToken));
         Assert.Single(transport.Posts);
         Assert.Contains(AppLog.Shared.Tail(50).Split('\n'), line => line.Contains("the service answered 422"));
     }
@@ -358,7 +361,7 @@ public sealed class CrashReportTests
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "x.json"), """{"app":"cinema","version":"1.6.0","osBuild":"10.0.26300.0","errorType":"SmokeTestException","excerpt":"mail pat@contoso.org"}""");
 
-        Assert.Equal(0, await CrashReport.SendPendingAsync(folder, DateTime.UtcNow));
+        Assert.Equal(0, await CrashReport.SendPendingAsync(folder, DateTime.UtcNow, TestContext.Current.CancellationToken));
         Assert.Empty(transport.Posts);
     }
 
@@ -413,5 +416,165 @@ public sealed class CrashReportTests
             ["smoke"] = CrashReport.ToJson(CrashReport.Build("SmokeTestException: forced", "SmokeTestException: forced", "1.6.0", "10.0.26300.0", UserName, Profile, Machine, [])),
         };
         foreach (var (name, json) in samples) File.WriteAllText(Path.Combine(dir, name + ".json"), json, Encoding.UTF8);
+    }
+
+    [Fact]
+    public void Build_and_Current_keep_the_newest_complete_lines_and_the_scrubbed_headline_at_the_end()
+    {
+        var lines = Enumerable.Range(0, 220)
+            .Select(i => $"[2026-11-05T19:42:10.1230000Z] INFO Player: tick-{i:D3} " + new string('a', 180))
+            .ToArray();
+        var currentHeadline = "mpv ended the file with an error: loading failed on " + JellyfinServer + " for " + Environment.UserName;
+
+        var fromCurrent = CrashReport.Current(currentHeadline, lines, "PlaybackFailed");
+        Assert.True(fromCurrent.Excerpt.Length <= CrashReport.MaxExcerpt);
+        Assert.True(CrashReport.Acceptable(fromCurrent));
+        Assert.DoesNotContain("tick-000", fromCurrent.Excerpt);
+        Assert.Contains("tick-219", fromCurrent.Excerpt);
+        var expectedCurrentUser = Environment.UserName.Length >= 3 ? "<user>" : Environment.UserName;
+        Assert.EndsWith("mpv ended the file with an error: loading failed on <url> for " + expectedCurrentUser, fromCurrent.Excerpt);
+        // Every surviving line is complete (no mid-line truncation).
+        var excerptLines = fromCurrent.Excerpt.Split('\n');
+        Assert.All(excerptLines[..^1], l => Assert.Matches(@"^\[.*\] INFO Player: tick-\d{3} a{180}$", l));
+
+        var buildHeadline = "mpv ended the file with an error: loading failed on " + JellyfinServer + " for " + UserName;
+        var fromBuild = CrashReport.Build(buildHeadline, string.Join('\n', lines.Append(buildHeadline)), "1.6.0", "10.0.26300.0", UserName, Profile, Machine, Secrets, "PlaybackFailed");
+        Assert.True(fromBuild.Excerpt.Length <= CrashReport.MaxExcerpt);
+        Assert.True(CrashReport.Acceptable(fromBuild));
+        Assert.DoesNotContain("tick-000", fromBuild.Excerpt);
+        Assert.Contains("tick-219", fromBuild.Excerpt);
+        Assert.EndsWith("mpv ended the file with an error: loading failed on <hidden> for <user>", fromBuild.Excerpt);
+    }
+
+    [Fact]
+    public void Current_preserves_the_headline_even_when_a_preceding_log_line_or_the_headline_itself_exceeds_the_cap()
+    {
+        var oversizedLine = "[2026-11-05T19:42:10.1230000Z] INFO Player: " + new string('z', CrashReport.MaxExcerpt + 500);
+        var payload = CrashReport.Current("Hang: the UI thread didn't answer for 6 s; running: play", [oversizedLine], "Hang.Ui");
+        Assert.Equal("Hang: the UI thread didn't answer for 6 s; running: play", payload.Excerpt);
+        Assert.True(CrashReport.Acceptable(payload));
+
+        var longStack = string.Join('\n', new[] { "xaml: System.InvalidOperationException" }
+            .Concat(Enumerable.Range(0, 200).Select(i => $"   at ExoCinema.Fake.Frame{i:D3}() in C:\\Users\\{UserName}\\Code\\x.cs:line {i}")));
+        var tracePayload = CrashReport.Current(longStack, ["[2026-11-05T19:42:10.1230000Z] INFO App: started"]);
+        Assert.Equal("InvalidOperationException", tracePayload.ErrorType);
+        Assert.True(tracePayload.Excerpt.Length <= CrashReport.MaxExcerpt);
+        Assert.True(CrashReport.Acceptable(tracePayload));
+        Assert.StartsWith("xaml: System.InvalidOperationException\n   at ExoCinema.Fake.Frame000()", tracePayload.Excerpt);
+        Assert.DoesNotContain(UserName, tracePayload.Excerpt);
+    }
+
+    [Fact]
+    public void Signature_ignores_internal_report_log_lines_and_dedups_repeated_failures_in_one_run()
+    {
+        using var _ = Isolated(out var folder);
+        AppLog.Shared.Write("stream: failed to open");
+        CrashReport.Keep("PlaybackFailed", "mpv ended the file with an error: loading failed", AppLog.Shared.Tail(200).Split('\n'), folder);
+        // Simulate a subsequent report status log and a second failure with the same root error in the same run.
+        AppLog.Shared.Write("report: PlaybackFailed stored by the service (202)");
+        AppLog.Shared.Write("stream: fallback hit HTTP error 404");
+        CrashReport.Keep("PlaybackFailed", "mpv ended the file with an error: loading failed", AppLog.Shared.Tail(200).Split('\n'), folder);
+
+        Assert.Single(Directory.GetFiles(CrashReport.PendingDir(folder), "*.json"));
+
+        var withoutReportLines = new CrashReport.Payload("cinema", "1.6.0", "10.0.26300.0", "PlaybackFailed",
+            "21:21:27.019 mpv: loading failed\nmpv ended the file with an error: other failure");
+        var withReportLines = new CrashReport.Payload("cinema", "1.6.0", "10.0.26300.0", "PlaybackFailed",
+            "21:21:27.019 mpv: loading failed\n21:21:27.027 report: PlaybackFailed kept for sending\n21:21:27.438 report: PlaybackFailed stored by the service (202)\nmpv ended the file with an error: other failure");
+        Assert.Equal(CrashReport.Signature(withoutReportLines), CrashReport.Signature(withReportLines));
+
+        // Searching from the end picks the newest matching line rather than an older one.
+        var older = new CrashReport.Payload("cinema", "1.6.0", "10.0.26300.0", "PlaybackFailed",
+            "21:21:27.010 PlaybackFailed: old issue\n21:21:27.900 PlaybackFailed: new issue");
+        var onlyNew = new CrashReport.Payload("cinema", "1.6.0", "10.0.26300.0", "PlaybackFailed",
+            "21:21:27.900 PlaybackFailed: new issue");
+        Assert.Equal(CrashReport.Signature(onlyNew), CrashReport.Signature(older));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    public async Task Transient_http_failures_keep_the_pending_report_for_retry_without_burning_quota(HttpStatusCode transientStatus)
+    {
+        using var _ = Isolated(out var folder);
+        var ct = TestContext.Current.CancellationToken;
+        var day = new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc);
+        var returnAccepted = false;
+        var transport = new FakeTransport((_, _) => Task.FromResult(new HttpResponseMessage(returnAccepted ? HttpStatusCode.Accepted : transientStatus)));
+        using var __ = FakeNetwork(transport);
+
+        CrashReport.Keep("PlaybackFailed", "mpv ended the file with an error: timeout", [], folder);
+        Assert.Equal(0, await CrashReport.SendPendingAsync(folder, day, ct));
+        Assert.Single(Directory.GetFiles(CrashReport.PendingDir(folder), "*.json"));
+
+        // Retry succeeds on the same day because quota and Sent were not burned by the transient failure.
+        returnAccepted = true;
+        Assert.Equal(1, await CrashReport.SendPendingAsync(folder, day, ct));
+        Assert.Empty(Directory.GetFiles(CrashReport.PendingDir(folder), "*.json"));
+        Assert.Equal(2, transport.Posts.Count);
+    }
+
+    [Fact]
+    public async Task Network_exceptions_and_timeouts_keep_pending_reports_for_retry_without_burning_quota()
+    {
+        using var _ = Isolated(out var folder);
+        var ct = TestContext.Current.CancellationToken;
+        var day = new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc);
+        var mode = 0;
+        var transport = new FakeTransport((_, _) => mode switch
+        {
+            0 => throw new HttpRequestException("offline"),
+            1 => throw new TaskCanceledException("timed out"),
+            _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Accepted)),
+        });
+        using var __ = FakeNetwork(transport);
+
+        CrashReport.Keep("PlaybackFailed", "mpv ended the file with an error: offline", [], folder);
+        Assert.Equal(0, await CrashReport.SendPendingAsync(folder, day, ct));
+        Assert.Single(Directory.GetFiles(CrashReport.PendingDir(folder), "*.json"));
+
+        mode = 1;
+        Assert.Equal(0, await CrashReport.SendPendingAsync(folder, day, ct));
+        Assert.Single(Directory.GetFiles(CrashReport.PendingDir(folder), "*.json"));
+
+        mode = 2;
+        Assert.Equal(1, await CrashReport.SendPendingAsync(folder, day, ct));
+        Assert.Empty(Directory.GetFiles(CrashReport.PendingDir(folder), "*.json"));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.RequestEntityTooLarge)]
+    [InlineData(HttpStatusCode.UnprocessableEntity)]
+    public async Task Permanent_4xx_rejections_delete_the_file_without_burning_daily_quota(HttpStatusCode rejectStatus)
+    {
+        using var _ = Isolated(out var folder);
+        var ct = TestContext.Current.CancellationToken;
+        var day = new DateTime(2026, 11, 5, 12, 0, 0, DateTimeKind.Utc);
+        var rejectedBody = "";
+        var transport = new FakeTransport(async (req, tok) =>
+        {
+            var body = await req.Content!.ReadAsStringAsync(tok);
+            if (body.Contains("case rejected", StringComparison.Ordinal))
+            {
+                rejectedBody = body;
+                return new HttpResponseMessage(rejectStatus);
+            }
+            return new HttpResponseMessage(HttpStatusCode.Accepted);
+        });
+        using var __ = FakeNetwork(transport);
+
+        KeepFile(folder, CrashReport.Build("Failed: SmokeTestException", "case rejected", "1.6.0", "10.0.26300.0", UserName, Profile, Machine, []), "0-rejected.json");
+        for (var i = 0; i < CrashReport.MaxPerDay; i++)
+            KeepFile(folder, CrashReport.Build("Failed: SmokeTestException", $"case ok {(char)('a' + i)}", "1.6.0", "10.0.26300.0", UserName, Profile, Machine, []), $"1-ok-{i}.json");
+
+        // First file is rejected permanently and deleted; all 5 valid reports still fit inside MaxPerDay.
+        Assert.Equal(CrashReport.MaxPerDay, await CrashReport.SendPendingAsync(folder, day, ct));
+        Assert.Equal(CrashReport.MaxPerDay + 1, transport.Posts.Count);
+        Assert.NotEmpty(rejectedBody);
+        Assert.Empty(Directory.GetFiles(CrashReport.PendingDir(folder), "*.json"));
+        Assert.Empty(Directory.GetFiles(CrashReport.PendingDir(folder), "*.tmp.*"));
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp.*"));
     }
 }

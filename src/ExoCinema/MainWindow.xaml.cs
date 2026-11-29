@@ -27,6 +27,11 @@ public sealed partial class MainWindow : Window, IPlayerSurface
     private int _offlineInARow;
     private readonly CinemaLibrary _library;
     private readonly Dictionary<string, object?> _props = [];
+    private readonly RunningActivity _running = new(name => CrashReport.Running = name);
+    private readonly Lock _mpvGate = new();
+    private readonly Lock _timerGate = new();
+    private Thread? _watchThread;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _pageWatch;
     private MpvPlayer? _mpv;
     private CoreWebView2? _core;
     private CoreWebView2Controller? _controller;
@@ -35,7 +40,7 @@ public sealed partial class MainWindow : Window, IPlayerSurface
     private Timer? _gameWatch;
     private bool _gameOn;
     private Ui.CaptionOverlay? _captionOverlay;
-    private bool _closingWindow;
+    private volatile bool _closingWindow;
 
     public MainWindow(LaunchArgs launch)
     {
@@ -43,6 +48,7 @@ public sealed partial class MainWindow : Window, IPlayerSurface
         // The graphics card Direct3D is asked about meanwhile, off the UI thread: the player starts with it (PlayerTuning).
         var card = Task.Run(() => PlayerTuning.Card);
         InitializeComponent();
+        _mpvQueue = new MpvCommandQueue(e => _log.Write($"player: queued command failed ({AppLog.Kind(e)})"));
         _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         // A screen left in HDR by a run that crashed before it could switch HDR back off is restored first (HdrFilms).
         RecoverFilmHdr();
@@ -118,10 +124,11 @@ public sealed partial class MainWindow : Window, IPlayerSurface
     private void StartPageWatch()
     {
         var timer = DispatcherQueue.CreateTimer();
+        _pageWatch = timer;
         timer.Interval = PageHeartbeat.Every;
         timer.Tick += (_, _) => UiGuard.Run(() =>
         {
-            if (_watch.IsCancellationRequested) { timer.Stop(); return; }
+            if (_closingWindow || _watch.IsCancellationRequested) { timer.Stop(); return; }
             if (_pageBeat == 0) return;
             var inView = WindowInView;
             if (!inView) { _pageBeat = Stopwatch.GetTimestamp(); _pageReported = false; return; }
@@ -129,7 +136,7 @@ public sealed partial class MainWindow : Window, IPlayerSurface
             if (PageHeartbeat.Stuck(since, inView) && !_pageReported)
             {
                 _pageReported = true;
-                CrashReport.Keep(PageHeartbeat.ErrorType, $"Hang: the page didn't answer for {since.TotalSeconds:0} s",
+                CrashReport.Keep(PageHeartbeat.ErrorType, $"{PageHeartbeat.ErrorType}: the page didn't answer for {since.TotalSeconds:0} s",
                     _log.Tail(200).Split('\n'), AppInfo.Data, sendNow: true);
             }
         });
@@ -162,8 +169,8 @@ public sealed partial class MainWindow : Window, IPlayerSurface
         // The reports kept by the last run go out now (CrashReport: by default, within the day's limits).
         _ = CrashReport.SendPendingAsync(AppInfo.Data, DateTime.UtcNow).ContinueWith(_ => _log.Write("report: sending failed"), TaskContinuationOptions.OnlyOnFaulted);
         // A freeze of the UI thread for five seconds is reported with what was running (UiWatchdog).
-        UiWatchdog.Start(run => DispatcherQueue.Post(run), () => CrashReport.Running,
-            (since, running) => CrashReport.Keep("Hang.Ui", $"Hang: the UI thread didn't answer for {since.TotalSeconds:0} s; running: {running}",
+        _watchThread = UiWatchdog.Start(run => DispatcherQueue.Post(run), () => CrashReport.Running,
+            (since, running) => CrashReport.Keep("Hang.Ui", $"Hang.Ui: the UI thread didn't answer for {since.TotalSeconds:0} s; running: {running}",
                 _log.Tail(200).Split('\n'), AppInfo.Data, sendNow: true), _watch.Token);
         StartPageWatch();
 #if DEBUG
@@ -211,60 +218,73 @@ public sealed partial class MainWindow : Window, IPlayerSurface
 
     private async Task StartAsync()
     {
-        // The page first, the longest wait of the start (WebView2's own processes); the player and the update check
-        // start while it loads.
-        var web = StartWebAsync();
-        TryStartMpv();
-        _openCheck = CheckOnOpenAsync();
-        await web;
-        // Whether a game runs, for the page's effects and videos (window.js › exoHeld): looked at every two seconds, told
-        // when it changes.
-        _gameWatch = new Timer(_ =>
+        var startOp = BeginRunning("start");
+        try
         {
-            var on = GameRunning();
-            if (on == _gameOn) return;
-            _gameOn = on;
-            OnUi(() => Post(new { type = "game", on }));
-        }, null, 0, 2000);
-        StartLeanWatch();
-        _ = Task.Run(() =>
-        {
-            // A test copy on its own data leaves the installed Exo Cinema alone: Stamp would point its Start menu and
-            // Desktop links at this copy's exe, and Refresh would write its installed-apps entry.
-            if (AppInfo.OwnData) _log.Write("shortcuts and installed apps: left alone (a test copy on its own data)");
-            else
+            // The page first, the longest wait of the start (WebView2's own processes); the player and the update check
+            // start while it loads.
+            var web = StartWebAsync();
+            TryStartMpv();
+            _openCheck = CheckOnOpenAsync();
+            await web;
+            // Whether a game runs, for the page's effects and videos (window.js › exoHeld): looked at every two seconds, told
+            // when it changes.
+            _gameWatch = new Timer(_ =>
             {
-                try { if (ShortcutIdentity.Stamp() is > 0 and var n) _log.Write($"shortcuts: app ID set on {n}"); }
-                catch (Exception e) { _log.Write($"shortcuts: {AppLog.Kind(e)}"); }
-                try { if (InstalledAppsEntry.Refresh() is > 0 and var n) _log.Write($"installed apps: {n} values brought up to date"); }
-                catch (Exception e) { _log.Write($"installed apps: {AppLog.Kind(e)}"); }
-            }
-            LegacyData.Clear(AppInfo.Data);
-            StartAccountSync();
-        });
-        if (_launch.FullScreen) SetFullScreen(true);
-        if (_launch.Media is { } later && _playing is null && TryStartMpv()) Play(later, null, 0, null);
-        // The anime upscaler's shaders, compiled ahead once the app has settled (MainWindow.Player.cs).
-        _ = Task.Delay(20_000).ContinueWith(_ => OnUi(StartWarmup));
+                var on = GameRunning();
+                if (on == _gameOn) return;
+                _gameOn = on;
+                OnUi(() => Post(new { type = "game", on }));
+            }, null, 0, 2000);
+            StartLeanWatch();
+            _ = Task.Run(() =>
+            {
+                // A test copy on its own data leaves the installed Exo Cinema alone: Stamp would point its Start menu and
+                // Desktop links at this copy's exe, and Refresh would write its installed-apps entry.
+                if (AppInfo.OwnData) _log.Write("shortcuts and installed apps: left alone (a test copy on its own data)");
+                else
+                {
+                    try { if (ShortcutIdentity.Stamp() is > 0 and var n) _log.Write($"shortcuts: app ID set on {n}"); }
+                    catch (Exception e) { _log.Write($"shortcuts: {AppLog.Kind(e)}"); }
+                    try { if (InstalledAppsEntry.Refresh() is > 0 and var n) _log.Write($"installed apps: {n} values brought up to date"); }
+                    catch (Exception e) { _log.Write($"installed apps: {AppLog.Kind(e)}"); }
+                }
+                LegacyData.Clear(AppInfo.Data);
+                StartAccountSync();
+            });
+            if (_launch.FullScreen) SetFullScreen(true);
+            if (_launch.Media is { } later && _playing is null && TryStartMpv()) Play(later, null, 0, null);
+            // The anime upscaler's shaders, compiled ahead once the app has settled (MainWindow.Player.cs).
+            _ = Task.Delay(20_000).ContinueWith(_ => OnUi(StartWarmup));
+        }
+        finally
+        {
+            EndRunning(startOp);
+        }
     }
 
     // mpv can't load while the graphics driver is being installed (its Vulkan loader is gone for a minute or two):
     // the app opens anyway, and the player starts the next time something needs it.
     private bool TryStartMpv()
     {
-        if (_mpv != null) return true;
-        try
+        if (Volatile.Read(ref _mpv) != null) return true;
+        lock (_mpvGate)
         {
-            StartMpv();
-            QueueGlass();
-            return true;
-        }
-        catch (Exception e)
-        {
-            _mpv?.Dispose();
-            _mpv = null;
-            _log.Write($"player: can't start yet: {AppLog.Kind(e)}");
-            return false;
+            if (Volatile.Read(ref _mpv) != null) return true;
+            if (_closingWindow) return false;
+            try
+            {
+                StartMpv();
+                if (Volatile.Read(ref _mpv) is null) return false;
+                QueueGlass();
+                return true;
+            }
+            catch (Exception e)
+            {
+                Interlocked.Exchange(ref _mpv, null)?.Dispose();
+                _log.Write($"player: can't start yet: {AppLog.Kind(e)}");
+                return false;
+            }
         }
     }
 
@@ -274,11 +294,22 @@ public sealed partial class MainWindow : Window, IPlayerSurface
         _mpvWarm = ShaderWarmup.Ready(AnimeShaderFiles);
         _pictureHigh = PlayerTuning.Strong; // the high-quality profile is in mpv's options then
         var started = Stopwatch.GetTimestamp();
-        _mpv = new MpvPlayer(_hwnd, PlayerTuning.Options());
-        _mpv.Log += OnMpvLog;
-        foreach (var (name, format) in ObservedProperties) _mpv.Observe(name, format);
-        _mpv.PropertyChanged += OnProperty;
-        _mpv.EventRaised += OnMpvEvent;
+        var mpv = new MpvPlayer(_hwnd, PlayerTuning.Options());
+        if (_closingWindow)
+        {
+            mpv.Dispose();
+            return;
+        }
+        mpv.Log += OnMpvLog;
+        foreach (var (name, format) in ObservedProperties) mpv.Observe(name, format);
+        mpv.PropertyChanged += OnProperty;
+        mpv.EventRaised += OnMpvEvent;
+        Volatile.Write(ref _mpv, mpv);
+        if (_closingWindow)
+        {
+            Interlocked.Exchange(ref _mpv, null)?.Dispose();
+            return;
+        }
         WatchPerformance();
         WatchReadAhead();
         _log.Mark("mpv", Stopwatch.GetElapsedTime(started).TotalMilliseconds);
@@ -298,6 +329,7 @@ public sealed partial class MainWindow : Window, IPlayerSurface
         _captionOverlay = new Ui.CaptionOverlay(_hwnd);
         UpdateCaptionDragRegions();
         var core = _core = _controller.CoreWebView2;
+        try { Volatile.Write(ref _browserProcessId, (int)core.BrowserProcessId); } catch (COMException) { }
 #if DEBUG
         // Dev builds change the page's files under a running cache; start from them as they are on disk.
         await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
@@ -327,99 +359,146 @@ public sealed partial class MainWindow : Window, IPlayerSurface
         _log.Mark("web", (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds);
     }
 
+    private long BeginRunning(string name) => _running.Begin(name);
+
+    private void EndRunning(long id) => _running.End(id);
+
     private void OnWebMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         var msg = JsonNode.Parse(e.WebMessageAsJson)!;
-        if ((string?)msg["cmd"] is "toggle-pause" or "seek" or "set" or "command" or "load" or "tracks" or "chapters" or "get" && !TryStartMpv()) return;
-        var mpv = _mpv!;
-        switch ((string?)msg["cmd"])
+        var cmd = (string?)msg["cmd"];
+        var opId = cmd is null or "heartbeat" ? 0 : BeginRunning("web " + cmd);
+        try
         {
-            case "heartbeat":
-                // The page's event loop is answering (app.js, once a second): kept for the page watch, not logged.
-                _pageBeat = Stopwatch.GetTimestamp();
-                _pageReported = false;
-                break;
-            case "mark":
-                // The opening's steps as the page reaches them (boot.js, app.js), in app.log beside the host's own.
-                if ((string?)msg["what"] is { Length: > 0 and <= 32 } what && what.All(c => char.IsAsciiLetterLower(c) || c == '-'))
-                    _log.Mark(what, (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds);
-                break;
-            case "ready":
-                // The page loaded after mpv started: give it everything it missed.
-                Post(new { type = "hello", tuning = PlayerTuning.Describe(), picture = _pictureSaid, motion = _motionPosted, timings = _log.Marks, app = Info() });
-                if (_playing != null) Post(new { type = "playing", title = _mpv?.Get("force-media-title"), started = _firstFrameSeen });
-                NotifyWindowState(force: true);
-                Post(new { type = "fullscreen", on = _fullScreen });
-                Post(new { type = "game", on = _gameOn });
-                foreach (var (name, value) in _props) Post(new { type = "prop", name, value });
-                break;
-            case "toggle-pause":
-                mpv.Command("cycle", "pause");
-                break;
-            case "seek":
-                Seek((double)msg["to"]!, (string?)msg["mode"] ?? "absolute+keyframes");
-                break;
-            case "set":
-                if (OpensTrack((string)msg["name"]!)) SetTrack((string)msg["name"]!, (string)msg["value"]!);
-                else mpv.Set((string)msg["name"]!, (string)msg["value"]!);
-                break;
-            case "command":
-                mpv.Command(msg["args"]!.AsArray().Select(a => (string)a!).ToArray());
-                break;
-            case "load":
-                Play((string)msg["url"]!, null, 0, null);
-                break;
-            case "tracks":
-                Post(new { type = "tracks", list = Tracks() });
-                break;
-            case "chapters":
-                Post(new { type = "chapters", list = Chapters() });
-                break;
-            case "get":
-                Post(new { type = "value", name = (string)msg["name"]!, value = mpv.Get((string)msg["name"]!) });
-                break;
-            case "fullscreen":
-                SetFullScreen((bool)msg["on"]!);
-                break;
-            case "glass":
-                SetGlass(msg);
-                break;
-            case "peek":
-                Peek(msg);
-                break;
-            case "peek-ahead":
-                PeekAhead(msg);
-                break;
-            case "seek-intent":
-                SeekIntent(msg);
-                break;
-            case "sync-put":
-                SyncPut(msg);
-                break;
-            case "sync-seed":
-                SyncSeed(msg);
-                break;
-            case "anime":
-                SetAnime((bool?)msg["on"] == true);
-                break;
-            case "smooth":
-                SetSmooth((bool?)msg["on"] == true);
-                break;
-            case "media":
-                SetMedia(msg);
-                break;
-            case "chrome":
-                SetChromeLayout(Rects(msg["regions"]), Rect(msg["maximize"]));
-                break;
-            case "window":
-                WindowCommand((string)msg["do"]!);
-                break;
-            case "jf":
-                _ = AnswerAsync(msg);
-                break;
-            case "app":
-                _ = AnswerAppAsync(msg);
-                break;
+            if (cmd is "toggle-pause" or "seek" or "set" or "command" or "load" or "tracks" or "chapters" or "get"
+                && !Volatile.Read(ref _mpvRestarting) && !TryStartMpv()) return;
+            switch (cmd)
+            {
+                case "heartbeat":
+                    // The page's event loop is answering (app.js, once a second): kept for the page watch, not logged.
+                    _pageBeat = Stopwatch.GetTimestamp();
+                    _pageReported = false;
+                    break;
+                case "mark":
+                    // The opening's steps as the page reaches them (boot.js, app.js), in app.log beside the host's own.
+                    if ((string?)msg["what"] is { Length: > 0 and <= 32 } what && what.All(c => char.IsAsciiLetterLower(c) || c == '-'))
+                        _log.Mark(what, (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds);
+                    break;
+                case "ready":
+                    // The page loaded after mpv started: give it everything it missed.
+                    Post(new { type = "hello", tuning = PlayerTuning.Describe(), picture = _pictureSaid, motion = _motionPosted, timings = _log.Marks, app = Info() });
+                    if (_playing != null) Post(new { type = "playing", title = _playingTitle ?? "", started = _firstFrameSeen });
+                    NotifyWindowState(force: true);
+                    Post(new { type = "fullscreen", on = _fullScreen });
+                    Post(new { type = "game", on = _gameOn });
+                    foreach (var (name, value) in _props) Post(new { type = "prop", name, value });
+                    break;
+                case "toggle-pause":
+                {
+                    var gen = Volatile.Read(ref _playGen);
+                    QueueMpv(() => { if (gen == Volatile.Read(ref _playGen)) Volatile.Read(ref _mpv)?.Command("cycle", "pause"); });
+                    break;
+                }
+                case "seek":
+                    Seek((double)msg["to"]!, (string?)msg["mode"] ?? "absolute+keyframes");
+                    break;
+                case "set":
+                {
+                    var name = (string)msg["name"]!;
+                    var value = (string)msg["value"]!;
+                    if (OpensTrack(name)) SetTrack(name, value);
+                    else QueueMpv(() => Volatile.Read(ref _mpv)?.Set(name, value));
+                    break;
+                }
+                case "command":
+                {
+                    var args = msg["args"]!.AsArray().Select(a => (string)a!).ToArray();
+                    QueueMpv(() => Volatile.Read(ref _mpv)?.Command(args));
+                    break;
+                }
+                case "load":
+                    Play((string)msg["url"]!, null, 0, null);
+                    break;
+                case "tracks":
+                {
+                    var gen = Volatile.Read(ref _playGen);
+                    QueueMpv(() =>
+                    {
+                        if (gen != Volatile.Read(ref _playGen) || Volatile.Read(ref _mpv) is not { } mpv) return;
+                        var list = Tracks(mpv);
+                        OnUi(() => { if (gen == Volatile.Read(ref _playGen)) Post(new { type = "tracks", list }); });
+                    });
+                    break;
+                }
+                case "chapters":
+                {
+                    var gen = Volatile.Read(ref _playGen);
+                    QueueMpv(() =>
+                    {
+                        if (gen != Volatile.Read(ref _playGen) || Volatile.Read(ref _mpv) is not { } mpv) return;
+                        var list = Chapters(mpv);
+                        OnUi(() => { if (gen == Volatile.Read(ref _playGen)) Post(new { type = "chapters", list }); });
+                    });
+                    break;
+                }
+                case "get":
+                {
+                    var name = (string)msg["name"]!;
+                    QueueMpv(() =>
+                    {
+                        if (Volatile.Read(ref _mpv) is not { } mpv) return;
+                        var value = mpv.Get(name);
+                        OnUi(() => Post(new { type = "value", name, value }));
+                    });
+                    break;
+                }
+                case "fullscreen":
+                    SetFullScreen((bool)msg["on"]!);
+                    break;
+                case "glass":
+                    SetGlass(msg);
+                    break;
+                case "peek":
+                    Peek(msg);
+                    break;
+                case "peek-ahead":
+                    PeekAhead(msg);
+                    break;
+                case "seek-intent":
+                    SeekIntent(msg);
+                    break;
+                case "sync-put":
+                    SyncPut(msg);
+                    break;
+                case "sync-seed":
+                    SyncSeed(msg);
+                    break;
+                case "anime":
+                    SetAnime((bool?)msg["on"] == true);
+                    break;
+                case "smooth":
+                    SetSmooth((bool?)msg["on"] == true);
+                    break;
+                case "media":
+                    SetMedia(msg);
+                    break;
+                case "chrome":
+                    SetChromeLayout(Rects(msg["regions"]), Rect(msg["maximize"]));
+                    break;
+                case "window":
+                    WindowCommand((string)msg["do"]!);
+                    break;
+                case "jf":
+                    _ = AnswerAsync(msg);
+                    break;
+                case "app":
+                    _ = AnswerAppAsync(msg);
+                    break;
+            }
+        }
+        finally
+        {
+            if (opId != 0) EndRunning(opId);
         }
     }
 
@@ -429,7 +508,7 @@ public sealed partial class MainWindow : Window, IPlayerSurface
         // The server's address and token never appear in app.log (AppLog.Redact).
         HideServer();
         var op = (string?)msg["op"] ?? "";
-        CrashReport.Running = "jf " + op;
+        var runningId = BeginRunning("jf " + op);
 
         if ((string?)msg["args"]?["server"] is { } server)
         {
@@ -457,7 +536,7 @@ public sealed partial class MainWindow : Window, IPlayerSurface
         }
         finally
         {
-            CrashReport.Running = "idle";
+            EndRunning(runningId);
         }
     }
 
@@ -475,7 +554,7 @@ public sealed partial class MainWindow : Window, IPlayerSurface
         if (++_offlineInARow < 3) return;
         _offlineInARow = 0;
         var why = e is null ? "offline" : AppLog.Kind(e);
-        CrashReport.Keep("ServerUnreachable", $"Jellyfin: the server didn't answer three times in a row ({op}; {why})",
+        CrashReport.Keep("ServerUnreachable", $"ServerUnreachable: the server didn't answer three times in a row ({op}; {why})",
             _log.Tail(200).Split('\n'), AppInfo.Data, sendNow: true);
     }
 
@@ -554,7 +633,12 @@ public sealed partial class MainWindow : Window, IPlayerSurface
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
+        _watch.Cancel();
+        _closingWindow = true;
+        _pageWatch?.Stop();
         _log.Write("closing");
+        if (Interlocked.Exchange(ref _playingVia, null) is { } via) PlayStream.Unregister(via);
+        _mpvQueue.Complete(dropPending: true);
         RestoreFilmHdr("Exo closed");
         SignalPlaying(false);
         _gameWatch?.Dispose();
@@ -565,18 +649,34 @@ public sealed partial class MainWindow : Window, IPlayerSurface
         // Any change to the synced stores still waiting to be written.
         Watch.WatchStore.Save();
         SyncedSettings.Save();
-        _closingWindow = true;
-        _performance?.Dispose();
-        _readAheadWatch?.Dispose();
-        _upscaleRecheck?.Dispose();
+        DisposePlayerTimers();
         if (_media != null) _media.IsEnabled = false;
         SaveWindowPlacement();
         _peek?.Dispose();
-        _mpv?.Dispose();
-        _mpv = null;
+        Interlocked.Exchange(ref _mpv, null)?.Dispose();
+        _mpvQueue.Wait(2500);
+        Interlocked.Exchange(ref _mpv, null)?.Dispose();
+        DisposePlayerTimers();
         _captionOverlay?.Dispose();
         _controller?.Close();
+        _watchThread?.Join(500);
+        _watch.Dispose();
         _log.Flush();
+    }
+
+    private void DisposePlayerTimers()
+    {
+        lock (_timerGate)
+        {
+            _performance?.Dispose();
+            _performance = null;
+            _readAheadWatch?.Dispose();
+            _readAheadWatch = null;
+            _upscaleRecheck?.Dispose();
+            _upscaleRecheck = null;
+            _soundWatch?.Dispose();
+            _soundWatch = null;
+        }
     }
 
     [DllImport("dwmapi.dll")]

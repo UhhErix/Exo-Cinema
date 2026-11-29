@@ -9,15 +9,20 @@ namespace ExoCinema;
 /// Each run starts a new app.log; the run before is kept as app.prev.log. Each file stops at 512 KB (the newest lines
 /// stay). One log is shared by the whole app (<see cref="Shared"/>), so the network, sync and the player write to it too.
 /// </summary>
-internal sealed class AppLog
+internal sealed partial class AppLog
 {
     public const long DefaultMaxBytes = 512 * 1024;
     public const int DefaultMaxLines = 4000;
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
 
     /// <summary>A media file's name: the text before its extension, up to a quote, a bracket-free path or a line break. Not a "*", so an address keeps its kind.</summary>
     public const string MediaFilePattern = @"[^\\/\r\n""'<>|*]+?\.(?:mkv|mp4|m4v|avi|mov|wmv|webm|mpg|mpeg|ts|m2ts|iso|srt|ass|ssa|vtt|sub|idx)\b";
-    private static readonly Regex MediaFile = new(MediaFilePattern, RegexOptions.Compiled | RegexOptions.IgnoreCase);
-    private static readonly Regex LocalPath = new(@"(%USERPROFILE%|\b[A-Za-z]:|\\\\[^\\\s""'<>|]+)\\[^\r\n""'<>|*]*", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    [GeneratedRegex(MediaFilePattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
+    private static partial Regex MediaFile();
+
+    [GeneratedRegex(@"(%USERPROFILE%|\b[A-Za-z]:|\\\\[^\\\s""'<>|]+)\\[^\r\n""'<>|*]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
+    private static partial Regex LocalPath();
 
     private static readonly object SharedGate = new();
     private static AppLog? s_shared;
@@ -26,6 +31,10 @@ internal sealed class AppLog
     private readonly string _path;
     private readonly long _maxBytes;
     private readonly int _maxLines;
+    private long _bytes;
+    private int _flushedCount;
+    private bool _dirReady;
+    private bool _fileStarted;
 
     public Dictionary<string, double> Marks { get; } = [];
 
@@ -111,7 +120,7 @@ internal sealed class AppLog
         if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Host.Length == 0) return;
         var pattern = $@"(?<![\w.-]){Regex.Escape(uri.Host)}(?![\w-])";
         lock (_lines)
-            if (!_hidden.Exists(r => r.ToString() == pattern)) _hidden.Add(new Regex(pattern, RegexOptions.IgnoreCase));
+            if (!_hidden.Exists(r => r.ToString() == pattern)) _hidden.Add(new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout));
     }
 
     /// <summary>Blanks this exact text (a sign-in's token) in every line from now on.</summary>
@@ -120,23 +129,28 @@ internal sealed class AppLog
         if (string.IsNullOrWhiteSpace(text)) return;
         var pattern = Regex.Escape(text);
         lock (_lines)
-            if (!_hidden.Exists(r => r.ToString() == pattern)) _hidden.Add(new Regex(pattern, RegexOptions.IgnoreCase));
+            if (!_hidden.Exists(r => r.ToString() == pattern)) _hidden.Add(new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, RegexTimeout));
     }
 
     public void Mark(string what, double ms)
     {
+        var line = $"{DateTime.Now:HH:mm:ss.fff} {what} {ms:0.0} ms";
         lock (_lines)
         {
             Marks[what] = Math.Round(ms, 1);
-            _lines.Add($"{DateTime.Now:HH:mm:ss.fff} {what} {ms:0.0} ms");
+            AppendLineLocked(line);
         }
-        Flush();
     }
 
     public void Write(string text)
     {
-        lock (_lines) _lines.Add($"{DateTime.Now:HH:mm:ss.fff} {Redact(text)}");
-        Flush();
+        var cleaned = Clean(text);
+        var stamp = $"{DateTime.Now:HH:mm:ss.fff} ";
+        lock (_lines)
+        {
+            foreach (var host in _hidden) cleaned = host.Replace(cleaned, "…");
+            AppendLineLocked(stamp + cleaned);
+        }
     }
 
     // The log gets attached to public issues, so nothing personal goes in it: every web address keeps only its scheme
@@ -144,20 +158,16 @@ internal sealed class AppLog
     // title; the server in use is blanked wherever else it's named (a "host not found" error); a media
     // file's name is blanked; and the Windows user's folder reads %USERPROFILE%.
     private readonly List<Regex> _hidden = [];
-    private static readonly Regex Address = new(@"\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s""'<>]+", RegexOptions.Compiled);
-    private static readonly string Profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    private string Redact(string text)
-    {
-        text = Clean(text);
-        lock (_lines) foreach (var host in _hidden) text = host.Replace(text, "…");
-        return text;
-    }
+    [GeneratedRegex(@"\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s""'<>]+", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 2000)]
+    private static partial Regex Address();
+
+    private static readonly string Profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     /// <summary>The addresses, media file names, local paths and the user's folder taken out, for app.log, crash.log and reports alike.</summary>
     internal static string Clean(string text)
     {
-        text = Address.Replace(text, m =>
+        text = Address().Replace(text, m =>
         {
             var at = m.Value.IndexOf("://", StringComparison.Ordinal);
             var path = m.Value[(at + 3)..].Split('?', '#')[0];
@@ -166,10 +176,10 @@ internal sealed class AppLog
             var kind = dot > 0 && name.Length - dot is > 1 and <= 6 && name[(dot + 1)..].All(char.IsAsciiLetterOrDigit) ? $"/*{name[dot..]}" : "";
             return $"{m.Value[..at]}://…{kind}";
         });
-        text = MediaFile.Replace(text, "<file>");
+        text = MediaFile().Replace(text, "<file>");
         text = Profile.Length > 0 ? text.Replace(Profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase) : text;
         // A folder can carry a title too ("D:\Films\Quantum Night (2010)\"), so a path keeps only its drive, its user folder or its server.
-        return LocalPath.Replace(text, m => m.Groups[1].Value + "\\…");
+        return LocalPath().Replace(text, m => m.Groups[1].Value + "\\…");
     }
 
     /// <summary>The last lines, as written (already cleaned), for Copy logs and reports.</summary>
@@ -180,16 +190,108 @@ internal sealed class AppLog
 
     public void Flush()
     {
-        try
+        lock (_lines)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            lock (_lines)
+            try
             {
-                var first = FirstKept(_lines, _maxBytes, _maxLines);
-                if (first > 0) _lines.RemoveRange(0, first);
-                File.WriteAllLines(_path, _lines);
+                EnsureDirLocked();
+                CompactAndWriteAtomicLocked(hysteresis: false);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (e is DirectoryNotFoundException) ResetMissingDirLocked();
             }
         }
-        catch (IOException) { }
+    }
+
+    private void AppendLineLocked(string entry)
+    {
+        _lines.Add(entry);
+        _bytes += Encoding.UTF8.GetByteCount(entry) + 2;
+        try
+        {
+            EnsureDirLocked();
+            if (_lines.Count > _maxLines || _bytes > _maxBytes)
+            {
+                CompactAndWriteAtomicLocked(hysteresis: true);
+            }
+            else if (_flushedCount < _lines.Count)
+            {
+                if (!_fileStarted)
+                {
+                    WriteAtomicLocked();
+                }
+                else
+                {
+                    File.AppendAllLines(_path, _lines.Skip(_flushedCount));
+                    _flushedCount = _lines.Count;
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            if (e is DirectoryNotFoundException) ResetMissingDirLocked();
+        }
+    }
+
+    private void ResetMissingDirLocked()
+    {
+        _dirReady = false;
+        _fileStarted = false;
+        _flushedCount = 0;
+    }
+
+    private void EnsureDirLocked()
+    {
+        if (_dirReady) return;
+        var dir = Path.GetDirectoryName(_path);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        _dirReady = true;
+    }
+
+    private void CompactAndWriteAtomicLocked(bool hysteresis)
+    {
+        var first = hysteresis ? CompactIndexLocked() : FirstKept(_lines, _maxBytes, _maxLines);
+        if (first > 0)
+        {
+            _lines.RemoveRange(0, first);
+            _bytes = SumBytes(_lines);
+            _fileStarted = false;
+            _flushedCount = 0;
+        }
+        WriteAtomicLocked();
+    }
+
+    private int CompactIndexLocked()
+    {
+        // Trim down to ~75% of caps so a long session does not compact and rewrite on every subsequent log line.
+        var keepBytes = _maxBytes * 3 / 4;
+        var keepLines = Math.Max(1, _maxLines * 3 / 4);
+        var first = FirstKept(_lines, keepBytes, keepLines);
+        return first == _lines.Count ? FirstKept(_lines, _maxBytes, _maxLines) : first;
+    }
+
+    private static long SumBytes(List<string> lines)
+    {
+        long total = 0;
+        foreach (var line in lines) total += Encoding.UTF8.GetByteCount(line) + 2;
+        return total;
+    }
+
+    private void WriteAtomicLocked()
+    {
+        var temp = $"{_path}.tmp.{Environment.ProcessId}.{Guid.NewGuid():N}";
+        try
+        {
+            File.WriteAllLines(temp, _lines);
+            File.Move(temp, _path, overwrite: true);
+            _fileStarted = true;
+            _flushedCount = _lines.Count;
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
     }
 }

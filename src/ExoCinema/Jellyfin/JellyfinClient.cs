@@ -307,8 +307,8 @@ internal sealed class JellyfinClient
     {
         req.Headers.TryAddWithoutValidation("Authorization", AuthHeader);
         req.Headers.Accept.ParseAdd("application/json");
-        using var cut = limit is null ? null : CancellationTokenSource.CreateLinkedTokenSource(ct);
-        if (cut is not null) cut.CancelAfter(limit.Value);
+        using var cut = limit is { } ? CancellationTokenSource.CreateLinkedTokenSource(ct) : null;
+        if (limit is { } span) cut?.CancelAfter(span);
         try { return await Http.SendAsync(req, cut?.Token ?? ct); }
         catch (Net.Egress.Refusal)
         {

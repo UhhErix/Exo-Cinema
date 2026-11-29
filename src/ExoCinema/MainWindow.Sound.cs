@@ -37,7 +37,7 @@ public sealed partial class MainWindow
     /// reads 2 by our doing, so a switch to a surround output would never take it off.</summary>
     private void ApplyDialogue()
     {
-        if (_mpv is not { } mpv || _closingWindow) return;
+        if (Volatile.Read(ref _mpv) is not { } mpv || _closingWindow) return;
         var layout = mpv.Get("audio-params/channels");
         long outputs = SoundOutput.MixChannels();
         if (outputs == 0 && _dialogue.Length == 0) outputs = long.TryParse(mpv.Get("audio-out-params/channel-count"), out var n) ? n : 0;
@@ -52,13 +52,21 @@ public sealed partial class MainWindow
     /// <summary>mpv's output format changed: while a track passes through, the device is watched for a call or a game.</summary>
     private void OnSoundFormat(string? format)
     {
-        if (SoundOutput.IsPassthrough(format)) (_soundWatch ??= new Timer(_ => OnUi(WatchSound))).Change(2000, 2000);
-        else _soundWatch?.Change(Timeout.Infinite, Timeout.Infinite);
+        lock (_timerGate)
+        {
+            if (_closingWindow) return;
+            try
+            {
+                if (SoundOutput.IsPassthrough(format)) (_soundWatch ??= new Timer(_ => QueueMpv(WatchSound))).Change(2000, 2000);
+                else _soundWatch?.Change(Timeout.Infinite, Timeout.Infinite);
+            }
+            catch (ObjectDisposedException) { }
+        }
     }
 
     private void WatchSound()
     {
-        if (_mpv is not { } mpv || _closingWindow || _spdif.Length == 0) return;
+        if (Volatile.Read(ref _mpv) is not { } mpv || _closingWindow || _spdif.Length == 0) return;
         var call = VoiceCall();
         if (!call && !GameRunning()) return;
         // mpv opens its sound again by itself when audio-spdif changes, decoded this time.
