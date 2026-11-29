@@ -108,26 +108,17 @@ jobs:
       - name: Native UI (Rune) tests
         working-directory: native-ui
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $locked = if (Test-Path Cargo.lock) { @('--locked') } else { @() }
-          cargo test --workspace @locked
+        run: cargo test --workspace --locked
 
       - name: Native UI (Rune) clippy
         working-directory: native-ui
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $locked = if (Test-Path Cargo.lock) { @('--locked') } else { @() }
-          cargo clippy --workspace --all-targets @locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Native UI (Rune) release build
         working-directory: native-ui
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $locked = if (Test-Path Cargo.lock) { @('--locked') } else { @() }
-          cargo build --release --bin exo-cinema-ui @locked
+        run: cargo build --release --bin exo-cinema-ui --locked
 
       - name: Prune stale Cargo target artifacts before cache save
         if: always()
