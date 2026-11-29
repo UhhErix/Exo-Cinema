@@ -424,19 +424,21 @@ public sealed class CrashReportTests
         var lines = Enumerable.Range(0, 220)
             .Select(i => $"[2026-11-05T19:42:10.1230000Z] INFO Player: tick-{i:D3} " + new string('a', 180))
             .ToArray();
-        var headline = "mpv ended the file with an error: loading failed on " + JellyfinServer + " for " + UserName;
+        var currentHeadline = "mpv ended the file with an error: loading failed on " + JellyfinServer + " for " + Environment.UserName;
 
-        var fromCurrent = CrashReport.Current(headline, lines, "PlaybackFailed");
+        var fromCurrent = CrashReport.Current(currentHeadline, lines, "PlaybackFailed");
         Assert.True(fromCurrent.Excerpt.Length <= CrashReport.MaxExcerpt);
         Assert.True(CrashReport.Acceptable(fromCurrent));
         Assert.DoesNotContain("tick-000", fromCurrent.Excerpt);
         Assert.Contains("tick-219", fromCurrent.Excerpt);
-        Assert.EndsWith("mpv ended the file with an error: loading failed on <url> for <user>", fromCurrent.Excerpt);
+        var expectedCurrentUser = Environment.UserName.Length >= 3 ? "<user>" : Environment.UserName;
+        Assert.EndsWith("mpv ended the file with an error: loading failed on <url> for " + expectedCurrentUser, fromCurrent.Excerpt);
         // Every surviving line is complete (no mid-line truncation).
         var excerptLines = fromCurrent.Excerpt.Split('\n');
         Assert.All(excerptLines[..^1], l => Assert.Matches(@"^\[.*\] INFO Player: tick-\d{3} a{180}$", l));
 
-        var fromBuild = CrashReport.Build(headline, string.Join('\n', lines.Append(headline)), "1.6.0", "10.0.26300.0", UserName, Profile, Machine, Secrets, "PlaybackFailed");
+        var buildHeadline = "mpv ended the file with an error: loading failed on " + JellyfinServer + " for " + UserName;
+        var fromBuild = CrashReport.Build(buildHeadline, string.Join('\n', lines.Append(buildHeadline)), "1.6.0", "10.0.26300.0", UserName, Profile, Machine, Secrets, "PlaybackFailed");
         Assert.True(fromBuild.Excerpt.Length <= CrashReport.MaxExcerpt);
         Assert.True(CrashReport.Acceptable(fromBuild));
         Assert.DoesNotContain("tick-000", fromBuild.Excerpt);
