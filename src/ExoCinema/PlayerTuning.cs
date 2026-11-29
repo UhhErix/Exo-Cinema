@@ -77,7 +77,7 @@ internal static class PlayerTuning
         o["gpu-shader-cache-dir"] = ShaderCache;
         o["icc-cache-dir"] = ShaderCache;
         // The player's glass: mpv blurs the picture under the page's glass itself (MainWindow.Glass.cs).
-        if (File.Exists(MainWindow.GlassShader)) o["glsl-shaders"] = MainWindow.GlassShader;
+        if (File.Exists(Host.CinemaHost.GlassShader)) o["glsl-shaders"] = Host.CinemaHost.GlassShader;
         if (Adapter is { } adapter) o["d3d11-adapter"] = adapter;
         if (Strong)
         {

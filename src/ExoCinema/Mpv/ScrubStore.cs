@@ -13,6 +13,7 @@ namespace ExoCinema.Mpv;
 internal static class ScrubStore
 {
     private static readonly string Dir = Path.Combine(AppInfo.Data, "cache", "scrub");
+    private static readonly string FramesDir = Path.Combine(Dir, "frames");
     private const long Keep = 256L << 20;
     private static ReadOnlySpan<byte> Magic => "EXS1"u8;
 
@@ -105,16 +106,51 @@ internal static class ScrubStore
         }
     }
 
+    public static string? WriteFrameFile(int videoId, double atSeconds, byte[] jpeg)
+    {
+        try
+        {
+            Directory.CreateDirectory(FramesDir);
+            var ms = Math.Max(0L, (long)Math.Round(atSeconds * 1000.0));
+            var path = Path.Combine(FramesDir, $"v{videoId}-{ms}.jpg");
+            AtomicFile.WriteAllBytes(path, jpeg);
+            return path;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public static void ClearFrameFiles()
+    {
+        try
+        {
+            if (!Directory.Exists(FramesDir)) return;
+            foreach (var f in new DirectoryInfo(FramesDir).EnumerateFiles())
+                try { f.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     /// <summary>Bytes the kept pictures take on disk.</summary>
     public static long SizeOnDisk()
     {
-        try { return new DirectoryInfo(Dir).EnumerateFiles().Sum(f => f.Length); }
+        try
+        {
+            long total = 0;
+            if (Directory.Exists(Dir)) total += new DirectoryInfo(Dir).EnumerateFiles().Sum(f => f.Length);
+            if (Directory.Exists(FramesDir)) total += new DirectoryInfo(FramesDir).EnumerateFiles().Sum(f => f.Length);
+            return total;
+        }
         catch (IOException) { return 0; }
     }
 
     /// <summary>Removes every video's pictures but the playing one's; returns what is left.</summary>
     public static long Clear()
     {
+        ClearFrameFiles();
         try
         {
             foreach (var f in new DirectoryInfo(Dir).EnumerateFiles())

@@ -28,24 +28,35 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
         var id = Text(args, "id") ?? "";
         switch (op)
         {
-            case "jellyfin": return await AccountAsync();
-            case "jellyfin-connect": return await ConnectAsync(Text(args, "server") ?? "", Text(args, "name") ?? "", Text(args, "password") ?? "");
-            case "jellyfin-sign-out": await SignOutAsync(); return null;
+            case "jellyfin":
+            case "account":
+                return await AccountAsync();
+            case "jellyfin-connect":
+            case "connect":
+                return await ConnectAsync(Text(args, "server") ?? "", Text(args, "name") ?? Text(args, "username") ?? "", Text(args, "password") ?? "");
+            case "jellyfin-sign-out":
+            case "sign-out":
+                await SignOutAsync();
+                return null;
+            case "progress":
+                return await ReportProgressInputAsync(args);
         }
         var c = Client ?? throw new JellyfinException("Not signed in to Jellyfin.");
         // A title's call names one of the server's titles, or nothing is asked: an id kept from before 1.5 (another
         // source's) is not on the server.
-        if (op is "meta" or "sources" or "play" or "next" or "played" or "watch-save" && !IsItem(id))
+        if (op is "meta" or "item" or "sources" or "versions" or "play" or "next" or "next-episode" or "played" or "watched" or "watch-save" or "favorite" or "seasons" or "episodes" && !IsItem(id))
             throw new LibraryException("This isn't on your Jellyfin server.");
         return op switch
         {
-            "catalog" => await CatalogAsync(c, Text(args, "type") ?? "", Text(args, "id") ?? "", (int?)args?["skip"] ?? 0),
-            "meta" => await MetaAsync(c, Bare(id)),
-            "sources" => await SourcesAsync(c, Bare(id)),
-            "play" => await PlayAsync(c, id, (bool?)args?["resume"] ?? true, (int?)args?["source"]),
-            "next" => await NextAsync(c, id),
-            "played" => await PlayedAsync(c, id, (bool?)args?["on"] ?? true),
-            "watch-save" => await SaveAsync(c, id, (bool?)args?["on"] ?? true),
+            "catalog" or "items" => await CatalogAsync(c, Text(args, "type") ?? "", Text(args, "id") ?? "", (int?)args?["skip"] ?? 0),
+            "meta" or "item" => await MetaAsync(c, Bare(id)),
+            "seasons" => await SeasonsAsync(c, Bare(id)),
+            "episodes" => await EpisodesListAsync(c, Bare(id), (int?)args?["season"]),
+            "sources" or "versions" => await SourcesAsync(c, Bare(id)),
+            "play" => await PlayAsync(c, id, (bool?)args?["resume"] ?? true, (int?)args?["source"] ?? (int?)args?["version"]),
+            "next" or "next-episode" => await NextAsync(c, id),
+            "played" or "watched" => await PlayedAsync(c, id, (bool?)args?["on"] ?? (bool?)args?["watched"] ?? (bool?)args?["played"] ?? true),
+            "watch-save" or "favorite" => await SaveAsync(c, id, (bool?)args?["on"] ?? (bool?)args?["favorite"] ?? (bool?)args?["saved"] ?? true),
             _ => throw new LibraryException($"Unknown call {op}."),
         };
     }
@@ -445,6 +456,56 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
             })]);
         }
         return page;
+    }
+
+    private static async Task<JsonNode> SeasonsAsync(JellyfinClient c, string id)
+    {
+        var episodes = ((await c.EpisodesAsync(id))["Items"] as JsonArray ?? []).OfType<JsonNode>();
+        var seasons = episodes
+            .Select(e => (int?)e["ParentIndexNumber"] ?? 0)
+            .Distinct()
+            .OrderBy(n => n)
+            .Select(n => (JsonNode)new JsonObject
+            {
+                ["season"] = n,
+                ["name"] = n == 0 ? "Specials" : $"Season {n}",
+            });
+        return new JsonArray([.. seasons]);
+    }
+
+    private static async Task<JsonNode> EpisodesListAsync(JellyfinClient c, string id, int? seasonFilter)
+    {
+        var item = await c.ItemAsync(id);
+        var background = Backdrop(c, item);
+        var episodes = ((await c.EpisodesAsync(id))["Items"] as JsonArray ?? []).OfType<JsonNode>()
+            .Where(e => seasonFilter is null || ((int?)e["ParentIndexNumber"] ?? 0) == seasonFilter.Value);
+        return new JsonArray([.. episodes.Select(e => (JsonNode)new JsonObject
+        {
+            ["id"] = Prefix + (string?)e["Id"],
+            ["season"] = (int?)e["ParentIndexNumber"] ?? 0,
+            ["episode"] = (int?)e["IndexNumber"] ?? 0,
+            ["name"] = (string?)e["Name"],
+            ["overview"] = (string?)e["Overview"],
+            ["thumbnail"] = c.Image((string?)e["Id"], "Primary", (string?)e["ImageTags"]?["Primary"]) ?? background,
+            ["released"] = (string?)e["PremiereDate"],
+            ["watchedAt"] = PlayedAt(e["UserData"]),
+            ["position"] = PositionOf(e),
+        })]);
+    }
+
+    private async Task<JsonNode?> ReportProgressInputAsync(JsonNode? args)
+    {
+        if (args is null) return null;
+        if (args["seconds"] is JsonValue secVal && secVal.TryGetValue<double>(out var sec))
+            OnTime(sec);
+        else if (args["positionTicks"] is JsonValue ticksVal && ticksVal.TryGetValue<long>(out var ticks))
+            OnTime(ticks / 1e7);
+        if (args["paused"] is JsonValue pausedVal && pausedVal.TryGetValue<bool>(out var paused))
+            OnPause(paused);
+        Playback? p;
+        lock (_playGate) p = _now;
+        if (p is { Started: true }) await SafeAsync(p.Client.ReportProgressAsync(Report(p)));
+        return new JsonObject { ["ok"] = true };
     }
 
     /// <summary>Films and shows on the server whose names match, as a catalog's.</summary>

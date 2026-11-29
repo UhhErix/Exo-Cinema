@@ -46,9 +46,9 @@ internal static partial class ShortcutIdentity
             if (!string.Equals(target, exe, StringComparison.OrdinalIgnoreCase)) return false;
             var store = (IPropertyStore)link;
             store.GetValue(AppIdKey, out var current);
-            try { if (current.Type == 31 && Marshal.PtrToStringUni(current.Value) == Program.AppUserModelId) return false; }
+            try { if (current.Type == 31 && Marshal.PtrToStringUni(current.Value) == AppInfo.AppUserModelId) return false; }
             finally { PropVariantClear(ref current); }
-            var value = new PropVariant { Type = 31 /* VT_LPWSTR */, Value = Marshal.StringToCoTaskMemUni(Program.AppUserModelId) };
+            var value = new PropVariant { Type = 31 /* VT_LPWSTR */, Value = Marshal.StringToCoTaskMemUni(AppInfo.AppUserModelId) };
             try
             {
                 store.SetValue(AppIdKey, value);

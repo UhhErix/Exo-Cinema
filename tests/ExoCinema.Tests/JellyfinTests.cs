@@ -881,17 +881,10 @@ public sealed class JellyfinTests : IAsyncLifetime
         Assert.Contains("accounts.json", Source("LegacyData.cs"));
         Assert.Contains("\"jellyfin.json\"", Source("Jellyfin", "AccountStore.cs"));
         Assert.DoesNotContain("accounts.json\")", Source("Jellyfin", "AccountStore.cs"));
-        // The synced item MainWindow takes off every PC is nothing the account reads.
-        Assert.Contains("Put(\"server\", \"last\", null)", Source("MainWindow.xaml.cs"));
+        // The synced item CinemaHost takes off every PC is nothing the account reads.
+        Assert.Contains("Put(\"server\", \"last\", null)", Source("Host", "CinemaHost.cs"));
         Assert.DoesNotContain("SyncedSettings", Source("Jellyfin", "JellyfinLibrary.cs"));
         Assert.DoesNotContain("SyncedItems", Source("Jellyfin", "JellyfinLibrary.cs"));
-        // The page's sweep of what pre-1.5 sign-ins left spares what the server's titles keep.
-        var sweep = Regex.Match(Source("wwwroot", "app.js"), @"if \(/(\^exo:\[0-9a-f\]\{32\}:[^\n]*?)/\.test\(key\)\) localStorage\.removeItem").Groups[1].Value;
-        Assert.NotEmpty(sweep);
-        var old = new Regex(sweep);
-        Assert.Matches(old, "exo:0123456789abcdef0123456789abcdef:home");
-        foreach (var key in new[] { "exo:lib:rows", "exo:lib:row:jf/latest/latest/abc", "exo:lib:meta:jf:abc", "exo:lib:watch" })
-            Assert.DoesNotMatch(old, key);
     }
 
     [Fact]

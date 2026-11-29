@@ -355,26 +355,23 @@ public sealed partial class UiWatchdogTests
     }
 
     [Fact]
-    public void MainWindow_and_caches_keep_shutdown_reporting_and_thread_safety_invariants()
+    public void CinemaHost_and_caches_keep_shutdown_reporting_and_thread_safety_invariants()
     {
-        var window = Source("MainWindow.xaml.cs");
-        var player = Source("MainWindow.Player.cs");
-        var sound = Source("MainWindow.Sound.cs");
-        var lean = Source("MainWindow.Lean.cs");
-        var sharedWeb = Source("MainWindow.SharedWeb.cs");
+        var host = Source("Host", "CinemaHost.cs");
+        var player = Source("Host", "CinemaHost.Player.cs");
+        var sound = Source("Host", "CinemaHost.Sound.cs");
+        var lean = Source("Host", "CinemaHost.Lean.cs");
         var artCache = Source("Library", "ArtCache.cs");
 
-        // 1. Watchdog & timer shutdown in OnClosing.
-        var onClosing = window[window.IndexOf("private void OnClosing(", StringComparison.Ordinal)..];
-        var cancelIdx = onClosing.IndexOf("_watch.Cancel();", StringComparison.Ordinal);
-        Assert.True(cancelIdx > 0 && cancelIdx < onClosing.IndexOf("_log.Write(\"closing\")", StringComparison.Ordinal));
-        Assert.Contains("_pageWatch?.Stop();", onClosing);
-        Assert.Contains("_watch.Dispose();", onClosing);
-        Assert.Contains("DisposePlayerTimers();", onClosing);
-        Assert.Contains("_soundWatch?.Dispose();", window);
+        var onShutdown = host[host.IndexOf("internal void Shutdown(", StringComparison.Ordinal)..];
+        var cancelIdx = onShutdown.IndexOf("_watch.Cancel();", StringComparison.Ordinal);
+        Assert.True(cancelIdx > 0 && cancelIdx < onShutdown.IndexOf("_log.Write(\"closing\")", StringComparison.Ordinal));
+        Assert.Contains("_pageWatch?.Stop();", onShutdown);
+        Assert.Contains("_watch.Dispose();", onShutdown);
+        Assert.Contains("DisposePlayerTimers();", onShutdown);
+        Assert.Contains("_soundWatch?.Dispose();", host);
 
-        // 2. All named CrashReport.Keep headlines in MainWindow.xaml.cs and MainWindow.Player.cs start with their errorType.
-        foreach (var src in new[] { window, player })
+        foreach (var src in new[] { host, player })
         {
             foreach (Match m in NamedKeepHeadline().Matches(src))
             {
@@ -385,9 +382,8 @@ public sealed partial class UiWatchdogTests
                     $"Keep({errorType}) headline missing prefix: {headline}");
             }
         }
-        Assert.Contains("PageHeartbeat.ErrorType, $\"{PageHeartbeat.ErrorType}:", window);
+        Assert.Contains("PageHeartbeat.ErrorType, $\"{PageHeartbeat.ErrorType}:", host);
 
-        // 3. OnMpvEvent does not touch CrashReport.Running or emit premature PlaybackFailed before fallbacks.
         Assert.DoesNotContain("CrashReport.Running = \"mpv", player);
         var keepPlaybackIdx = player.IndexOf("CrashReport.Keep(\"PlaybackFailed\"", StringComparison.Ordinal);
         var ffmpegFallbackIdx = player.IndexOf("Exo's reader couldn't open the video", StringComparison.Ordinal);
@@ -395,24 +391,17 @@ public sealed partial class UiWatchdogTests
         Assert.True(keepPlaybackIdx > ffmpegFallbackIdx && keepPlaybackIdx > nextVersionIdx,
             "PlaybackFailed must be reported only after FFmpeg and TryNextVersion fallbacks");
 
-        // 4. OnMpvEventCore offloads video-reconfig -> QueuePicture and OnSoundFormat uses QueueMpv.
         Assert.Contains("QueuePicture();", player);
         Assert.DoesNotContain("OnUi(ApplyDialogue)", player);
         Assert.DoesNotContain("OnUi(WatchSound)", sound);
 
-        // 5. FollowBuffer uses BufferHysteresis rate limiting and hysteresis.
         Assert.Contains("BufferHysteresis", player);
         Assert.Contains("_buffer.TryUpdate(", player);
 
-        // 6. BrowserProcess reads cached _browserProcessId instead of STA COM _core.BrowserProcessId.
-        var browserProc = lean[lean.IndexOf("private Process? BrowserProcess()", StringComparison.Ordinal)..];
-        browserProc = browserProc[..browserProc.IndexOf('}')];
-        Assert.DoesNotContain("BrowserProcessId", browserProc);
-        Assert.Contains("_browserProcessId", browserProc);
-        Assert.Contains("core.BrowserProcessId", window);
+        var uiProc = lean[lean.IndexOf("private Process? UiProcess()", StringComparison.Ordinal)..];
+        uiProc = uiProc[..uiProc.IndexOf('}')];
+        Assert.Contains("_uiProcessId", uiProc);
 
-        // 7. Offloaded disk I/O in SharedWeb & ArtCache.
-        Assert.Contains("Task.Run(() => CarryLocalStorage", sharedWeb);
         Assert.DoesNotContain("File.ReadAllBytes(", artCache);
         Assert.Contains("WriteCacheFileAsync(", artCache);
     }

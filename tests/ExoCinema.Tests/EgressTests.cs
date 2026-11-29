@@ -143,7 +143,7 @@ public sealed partial class EgressTests
             Assert.False(Egress.Allowed(new Uri("ws://127.0.0.1:8787/v1/box/0123456789abcdef0123456789abcdef"), purpose), purpose.ToString());
             Assert.False(Egress.Allowed(new Uri("wss://" + Exo.Identity.DevServers.MailboxHost + "/v1/box/0123456789abcdef0123456789abcdef"), purpose, devServers: true), purpose.ToString());
         }
-        foreach (var file in new[] { "MainWindow.Sync.cs", "MainWindow.xaml.cs", "MainWindow.Account.cs" })
+        foreach (var file in new[] { Path.Combine("Host", "CinemaHost.Sync.cs"), Path.Combine("Host", "CinemaHost.cs"), Path.Combine("Host", "CinemaHost.Account.cs") })
             Assert.DoesNotMatch(@"CinemaSync|ExoAccount\b|MailboxSocket|IMailboxSocket|MailboxConnect", File.ReadAllText(Path.Combine(Repo(), "src", "ExoCinema", file)));
     }
     [Fact]
