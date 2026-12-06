@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/exo-kit",
     "crates/cinema-rpc",
+    "crates/exo-cinema-setup",
     "crates/exo-cinema-ui",
 ]
 
@@ -41,6 +42,8 @@ strip = false
 panic = "abort"
 
 [profile.release.package.rune]
+opt-level = 3
+[profile.release.package.exo-cinema-setup]
 opt-level = 3
 [profile.release.package.exo-cinema-ui]
 opt-level = 3

@@ -1,7 +1,6 @@
 [CmdletBinding()]
 param(
     [string]$TestRoot,
-    [switch]$PageOnly,
     [switch]$Join,
     [string]$Engine,
     [long]$AppBytes,
@@ -10,10 +9,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $repo = Split-Path -Parent $here
-$build = Join-Path $here 'build'
 $outDir = Join-Path $here 'out'
 $shell = Join-Path $outDir 'ExoSetup.exe'
-New-Item -ItemType Directory -Force -Path $build, $outDir | Out-Null
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 if ($Join) {
     if (-not $Engine -or -not $Out) { throw '-Join needs -Engine and -Out.' }
@@ -34,77 +32,19 @@ if ($Join) {
 $version = (Get-Content (Join-Path $repo 'VERSION') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION should be X.Y.Z, not '$version'." }
 
-$ui = Join-Path $build 'ui'
-if (Test-Path $ui) { Remove-Item -Recurse -Force $ui }
-New-Item -ItemType Directory -Force -Path $ui | Out-Null
-Copy-Item (Join-Path $here 'page\*') $ui -Recurse -Force
-if ($PageOnly) { Write-Output "Exo Cinema Setup page: $(Join-Path $ui 'index.html')"; return }
-
-$files = @(Get-ChildItem -Recurse -File $ui | Sort-Object FullName)
-$pack = [IO.MemoryStream]::new()
-$writer = [IO.BinaryWriter]::new($pack)
-$writer.Write([uint32]$files.Count)
-foreach ($file in $files) {
-    $name = [Text.Encoding]::UTF8.GetBytes($file.FullName.Substring($ui.Length + 1).Replace('\', '/'))
-    $bytes = [IO.File]::ReadAllBytes($file.FullName)
-    $writer.Write([uint16]$name.Length); $writer.Write($name)
-    $writer.Write([uint32]$bytes.Length); $writer.Write($bytes)
+$nativeUi = Join-Path $repo 'native-ui'
+$env:EXO_CINEMA_SETUP_TEST_ROOT = if ($TestRoot) { [IO.Path]::GetFullPath($TestRoot).TrimEnd('\') } else { $null }
+Push-Location $nativeUi
+try {
+    $cargoArgs = @('build', '--release', '--bin', 'exo-cinema-setup')
+    if (Test-Path -LiteralPath (Join-Path $nativeUi 'Cargo.lock')) { $cargoArgs += '--locked' }
+    & cargo @cargoArgs
+    if ($LASTEXITCODE) { throw "cargo build --release --bin exo-cinema-setup failed ($LASTEXITCODE)." }
+} finally {
+    Pop-Location
 }
-$writer.Flush()
-[IO.File]::WriteAllBytes((Join-Path $build 'ui.pack'), $pack.ToArray())
-
-$config = @(
-    '#pragma once',
-    "#define VERSION_COMMA $($version -replace '\.', ','),0",
-    "#define VERSION_TEXT `"$version`"",
-    "#define PRODUCT_VERSION L`"$version`""
-)
-if ($TestRoot) {
-    $full = [IO.Path]::GetFullPath($TestRoot).TrimEnd('\')
-    $config += "#define TEST_ROOT L`"$($full.Replace('\', '\\').Replace('"', ''))`""
-}
-[IO.File]::WriteAllLines((Join-Path $build 'setup-config.h'), [string[]]$config, [Text.UTF8Encoding]::new($false))
-
-function Resolve-WebView2NativeSdk {
-    param([string]$SetupRoot)
-    $candidates = [System.Collections.Generic.List[string]]::new()
-    if (-not [string]::IsNullOrWhiteSpace($env:EXO_WEBVIEW2_SDK)) {
-        $candidates.Add($env:EXO_WEBVIEW2_SDK)
-    }
-    $candidates.Add((Join-Path $SetupRoot 'third_party\wv2\build\native'))
-    $nugetRoot = Join-Path $env:USERPROFILE '.nuget\packages\microsoft.web.webview2'
-    if (Test-Path -LiteralPath $nugetRoot) {
-        $pkgDirs = @(Get-ChildItem -LiteralPath $nugetRoot -Directory | Sort-Object {
-            $parsed = $null
-            if ([version]::TryParse($_.Name, [ref]$parsed)) { $parsed } else { [version]'0.0.0.0' }
-        } -Descending)
-        foreach ($d in $pkgDirs) {
-            $candidates.Add((Join-Path $d.FullName 'build\native'))
-        }
-    }
-    foreach ($dir in $candidates) {
-        if ([IO.File]::Exists((Join-Path $dir 'x64\WebView2LoaderStatic.lib')) -and [IO.File]::Exists((Join-Path $dir 'include\WebView2.h'))) {
-            return $dir
-        }
-    }
-    throw 'WebView2 native SDK (x64\WebView2LoaderStatic.lib) not found for ExoSetup UI. Install Microsoft.Web.WebView2 in the NuGet cache or set EXO_WEBVIEW2_SDK.'
-}
-
-$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-$vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-if (-not $vs) { throw 'Visual Studio C++ tools (x64) are not installed.' }
-$vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
-$wv2 = Resolve-WebView2NativeSdk -SetupRoot $here
-$obj = Join-Path $build 'obj'
-New-Item -ItemType Directory -Force $obj | Out-Null
-$commands = @(
-    "`"$vcvars`" >nul 2>&1",
-    "cd /d `"$here\src`"",
-    "rc /nologo /I `"$build`" /fo `"$obj\setup.res`" setup.rc",
-    ("cl /nologo /std:c++20 /EHsc /O2 /MT /W3 /utf-8 /permissive- /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN /D_WIN32_WINNT=0x0A00 " +
-     "/I`"$build`" /I`"$wv2\include`" main.cpp `"$obj\setup.res`" /Fo`"$obj\\`" /Fe`"$shell`" " +
-     "/link /SUBSYSTEM:WINDOWS /MANIFEST:NO `"$wv2\x64\WebView2LoaderStatic.lib`" ole32.lib oleaut32.lib shell32.lib shlwapi.lib user32.lib gdi32.lib dwmapi.lib version.lib advapi32.lib")
-) -join ' && '
-cmd /c $commands
-if ($LASTEXITCODE) { throw "Exo Cinema Setup build failed ($LASTEXITCODE)." }
+$cargoTargetDir = if (-not [string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR)) { $env:CARGO_TARGET_DIR } else { Join-Path $nativeUi 'target' }
+$built = Join-Path $cargoTargetDir 'release\exo-cinema-setup.exe'
+if (-not (Test-Path -LiteralPath $built)) { throw "Built Setup window not found at $built." }
+Copy-Item -LiteralPath $built -Destination $shell -Force
 Write-Output "Exo Cinema Setup window: $shell"

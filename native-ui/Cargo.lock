@@ -820,6 +820,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "exo-cinema-setup"
+version = "2.0.0"
+dependencies = [
+ "exo-kit",
+ "rune",
+ "windows",
+]
+
+[[package]]
 name = "exo-cinema-ui"
 version = "2.0.0"
 dependencies = [

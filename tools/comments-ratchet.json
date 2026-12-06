@@ -1,7 +1,5 @@
 {
   "files": {
-    "setup/page/setup.css": 1,
-    "setup/page/setup.js": 18,
     "src/Exo.Identity/AccountClient.cs": 40,
     "src/Exo.Identity/Base32.cs": 7,
     "src/Exo.Identity/CanonicalJson.cs": 31,
