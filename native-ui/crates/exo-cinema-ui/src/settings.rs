@@ -174,6 +174,7 @@ fn general_tab(state: &AppState) -> El {
             .key(format!("theme-swatch-{theme_id}"))
             .role("button")
             .label(theme.name().to_string())
+            .help(theme.name().to_string())
             .checked(is_active)
             .size(28.0, 28.0)
             .radius(RADIUS_PILL)
@@ -192,7 +193,7 @@ fn general_tab(state: &AppState) -> El {
                 send_setting_sync(s, "theme", theme_id);
             });
         if is_active {
-            swatch = swatch.child(icon_check(14.0, FG));
+            swatch = swatch.child(icon_check(14.0, exo_kit::hex(theme.spec().on_accent, 1.0)));
         }
         theme_row = theme_row.child(swatch);
         if idx % 6 == 5 || idx == 10 {
