@@ -1189,13 +1189,17 @@ pub(crate) fn poster_card(
     );
     let art = art_placeholder_box(&card.name, &card.kind, width, height, RADIUS_CARD, img);
     let _rating = &card.imdb_rating;
-    let _year = &card.year;
     let _runtime = &card.runtime;
+    let tooltip = match card.year.as_deref() {
+        Some(y) if !y.is_empty() => format!("{} ({})", card.name, y),
+        _ => card.name.clone(),
+    };
     let open_id = card.id.clone();
     col()
         .key(key)
         .role("button")
         .label(card.name.clone())
+        .help(tooltip)
         .w(width)
         .radius(RADIUS_CARD + 3.0)
         .continuous_corners()

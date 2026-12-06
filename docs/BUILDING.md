@@ -12,19 +12,20 @@ Exo Cinema is source-available: you may build it to check it against the officia
   - `Net/`: where Exo Cinema may connect (`Egress`), the look at a film's link (`StreamProbe`), IPv6 first for those links.
   - `Watch/`, `Account/`, `Sync/`: Exo Watch and the Exo account's synced settings.
   - `src/Exo.Identity/`: Exo Cinema's local identity implementation, held to `contracts/exo-identity-vectors.json` by `tests/ExoCinema.Tests/IdentityVectorsTests.cs`.
-- `native-ui/`: the Native Rust Rune interface.
+- `native-ui/`: the Native Rust Rune workspace.
   - `crates/exo-cinema-ui`: the app window (`exo-cinema-ui.exe`): Home, catalog, details, watch, player chrome, settings, sign-in, onboarding, profile.
-  - `crates/exo-kit`: tokens, liquid glass, icons and bundled fonts.
-  - `crates/cinema-rpc`: the typed client for the host pipe.
+  - `crates/exo-cinema-setup`: the native Rust Rune Setup installer window (`ExoSetup.exe`), sharing `exo-kit`.
+  - `crates/exo-kit`: 11 AMOLED themes, tokens, motion, adaptive glass, 672 generated SVG icons, and bundled Allo/Hubot/Mona fonts.
+  - `crates/cinema-rpc`: the typed non-blocking named-pipe client for the host.
 - `lib/mpv`: where `libmpv-2.dll` goes (`SOURCE.txt` says which build and its hash). It isn't in the repository.
-- `setup/` and `tools/`: Exo Setup, the installer (a small C++ window over an NSIS engine; its own window may use WebView2, the app never does), and the release scripts.
+- `setup/` and `tools/`: Exo Setup build script (`setup/build.ps1` builds `exo-cinema-setup` and joins the NSIS payload engine) and release scripts. There is no WebView2 in the app or installer.
 
 ## Requirements
 
 - Windows 11 x64.
 - The .NET SDK pinned in `global.json` (.NET 11).
-- A current stable Rust toolchain for the MSVC target; the UI pins Rune to the `UhhErix/rune` fork at branch `exo` (`native-ui/Cargo.toml`).
-- For the installer: Visual Studio 2026 Build Tools with the C++ x64 tools, and NSIS 3.13.
+- A current stable Rust toolchain for the MSVC target; the UI pins Rune to the `UhhErix/rune` fork (`native-ui/Cargo.toml`).
+- For the installer: NSIS 3.13.
 - Node 24 for `tools/*.mjs` and `tests/*.test.mjs`.
 - libmpv: zhongfly's LGPL build named in `lib/mpv/SOURCE.txt`, from <https://github.com/zhongfly/mpv-winbuild/releases>. Put its `libmpv-2.dll` in `lib/mpv` and check its SHA-256 against `SOURCE.txt`.
 

@@ -73,9 +73,9 @@ A report holds these five things and nothing else: the app's name (`cinema`), Ex
 Not sent, and not kept: an install ID, your Exo account or its email, a watch history, what you searched for. The report service sees the IP address a report comes from while it answers, as any server does; it does not store it. Each error name is sent at most once a day, and this PC sends at most five reports a day.
 
 A report is stored for 30 days, then deleted. Two things outlast that: the service counts reports by app, version, error name and day, and keeps those counts for 90 days; and it emails Exo's developer the first, 10th, 100th and 1000th report of an error in a version (the app, version, Windows build, error name and the last 1,500 characters of the stripped log lines) and a daily summary of the counts. Exo uses reports only to find and fix what breaks in Exo Cinema.
-### Microsoft
+### Native interface
 
-Exo Cinema's own window is drawn natively (`exo-cinema-ui.exe`, Native Rust Rune) and fetches nothing for it. Exo Cinema Setup's small installer window is drawn with Microsoft Edge WebView2, part of Windows; when WebView2 is missing, Setup downloads Microsoft's installer from `go.microsoft.com` and checks Microsoft's signature on it, and WebView2 may send diagnostic data according to your Windows privacy settings. The installed app never starts WebView2.
+Both Exo Cinema (`exo-cinema-ui.exe`) and Exo Cinema Setup (`ExoSetup.exe`) are drawn natively with Rust and Rune from assets compiled into the binaries. Neither starts Microsoft Edge WebView2 nor downloads browser runtimes.
 
 ## Updates
 

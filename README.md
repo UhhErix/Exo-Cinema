@@ -21,7 +21,7 @@ Windows installers will be published in [Exo Cinema Releases](https://github.com
 | --- | --- | --- |
 | [ExoCinema-Setup.exe](https://getexo.app/download/) | the newest, on [getexo.app/download](https://getexo.app/download/) | in [updates.getexo.app/v1/cinema/latest](https://updates.getexo.app/v1/cinema/latest), under `checks.setup.sha256` |
 
-**Requirements:** Windows 11 x64. The app runs natively (Native Rust Rune) and needs no WebView2; only Setup's small installer window uses it, built into Windows 11. Installs for your Windows user only, in `%LOCALAPPDATA%\ExoCinema\app`, with no administrator rights.
+**Requirements:** Windows 11 x64. Both Exo Cinema and Setup run natively (Native Rust Rune) with zero WebView2. Installs for your Windows user only, in `%LOCALAPPDATA%\ExoCinema\app`, with no administrator rights.
 
 **Check your download.** The installer isn't code-signed yet, so Windows SmartScreen may warn the first time (choose **More info**, then **Run anyway**). Before you run it, check that its hash matches the one the table points to:
 
@@ -54,7 +54,7 @@ Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
 - **Steady over a slow link:** the player reads far ahead, waits for a few seconds of picture rather than stuttering, asks again when a host drops the film or goes quiet, and never holds the window while it waits.
 - **Media keys and Windows' media controls:** play, pause and next from the keyboard with another window in front, and what's playing, with its poster, in Windows' media controls and Exo Launcher's Now Playing.
 - **Light on your PC:** close to no CPU while idle or behind a game, and the picture's quality picked for your PC as it plays.
-- **Exo Launcher's look:** True black AMOLED surfaces, Liquid Glass or solid, Geist and Inter with Commit Mono figures, Exo's own SVG icon set, and an opening that has Home ready when it lifts.
+- **Exo Launcher's look:** True `#000000` AMOLED void with 11 accent themes, adaptive glass or solid, Allo Variable, Hubot Sans Expanded and Mona Sans Mono typography, Exo's 672-SVG icon set, and an opening that has Home ready when it lifts.
 
 ## The player
 
@@ -64,7 +64,7 @@ Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
 - **Surround as it was mixed.** With an AV receiver or soundbar on HDMI, Dolby Atmos, DTS:X and the rest go to it untouched, so it plays their height channels, and its own volume sets the level. It steps aside while another app plays through it, a game runs or an Exo voice call is on.
 - **Pictures on the seek bar.** Hover it for the moment you'd jump to, drawn on the spot by a second player kept out of sight.
 - **Glass that moves with the picture.** The glass under the controls is drawn by the player as part of each frame, so it never lags the video and never copies frames off the graphics card. With the controls up over 4K60 Dolby Vision, the test PC dropped no frames.
-- **Audio, subtitles and speed** live in one menu under the sliders button at the top right. A video starts on its best recording in the language you'd expect (Japanese for anime) with full subtitles in yours when the audio isn't; pick a language once and the show's next episodes start with it. Plain subtitles are drawn in Inter and rise above the controls while they show.
+- **Audio, subtitles and speed** live in one menu under the sliders button at the top right. A video starts on its best recording in the language you'd expect (Japanese for anime) with full subtitles in yours when the audio isn't; pick a language once and the show's next episodes start with it. Plain subtitles are drawn in Allo and rise above the controls while they show.
 - **Skip intro and Up Next.** Openings and credits named in the file's chapters get a Skip button; near the end of an episode the next one counts down, and **Not now** stops it.
 - **Keys you know:** Space or K to pause, arrows to seek and set the volume, J and L for ten seconds, F for full screen, M to mute, I for what's playing and how.
 
