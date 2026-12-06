@@ -86,6 +86,7 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
 
     private void Use(JellyfinClient? client, string serverName, string userName)
     {
+        ForgetInfo();
         _client = client;
         _serverName = serverName;
         _userName = userName;
@@ -586,6 +587,47 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
 
     // ---- Where it plays from
 
+    private readonly Lock _infoGate = new();
+    private readonly Dictionary<string, (JsonNode Info, long At)> _info = new(StringComparer.Ordinal);
+    private const int InfoMost = 64, InfoMs = 60_000;
+
+    private JsonNode? FreshInfo(string id)
+    {
+        lock (_infoGate)
+        {
+            if (!_info.TryGetValue(id, out var entry)) return null;
+            if (Environment.TickCount64 - entry.At < InfoMs) return entry.Info.DeepClone();
+            _info.Remove(id);
+            return null;
+        }
+    }
+
+    private void KeepInfo(string id, JsonNode info)
+    {
+        lock (_infoGate)
+        {
+            if (_info.Count >= InfoMost && !_info.ContainsKey(id))
+            {
+                var oldest = _info.MinBy(e => e.Value.At).Key;
+                if (oldest is not null) _info.Remove(oldest);
+            }
+            _info[id] = (info.DeepClone(), Environment.TickCount64);
+        }
+    }
+
+    private void ForgetInfo()
+    {
+        lock (_infoGate) _info.Clear();
+    }
+
+    private async Task<JsonNode> PlaybackInfoAsync(JellyfinClient c, string id, long startTicks)
+    {
+        if (FreshInfo(id) is { } kept) return kept;
+        var info = await c.PlaybackInfoAsync(id, startTicks);
+        KeepInfo(id, info);
+        return info;
+    }
+
     // The link's measured speed (LinkSpeed): none measured keeps the order as it was.
     private List<JsonNode> Ranked(JsonNode info) => [.. SourceRank.Rank([.. (info["MediaSources"] as JsonArray ?? []).OfType<JsonNode>()], card(), LinkSpeed.Fresh(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()))];
 
@@ -593,7 +635,7 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
     /// same at Play.</summary>
     private async Task<JsonNode> SourcesAsync(JellyfinClient c, string id)
     {
-        var ranked = Ranked(await c.PlaybackInfoAsync(id, 0));
+        var ranked = Ranked(await PlaybackInfoAsync(c, id, 0));
         return new JsonArray([.. ranked.Select((s, i) =>
         {
             var streams = (s["MediaStreams"] as JsonArray ?? []).OfType<JsonNode>().ToList();
@@ -736,7 +778,8 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
         // A refused remote link plays back as a short notice video, which mpv would treat as the show. Peek first, at
         // the server's own address too: a server that keeps its files elsewhere sends the player on from there.
         var own = c.IsOwnUrl(url);
-        var probe = await StreamProbe.RemoteAsync(url, own: own ? (c.IsOwnUrl, c.AuthHeader) : null);
+        if (own) return (url, null);
+        var probe = await StreamProbe.RemoteAsync(url);
         if (probe.Notice is { } notice)
         {
             // The server asked for this link, so its host made it for the server's connection, not this PC's (a server
@@ -780,7 +823,7 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
         // The series (an episode's name and picture) is asked for while the server answers for the file, not after it.
         var series = episode && (string?)item["SeriesId"] is { } seriesId ? c.ItemAsync(seriesId) : null;
         var infoAt = Environment.TickCount64;
-        var info = await c.PlaybackInfoAsync(bare, startTicks);
+        var info = await PlaybackInfoAsync(c, bare, startTicks);
         var infoMs = Environment.TickCount64 - infoAt;
         var show = series is null ? null : await series;
         if (Volatile.Read(ref _playGeneration) != generation) return null;

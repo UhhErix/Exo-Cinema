@@ -19,7 +19,7 @@ namespace ExoCinema.Net;
 /// <item>Exo's crash-report service (CrashReport.cs), for the reports the app sends: its one host, over https, for the
 /// one POST a report makes. Nothing else goes there.</item>
 /// </list>
-/// The player (mpv) and the page (WebView2) read only the addresses those answers give.
+/// The player (mpv) and the page read only the addresses those answers give.
 /// </summary>
 internal static class Egress
 {

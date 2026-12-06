@@ -20,16 +20,18 @@ internal interface IHostTransport : IDisposable
 internal sealed class NamedPipeHostTransport : IHostTransport
 {
     internal const int MaxMessageBytes = 16 * 1024 * 1024;
-    internal const int OutboundQueueCapacity = 2048;
+    internal const int StreamQueueCapacity = 256;
 
     private readonly int _maxMessageBytes;
     private readonly CancellationTokenSource _cts = new();
-    private readonly Channel<byte[]> _outbound = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(OutboundQueueCapacity)
+    private readonly Channel<byte[]> _control = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
+    private readonly Channel<byte[]> _stream = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(StreamQueueCapacity)
     {
         SingleReader = true,
         SingleWriter = false,
-        FullMode = BoundedChannelFullMode.Wait,
+        FullMode = BoundedChannelFullMode.DropOldest,
     });
+    private readonly SemaphoreSlim _wake = new(0);
     private readonly Lock _pipeGate = new();
     private NamedPipeServerStream? _activePipe;
     private Task? _acceptTask;
@@ -68,15 +70,48 @@ internal sealed class NamedPipeHostTransport : IHostTransport
 
     public void PostJson(string json)
     {
-        if (Volatile.Read(ref _detached) != 0 || string.IsNullOrEmpty(json)) return;
-        var bytes = Encoding.UTF8.GetBytes(json);
-        if (bytes.Length == 0 || bytes.Length > _maxMessageBytes) return;
-        if (!_outbound.Writer.TryWrite(bytes))
-        {
-            try { _outbound.Writer.WriteAsync(bytes, _cts.Token).AsTask().GetAwaiter().GetResult(); }
-            catch (OperationCanceledException) { }
-            catch (ChannelClosedException) { }
-        }
+        if (!TryEncode(json, out var bytes)) return;
+        Post(StreamType(json) ? _stream : _control, bytes);
+    }
+
+    public void PostPriorityJson(string json)
+    {
+        if (TryEncode(json, out var bytes)) Post(_control, bytes);
+    }
+
+    public void PostStreamJson(string json)
+    {
+        if (TryEncode(json, out var bytes)) Post(_stream, bytes);
+    }
+
+    private bool TryEncode(string json, out byte[] bytes)
+    {
+        bytes = [];
+        if (Volatile.Read(ref _detached) != 0 || string.IsNullOrEmpty(json)) return false;
+        var encoded = Encoding.UTF8.GetBytes(json);
+        if (encoded.Length == 0 || encoded.Length > _maxMessageBytes) return false;
+        bytes = encoded;
+        return true;
+    }
+
+    private static bool StreamType(string json)
+    {
+        var marker = json.IndexOf("\"type\":", StringComparison.Ordinal);
+        if (marker < 0) return false;
+        var start = json.IndexOf('"', marker + 7);
+        if (start < 0) return false;
+        var end = json.IndexOf('"', start + 1);
+        if (end < 0) return false;
+        var type = json.AsSpan(start + 1, end - start - 1);
+        return type.SequenceEqual("prop") || type.SequenceEqual("time-pos") || type.SequenceEqual("peek");
+    }
+
+    private void Post(Channel<byte[]> lane, byte[] bytes)
+    {
+        if (!lane.Writer.TryWrite(bytes)) return;
+        try { _wake.Release(); }
+        catch (ObjectDisposedException) { }
+        catch (SemaphoreFullException) { }
     }
 
     internal static async Task WriteFrameAsync(Stream stream, ReadOnlyMemory<byte> payload, CancellationToken ct)
@@ -148,7 +183,8 @@ internal sealed class NamedPipeHostTransport : IHostTransport
 
                 await pipe.WaitForConnectionAsync(_cts.Token).ConfigureAwait(false);
                 connected = true;
-                while (_outbound.Reader.TryRead(out _)) { }
+                while (_control.Reader.TryRead(out _)) { }
+                while (_stream.Reader.TryRead(out _)) { }
                 try { ClientConnected?.Invoke(); } catch { }
 
                 using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
@@ -199,19 +235,30 @@ internal sealed class NamedPipeHostTransport : IHostTransport
     {
         while (!ct.IsCancellationRequested && pipe.IsConnected)
         {
-            if (!await _outbound.Reader.WaitToReadAsync(ct).ConfigureAwait(false)) break;
-            while (_outbound.Reader.TryRead(out var payload))
+            await _wake.WaitAsync(ct).ConfigureAwait(false);
+            while (TryTake(out var payload))
             {
-                if (ct.IsCancellationRequested || !pipe.IsConnected) break;
+                if (ct.IsCancellationRequested || !pipe.IsConnected) return;
                 await WriteFrameAsync(pipe, payload, ct).ConfigureAwait(false);
             }
         }
     }
 
+    internal bool TryTake(out byte[] payload)
+    {
+        if (_control.Reader.TryRead(out var control)) { payload = control; return true; }
+        if (_stream.Reader.TryRead(out var stream)) { payload = stream; return true; }
+        payload = [];
+        return false;
+    }
+
+    internal int StreamQueued => _stream.Reader.Count;
+
     public void Detach()
     {
         if (Interlocked.Exchange(ref _detached, 1) != 0) return;
-        _outbound.Writer.TryComplete();
+        _control.Writer.TryComplete();
+        _stream.Writer.TryComplete();
         try { _cts.Cancel(); } catch { }
         NamedPipeServerStream? pipe;
         Task? acceptTask;

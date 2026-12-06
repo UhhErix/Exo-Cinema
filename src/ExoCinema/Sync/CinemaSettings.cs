@@ -33,7 +33,10 @@ internal static partial class CinemaSettings
         ["source"] = ["best", "ask"],
         ["autoplay"] = ["on", "off"],
         ["smooth"] = ["off", "on"],
+        ["theme"] = ["black", "silver", "ember", "ice", "champagne", "acid", "ultraviolet", "mint", "rose", "amber", "teal"],
     };
+
+    public const string DefaultTheme = "black";
 
     /// <summary>
     /// Every choice Exo Cinema keeps, with why it follows you or stays on this PC (account plan item 15, as Exo Launcher
@@ -46,6 +49,7 @@ internal static partial class CinemaSettings
         ["setting/source"] = "Best or Ask is how you like to pick a version.",
         ["setting/autoplay"] = "Play next episode is how you watch shows.",
         ["setting/smooth"] = "Smooth motion is how you like films to move; each PC still turns it off where it can't keep up.",
+        ["setting/theme"] = "The theme is how you like Exo to look, on any PC.",
         ["languages"] = "The audio and subtitles you pick for a show are yours, not the PC's.",
         ["server"] = "Only the old Jellyfin address's removal, so it leaves every PC's copy of the profile.",
     };

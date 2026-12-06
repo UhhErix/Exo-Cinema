@@ -562,6 +562,25 @@ public sealed class JellyfinTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_source_sheet_s_PlaybackInfo_is_reused_when_Play_follows()
+    {
+        await Connect();
+        var sources = await _library.HandleAsync("sources", new JsonObject { ["id"] = "jf:film1" });
+        Assert.NotEmpty(sources!.AsArray());
+        await Play();
+        Assert.Single(_server.Requests, r => r.Path == "/Items/film1/PlaybackInfo");
+    }
+
+    [Fact]
+    public async Task A_server_address_stream_is_opened_without_looking_at_it_first()
+    {
+        await Connect();
+        await Play();
+        Assert.StartsWith(_server.Url, _player.Url);
+        Assert.DoesNotContain(_server.Requests, r => r.Method == "HEAD");
+    }
+
+    [Fact]
     public async Task From_the_start_and_a_picked_version_are_honoured()
     {
         await Connect();

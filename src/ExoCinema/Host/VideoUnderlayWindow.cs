@@ -28,7 +28,6 @@ internal sealed class VideoUnderlayWindow : IVideoUnderlay
     private const uint WsClipSiblings = 0x04000000;
     private const uint WsExToolWindow = 0x00000080;
     private const uint WsExNoActivate = 0x08000000;
-    private const uint WsExTransparent = 0x00000020;
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpShowWindow = 0x0040;
@@ -68,7 +67,7 @@ internal sealed class VideoUnderlayWindow : IVideoUnderlay
         EnsureClassRegistered();
         var hInstance = GetModuleHandleW(null);
         var hwnd = CreateWindowExW(
-            WsExToolWindow | WsExNoActivate | WsExTransparent,
+            WsExToolWindow | WsExNoActivate,
             WindowClassName,
             "",
             WsPopup | WsClipSiblings,
@@ -147,7 +146,7 @@ internal sealed class VideoUnderlayWindow : IVideoUnderlay
         lock (ClassGate)
         {
             if (_classRegistered) return;
-            _wndProc = DefWindowProcW;
+            _wndProc = ClassProc;
             var wc = new WndClassExW
             {
                 Size = (uint)Marshal.SizeOf<WndClassExW>(),
@@ -156,12 +155,21 @@ internal sealed class VideoUnderlayWindow : IVideoUnderlay
                 Background = GetStockObject(BlackBrush),
                 ClassName = WindowClassName,
             };
-            RegisterClassExW(ref wc);
+            if (RegisterClassExW(ref wc) == 0 && Marshal.GetLastWin32Error() != 1410)
+                throw new InvalidOperationException($"RegisterClassExW failed for the video underlay ({Marshal.GetLastWin32Error()}).");
             _classRegistered = true;
         }
     }
 
     private delegate IntPtr WndProcDelegate(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    private const uint WmNcHitTest = 0x0084;
+
+    private static IntPtr ClassProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        if (msg == WmNcHitTest) return new IntPtr(-1);
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
+    }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct WndClassExW

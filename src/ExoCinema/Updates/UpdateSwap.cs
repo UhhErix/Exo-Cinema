@@ -285,20 +285,6 @@ function Test-Staged([string]$Folder) {
     return ''
 }
 
-# The app's WebView2 helpers let go of its folders a moment after it closes: up to 5 s for them, never stopping one.
-function Wait-WebView {
-    try {
-        $target = (Join-Path $Root 'WebView2')
-        $deadline = [DateTime]::UtcNow.AddSeconds(5)
-        do {
-            $left = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" -Property ProcessId, CommandLine | Where-Object {
-                    $_.CommandLine -and $_.CommandLine.IndexOf($target, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
-            if ($left.Count -eq 0) { return }
-            Start-Sleep -Milliseconds 250
-        } while ([DateTime]::UtcNow -lt $deadline)
-    } catch { }
-}
-
 function Open-App {
     if ($NoLaunch -or -not [IO.File]::Exists($appExe)) { return }
     try { Start-Process -FilePath $appExe -WorkingDirectory $app } catch { }
@@ -348,9 +334,7 @@ try {
         if ($ours -and -not $process.WaitForExit($CloseSeconds * 1000)) {
             try { $process.Kill() } catch { }
             if (-not $process.WaitForExit(5000)) { Stop-Update 'still-running' }
-        }
-        Wait-WebView
-    }
+        }    }
 
     $wrong = Test-Staged $staged
     if ($wrong) { Stop-Update "staged-mismatch: $wrong" }

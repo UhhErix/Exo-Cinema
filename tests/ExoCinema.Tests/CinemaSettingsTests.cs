@@ -23,6 +23,17 @@ public sealed class CinemaSettingsTests
     }
 
     [Fact]
+    public void Every_Exo_theme_syncs_and_nothing_else_does()
+    {
+        foreach (var theme in new[] { "black", "silver", "ember", "ice", "champagne", "acid", "ultraviolet", "mint", "rose", "amber", "teal" })
+            Assert.True(CinemaSettings.Accept("setting", "theme", J($"\"{theme}\"")), theme);
+        Assert.True(CinemaSettings.Accept("setting", "theme", null));
+        Assert.False(CinemaSettings.Accept("setting", "theme", J("\"neon\"")));
+        Assert.Equal("black", CinemaSettings.DefaultTheme);
+        Assert.True(CinemaSettings.Synced.ContainsKey("setting/theme"));
+    }
+
+    [Fact]
     public void Never_the_sign_in_s_token_or_anything_unlisted()
     {
         Assert.False(CinemaSettings.Accept("setting", "source-list", J("\"https://files.example/abc123/manifest.json\"")));

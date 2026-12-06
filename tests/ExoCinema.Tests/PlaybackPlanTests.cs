@@ -17,7 +17,7 @@ public sealed class PlaybackPlanTests
         var plan = PlaybackPlan.Decide(Pc(SimulatedPcs.IrisXe, 8, 3, battery: true, link: 40, need: 20, bytesPerSecond: 2.5e6, remaining: 3600, hz: 60, hdr: false));
         Assert.Equal(PlaybackPlan.Fit.Fits, plan.Source);
         Assert.False(plan.HighQuality);
-        Assert.Equal((long)(1.5 * Gb), plan.ReadAhead.ForwardBytes);
+        Assert.Equal(ReadAhead.MaxForward, plan.ReadAhead.ForwardBytes);
         Assert.False(plan.ReadAhead.Low);
         Assert.Equal(StartBuffer.MinSeconds, plan.Start.WaitSeconds);
         Assert.Contains("on battery", plan.Line);
@@ -40,7 +40,7 @@ public sealed class PlaybackPlanTests
         var plan = PlaybackPlan.Decide(Pc(SimulatedPcs.Gtx1060, 16, 9, link: 300, need: 80, bytesPerSecond: 10e6, remaining: 5400, hz: 144, hdr: false));
         Assert.True(plan.HighQuality);
         Assert.Equal(PlaybackPlan.Fit.Fits, plan.Source);
-        Assert.Equal((long)(4.5 * Gb), plan.ReadAhead.ForwardBytes);
+        Assert.Equal(ReadAhead.MaxForward, plan.ReadAhead.ForwardBytes);
         Assert.Equal(StartBuffer.MinSeconds, plan.Start.WaitSeconds);
         Assert.Contains("on mains", plan.Line);
         Assert.Contains("high-quality picture", plan.Line);
@@ -52,7 +52,7 @@ public sealed class PlaybackPlanTests
         var plan = PlaybackPlan.Decide(Pc(SimulatedPcs.Rtx4090, 32, 20, link: 900, need: 60, bytesPerSecond: 7.5e6, remaining: 7200, hz: 144, hdr: true));
         Assert.True(plan.HighQuality);
         Assert.Equal(PlaybackPlan.Fit.Fits, plan.Source);
-        Assert.Equal(10 * Gb, plan.ReadAhead.ForwardBytes);
+        Assert.Equal(ReadAhead.MaxForward, plan.ReadAhead.ForwardBytes);
         Assert.Contains("HDR screen", plan.Line);
         Assert.Contains("144 Hz", plan.Line);
     }

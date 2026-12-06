@@ -394,5 +394,17 @@
       "title": "string?",
       "time": "f64"
     }
+  },
+  "syncedSettings": {
+    "type": "setting",
+    "defaults": { "theme": "black" },
+    "enum": {
+      "material": ["glass", "solid"],
+      "motion": ["off", "on"],
+      "source": ["best", "ask"],
+      "autoplay": ["on", "off"],
+      "smooth": ["off", "on"],
+      "theme": ["black", "silver", "ember", "ice", "champagne", "acid", "ultraviolet", "mint", "rose", "amber", "teal"]
+    }
   }
 }

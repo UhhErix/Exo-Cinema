@@ -22,7 +22,7 @@ internal sealed class PayloadManifest
 
     /// <summary>What Exo Cinema can't start without (tools\installer\Verify-Payload.ps1 holds the same list).</summary>
     public static readonly IReadOnlyList<string> CinemaRequired =
-        ["ExoCinema.exe", "ExoCinema.dll", "ExoCinema.deps.json", "ExoCinema.runtimeconfig.json", "wwwroot/index.html", "libmpv-2.dll"];
+        ["ExoCinema.exe", "exo-cinema-ui.exe", "ExoCinema.dll", "ExoCinema.deps.json", "ExoCinema.runtimeconfig.json", "libmpv-2.dll"];
 
     public required string Version { get; init; }
     public required IReadOnlyList<PayloadFile> Files { get; init; }
