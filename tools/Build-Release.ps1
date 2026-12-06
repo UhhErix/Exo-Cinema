@@ -15,8 +15,7 @@ if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION should be X.Y.Z, not 
 $whatsNewCandidates = @(
     (Join-Path $repo 'contracts\whats-new.json'),
     (Join-Path $repo 'native-ui\crates\exo-cinema-ui\assets\whats-new.json'),
-    (Join-Path $repo 'native-ui\whats-new.json'),
-    (Join-Path $repo 'src\ExoCinema\wwwroot\whats-new.json')
+    (Join-Path $repo 'native-ui\whats-new.json')
 )
 $whatsNewFile = $whatsNewCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if (-not $whatsNewFile) { throw "whats-new.json not found in any expected location ($($whatsNewCandidates -join ', '))." }

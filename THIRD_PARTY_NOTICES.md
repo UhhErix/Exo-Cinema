@@ -19,21 +19,21 @@ The library is zhongfly's LGPL build of libmpv, release `2026-10-30-8e5a96fc45`,
 | Component | License | Source |
 | --- | --- | --- |
 | .NET runtime, by the .NET Foundation and contributors | MIT | <https://github.com/dotnet/runtime> |
-| Windows App SDK and WinUI 3, by Microsoft | MIT | <https://github.com/microsoft/WindowsAppSDK> |
-| Microsoft Edge WebView2 SDK | BSD-3-Clause, below | <https://www.nuget.org/packages/Microsoft.Web.WebView2> |
-| Tabler Icons, by Paweł Kuna | MIT, below | <https://github.com/tabler/tabler-icons> |
-| Geist, by Vercel and Basement Studio | SIL Open Font License 1.1 (`app\wwwroot\fonts\LICENSE-Geist.txt`) | <https://github.com/vercel/geist-font> |
-| The profile's name fonts: Orbitron, by The Orbitron Project Authors; Bebas Neue, by Dharma Type; Press Start 2P, by The Press Start 2P Project Authors; Pacifico, by The Pacifico Project Authors; Monoton, by Vernon Adams | SIL Open Font License 1.1 (`app\wwwroot\fonts\profile\*-OFL.txt`) | <https://fonts.google.com> |
-| Permanent Marker, by Font Diner (the profile's Marker font) | Apache License 2.0 (`app\wwwroot\fonts\profile\marker-LICENSE.txt`) | <https://fonts.google.com/specimen/Permanent+Marker> |
+| Microsoft Edge WebView2 SDK (Setup's installer window only) | BSD-3-Clause, below | <https://www.nuget.org/packages/Microsoft.Web.WebView2> |
+| Keyline Icons | MIT (`native-ui/crates/exo-kit/assets/LICENSE-Keyline-Icons.txt`), below | <https://keylineicons.com> |
+| Phosphor Icons, by Phosphor Icons | MIT (`native-ui/crates/exo-kit/assets/LICENSE-Phosphor-Icons.txt`), below | <https://github.com/phosphor-icons/core> |
+| Geist, by Vercel and Basement Studio | SIL Open Font License 1.1 (`native-ui/crates/exo-kit/assets/fonts/LICENSE-Geist.txt`) | <https://github.com/vercel/geist-font> |
+| Inter, by The Inter Project Authors | SIL Open Font License 1.1 (`native-ui/crates/exo-kit/assets/fonts/LICENSE-Inter.txt`) | <https://github.com/rsms/inter> |
+| Commit Mono | SIL Open Font License 1.1 (`native-ui/crates/exo-kit/assets/fonts/LICENSE-CommitMono.txt`) | <https://github.com/eigilnikolajsen/commit-mono> |
 | ArtCNN shaders C4F32_DS and C4F16_DS, by João Chrisóstomo and Kacper Michajłow (changed only in when they run, marked `Exo_Supersample_`) | MIT (`app\Shaders\ArtCNN\LICENSE`) | <https://github.com/Artoriuz/ArtCNN> |
 
 The installer is made with NSIS (zlib/libpng license, <https://nsis.sourceforge.io>).
 
 ## Microsoft Edge WebView2
 
-Exo Cinema's interface runs on the Microsoft Edge WebView2 Runtime, which is part of Windows and is not distributed with Exo Cinema. It is Microsoft's, under Microsoft's terms. Setup installs it from Microsoft when a PC doesn't have it.
+Exo Cinema's app window is Native Rust Rune and starts no WebView2. Only Exo Cinema Setup's own small installer window uses the Microsoft Edge WebView2 Runtime, which is part of Windows and is not distributed with Exo Cinema. It is Microsoft's, under Microsoft's terms. Setup installs it from Microsoft when a PC doesn't have it.
 
-The WebView2 SDK's parts in `app` and its loader, built into Setup, are under this license:
+The WebView2 SDK's loader, built into Setup, is under this license:
 
 ```text
 Copyright (C) Microsoft Corporation. All rights reserved.
@@ -67,7 +67,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## The MIT License
 
-The .NET runtime (Copyright (c) .NET Foundation and Contributors), the Windows App SDK (Copyright (c) Microsoft Corporation) and Tabler Icons (Copyright (c) Paweł Kuna) are under the MIT License:
+The .NET runtime (Copyright (c) .NET Foundation and Contributors), Keyline Icons (Copyright (c) 2026 Keyline Icons) and Phosphor Icons (Copyright (c) 2023 Phosphor Icons) are under the MIT License:
 
 ```text
 Permission is hereby granted, free of charge, to any person obtaining a copy

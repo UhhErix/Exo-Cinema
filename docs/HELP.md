@@ -11,7 +11,7 @@
 2. Run it and choose **Install**. **Options** adds a desktop shortcut. The installer isn't code-signed yet, so Windows SmartScreen may warn the first time: choose **More info**, then **Run anyway**.
 3. Choose **Open Exo Cinema**.
 
-Exo Cinema installs for your Windows user only, in `%LocalAppData%\ExoCinema\app`, with no administrator rights. It needs Windows 11 x64 and WebView2, which Windows 11 has; Setup installs WebView2 if it's missing.
+Exo Cinema installs for your Windows user only, in `%LocalAppData%\ExoCinema\app`, with no administrator rights. It needs Windows 11 x64. The app itself runs natively and needs no WebView2; Setup's own installer window uses the WebView2 that Windows 11 has, and Setup installs it if it's missing.
 
 ## First run
 

@@ -10,7 +10,7 @@ Exo Cinema keeps its data in `%LocalAppData%\ExoCinema`, beside the app (in `app
 
 - `settings.json`: whether the first run is done, the last version whose What's New you saw, and whether the account sheet was shown;
 - `hdr-films.json`: only while Exo Cinema has switched a screen's HDR on for a film, that screen's device name, so the next start can switch HDR back off if this run ended before it could. It is removed once HDR is back off;
-- the interface's own storage (`WebView2`): your choices in Settings, the volume, the languages you picked for each show, and a copy of Home and the title pages you opened, so they draw at once next time;
+- the interface's own storage: your choices in Settings, the volume, the languages you picked for each show, and a copy of Home and the title pages you opened, so they draw at once next time (`settings.json` and the cache beside it);
 - the pictures of films and shows from your server (`cache\images`), so Home draws at once, and the seek bar's pictures of the videos you played (`cache\scrub`, 256 MB at most), so they show at once next time. **Settings > Storage > Clear** empties both;
 - the player's shaders built for your graphics card (`cache\shaders`), so it doesn't build them again at every start, and the poster of what's playing (`cache\now-playing-…jpg`) for Windows' media controls, replaced with each title;
 - `link.txt`: how fast films have come in on your connection, one number, so Play picks a version your connection carries smoothly;
@@ -21,7 +21,7 @@ Exo Cinema keeps its data in `%LocalAppData%\ExoCinema`, beside the app (in `app
 - `app.log`, `app.prev.log`, `crash.log` and `window-placement.json`: what Exo Cinema did (timings, buffering, errors, answers the server didn't give), what went wrong if it crashed, and where its window was. Each run starts a new `app.log`; the run before is kept as `app.prev.log`, and each file stops at 512 KB. `app.log` never holds a web address, a key, your Jellyfin server's address, a title or a file name: each address is cut to its kind of file (`https://…/*.mkv`), and a file name is replaced by `<file>`;
 - `reports` and `reports-state.json`: diagnostic reports waiting to be sent, and how many were sent today. A report is deleted once it is sent, or once it is dropped.
 - While the player is open, the title, the show and the poster of what's playing go to Windows' media controls on this PC, which show them in Windows' media flyouts and to apps that read them, such as Exo Launcher. They don't leave the PC; closing the player clears them.
-- WebView2's form memory is off: nothing you type into Exo Cinema (your passwords above all) is kept by it.
+- The interface keeps no form memory: nothing you type into Exo Cinema (your passwords above all) is kept after it is sent.
 
 Uninstalling with **Also remove my sign-in and settings** deletes the whole folder; without it, the folder stays for a reinstall.
 
@@ -75,7 +75,7 @@ Not sent, and not kept: an install ID, your Exo account or its email, a watch hi
 A report is stored for 30 days, then deleted. Two things outlast that: the service counts reports by app, version, error name and day, and keeps those counts for 90 days; and it emails Exo's developer the first, 10th, 100th and 1000th report of an error in a version (the app, version, Windows build, error name and the last 1,500 characters of the stripped log lines) and a daily summary of the counts. Exo uses reports only to find and fix what breaks in Exo Cinema.
 ### Microsoft
 
-Exo Cinema's interface runs on Microsoft Edge WebView2, part of Windows. WebView2 updates itself and its components through Microsoft, and may send diagnostic data according to your Windows privacy settings. If WebView2 is missing, Setup downloads Microsoft's installer from `go.microsoft.com` and checks Microsoft's signature on it.
+Exo Cinema's own window is drawn natively (`exo-cinema-ui.exe`, Native Rust Rune) and fetches nothing for it. Exo Cinema Setup's small installer window is drawn with Microsoft Edge WebView2, part of Windows; when WebView2 is missing, Setup downloads Microsoft's installer from `go.microsoft.com` and checks Microsoft's signature on it, and WebView2 may send diagnostic data according to your Windows privacy settings. The installed app never starts WebView2.
 
 ## Updates
 

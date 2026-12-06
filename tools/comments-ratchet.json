@@ -140,13 +140,6 @@
     "tests/ExoCinema.Tests/UpdateSwapTests.cs": 21,
     "tests/ExoCinema.Tests/WarmupPlanTests.cs": 10,
     "tests/ExoCinema.Tests/WatchLedgerTests.cs": 6,
-    "tests/account-offer.test.mjs": 4,
-    "tests/airing-card.test.mjs": 3,
-    "tests/keyboard.test.mjs": 2,
-    "tests/look-and-banner.test.mjs": 6,
-    "tests/page-scripts.test.mjs": 10,
-    "tests/player-clock.test.mjs": 14,
-    "tests/player-idle.test.mjs": 2,
     "tools/installer/New-PayloadManifest.ps1": 3,
     "tools/update-walkthrough/Program.cs": 16
   }

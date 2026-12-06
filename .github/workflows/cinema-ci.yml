@@ -32,6 +32,20 @@ jobs:
       - name: Comment ratchet check
         run: node tools/check-comments.mjs
 
+      - name: Node tests
+        run: node --test tests/
+
+      - name: Verify the icon set
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path tools/gen-icons.mjs) {
+            npm ci --prefix tools --no-audit --no-fund --prefer-offline
+            node tools/gen-icons.mjs --verify
+          } else {
+            Write-Host 'tools/gen-icons.mjs is not present yet; icon verification starts with W1-Kit-Rune.'
+          }
+
   secret-history:
     name: Secret history
     runs-on: ubuntu-latest

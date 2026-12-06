@@ -21,7 +21,7 @@ Windows installers will be published in [Exo Cinema Releases](https://github.com
 | --- | --- | --- |
 | [ExoCinema-Setup.exe](https://getexo.app/download/) | the newest, on [getexo.app/download](https://getexo.app/download/) | in [updates.getexo.app/v1/cinema/latest](https://updates.getexo.app/v1/cinema/latest), under `checks.setup.sha256` |
 
-**Requirements:** Windows 11 x64 with WebView2 (built into Windows 11; Setup installs it if it's missing). Installs for your Windows user only, in `%LOCALAPPDATA%\ExoCinema\app`, with no administrator rights.
+**Requirements:** Windows 11 x64. The app runs natively (Native Rust Rune) and needs no WebView2; only Setup's small installer window uses it, built into Windows 11. Installs for your Windows user only, in `%LOCALAPPDATA%\ExoCinema\app`, with no administrator rights.
 
 **Check your download.** The installer isn't code-signed yet, so Windows SmartScreen may warn the first time (choose **More info**, then **Run anyway**). Before you run it, check that its hash matches the one the table points to:
 
@@ -54,7 +54,7 @@ Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
 - **Steady over a slow link:** the player reads far ahead, waits for a few seconds of picture rather than stuttering, asks again when a host drops the film or goes quiet, and never holds the window while it waits.
 - **Media keys and Windows' media controls:** play, pause and next from the keyboard with another window in front, and what's playing, with its poster, in Windows' media controls and Exo Launcher's Now Playing.
 - **Light on your PC:** close to no CPU while idle or behind a game, and the picture's quality picked for your PC as it plays.
-- **Exo Launcher's look:** Void black, Liquid Glass or solid, Geist and Exo's icons, and an opening that has Home ready when it lifts.
+- **Exo Launcher's look:** True black AMOLED surfaces, Liquid Glass or solid, Geist and Inter with Commit Mono figures, Exo's own SVG icon set, and an opening that has Home ready when it lifts.
 
 ## The player
 
@@ -80,9 +80,9 @@ Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
 
 ## How it works
 
-Exo Cinema is a native Windows app built like Exo Launcher: WinUI 3 on .NET, with its interface in one Microsoft Edge WebView2 page that floats over the video. The picture comes from libmpv, which draws straight into the window.
+Exo Cinema is a native Windows app built like Exo Launcher: a headless .NET host that owns the library, the network and the player, and a Native Rust Rune window (`exo-cinema-ui.exe`) drawn over it. The picture comes from libmpv, which draws straight into the window; no web page and no WebView2 sit between them.
 
-- **Its own interface:** Exo Cinema's page, served from the app folder, not the web. Everything it shows, pictures included, comes through the app.
+- **Its own interface:** Exo Cinema's window, drawn by Rune from assets compiled into it, not from the web. Everything it shows, pictures included, comes through the host.
 - **Your server, directly:** Exo Cinema asks your Jellyfin server itself and plays the file from it, or from where the server says the file is kept. There is no Exo server in between.
 
 ## Privacy and safety
