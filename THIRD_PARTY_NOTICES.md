@@ -8,11 +8,11 @@ Exo Cinema plays video with libmpv, installed as `app\libmpv-2.dll`, a separate 
 
 | Component | Version | License | Source |
 | --- | --- | --- | --- |
-| mpv, by the mpv developers | v0.41.0-1372-g8e5a96fc4 | LGPL-2.1-or-later | <https://github.com/mpv-player/mpv/tree/8e5a96fc45> |
-| FFmpeg, by the FFmpeg developers (built in) | N-128212-g17a4a474f | LGPL-3.0-or-later | <https://github.com/FFmpeg/FFmpeg/tree/17a4a474f> |
+| mpv, by the mpv developers | v0.42.0-dev (git-2a106158fb) | LGPL-2.1-or-later | <https://github.com/mpv-player/mpv/tree/2a106158fb> |
+| FFmpeg, by the FFmpeg developers (built in) | git-66ebd818e | LGPL-3.0-or-later | <https://github.com/FFmpeg/FFmpeg/tree/66ebd818e> |
 | libplacebo, libass and the other libraries the build links in | as built | each LGPL-compatible, as listed by the build | <https://github.com/shinchiro/mpv-winbuild-cmake#information-about-packages> |
 
-The library is zhongfly's LGPL build of libmpv, release `2026-10-30-8e5a96fc45`, file `mpv-dev-lgpl-x86_64-20261030-git-8e5a96fc45.7z` (SHA-256 `35d45ddb36b978761a38abac6c7635bdb182aa49e6f36e9785df9525c24ea3b1`), made by the scripts at <https://github.com/zhongfly/mpv-winbuild> with mpv built with `-Dgpl=false` and FFmpeg without its GPL parts. Exo Cinema uses it unmodified. Its license texts ship in `app\licenses`: `LGPL-2.1.txt`, `LGPL-3.0.txt` and `GPL-3.0.txt` (which LGPL 3 builds on). Its source is at the links above; for help getting it, open an issue at <https://github.com/UhhErix/Exo-Cinema/issues>.
+The library is zhongfly's LGPL build of libmpv, release `2026-12-05-2a106158fb`, file `mpv-dev-lgpl-x86_64-20261205-git-2a106158fb.7z` (SHA-256 `ee32ca2385b79a71722ac1f4f55966949fc1f9c2373a23bada247b7f819f4a17`), made by the scripts at <https://github.com/zhongfly/mpv-winbuild> with mpv built with `-Dgpl=false` and FFmpeg without its GPL parts. Exo Cinema uses it unmodified. Its license texts ship in `app\licenses`: `LGPL-2.1.txt`, `LGPL-3.0.txt` and `GPL-3.0.txt` (which LGPL 3 builds on). Its source is at the links above; for help getting it, open an issue at <https://github.com/UhhErix/Exo-Cinema/issues>.
 
 ## Built into Exo Cinema
 
