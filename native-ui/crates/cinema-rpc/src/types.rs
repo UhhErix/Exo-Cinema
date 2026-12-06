@@ -634,7 +634,11 @@ pub struct ProfileAvatarPath {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaTrack {
-    #[serde(rename = "type", default, deserialize_with = "deserialize_null_default")]
+    #[serde(
+        rename = "type",
+        default,
+        deserialize_with = "deserialize_null_default"
+    )]
     pub kind: String,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub id: String,

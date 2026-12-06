@@ -54,12 +54,7 @@ fn finish_onboarding(state: &mut AppState) {
     if let Some(client) = state.rpc.clone() {
         let ver = state.app_info.version.clone();
         std::thread::spawn(move || {
-            let _ = client.app_set(
-                Some(true),
-                Some(&ver),
-                Some(true),
-                Duration::from_secs(8),
-            );
+            let _ = client.app_set(Some(true), Some(&ver), Some(true), Duration::from_secs(8));
         });
     }
     state.navigate(Route::Home);
@@ -69,46 +64,45 @@ fn step_indicator(current: OnboardingStep) -> El {
     let idx = step_index(current);
     let frac = idx as f32 / (STEPS.len().saturating_sub(1)) as f32;
 
-    let pills = row().w_full().justify_between().gap(8.0).children(
-        STEPS.into_iter().enumerate().map(|(i, (_, label))| {
-            let done = i < idx;
-            let active = i == idx;
-            let dot = el()
-                .size(22.0, 22.0)
-                .radius(RADIUS_PILL)
-                .center()
-                .fill(if done {
-                    good()
-                } else if active {
-                    FG
-                } else {
-                    BG
-                })
-                .border(1.0, if active || done { FG } else { card_border() })
-                .child(if done {
-                    icon_check(12.0, PRIMARY_FG)
-                } else {
-                    text(format!("{}", i + 1))
-                        .font(type_label())
-                        .color(if active { PRIMARY_FG } else { fg_muted() })
-                });
-            row()
-                .gap(8.0)
-                .center_y()
-                .child(dot)
-                .child(
-                    text(label)
-                        .font(type_small())
-                        .color(if active {
-                            FG
-                        } else if done {
-                            fg_muted()
-                        } else {
-                            fg_faint()
-                        }),
-                )
-        }),
-    );
+    let pills =
+        row()
+            .w_full()
+            .justify_between()
+            .gap(8.0)
+            .children(STEPS.into_iter().enumerate().map(|(i, (_, label))| {
+                let done = i < idx;
+                let active = i == idx;
+                let dot = el()
+                    .size(22.0, 22.0)
+                    .radius(RADIUS_PILL)
+                    .center()
+                    .fill(if done {
+                        good()
+                    } else if active {
+                        FG
+                    } else {
+                        BG
+                    })
+                    .border(1.0, if active || done { FG } else { card_border() })
+                    .child(if done {
+                        icon_check(12.0, PRIMARY_FG)
+                    } else {
+                        text(format!("{}", i + 1))
+                            .font(type_label())
+                            .color(if active { PRIMARY_FG } else { fg_muted() })
+                    });
+                row()
+                    .gap(8.0)
+                    .center_y()
+                    .child(dot)
+                    .child(text(label).font(type_small()).color(if active {
+                        FG
+                    } else if done {
+                        fg_muted()
+                    } else {
+                        fg_faint()
+                    }))
+            }));
 
     col()
         .key("onboarding-progress")
@@ -124,15 +118,21 @@ fn welcome_step(state: &AppState) -> El {
         None,
         vec![
             ListRow::new("Zero-copy 4K HDR playback")
-                .detail(Some("Hardware-decoded libmpv with HDR10, RTX VSR, RTX Video HDR, and ArtCNN"))
+                .detail(Some(
+                    "Hardware-decoded libmpv with HDR10, RTX VSR, RTX Video HDR, and ArtCNN",
+                ))
                 .icon(icon_play(16.0, FG))
                 .build(),
             ListRow::new("True #000000 AMOLED interface")
-                .detail(Some("Native Rust Rune engine on DirectX 12 with adaptive GPU video glass"))
+                .detail(Some(
+                    "Native Rust Rune engine on DirectX 12 with adaptive GPU video glass",
+                ))
                 .icon(icon_sparkles(16.0, FG))
                 .build(),
             ListRow::new("Your Jellyfin library, unified")
-                .detail(Some("Home, Movies, Shows, Continue Watching, and synced watch history"))
+                .detail(Some(
+                    "Home, Movies, Shows, Continue Watching, and synced watch history",
+                ))
                 .icon(icon_film(16.0, FG))
                 .build(),
         ],
@@ -295,19 +295,18 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         OnboardingStep::Done => "Start watching",
     };
 
-    let can_skip = matches!(step, OnboardingStep::Account | OnboardingStep::Server)
-        && !blocked_by_code;
+    let can_skip =
+        matches!(step, OnboardingStep::Account | OnboardingStep::Server) && !blocked_by_code;
 
     let mut right_actions = Vec::new();
     if can_skip {
-        right_actions.push(
-            Btn::quiet("onboarding-skip", "Skip")
-                .on_press(move |s: &mut AppState| {
-                    if let Some(next) = next_step(step) {
-                        s.onboarding.step = next;
-                    }
-                }),
-        );
+        right_actions.push(Btn::quiet("onboarding-skip", "Skip").on_press(
+            move |s: &mut AppState| {
+                if let Some(next) = next_step(step) {
+                    s.onboarding.step = next;
+                }
+            },
+        ));
     }
     right_actions.push(
         Btn::primary("onboarding-continue", primary_label)
@@ -325,15 +324,13 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         .w_full()
         .justify_between()
         .center_y()
-        .child(
-            el().children(prev_step(step).map(|prev| {
-                Btn::secondary("onboarding-back", "Back")
-                    .icon(icon_back(13.0, FG))
-                    .on_press(move |s: &mut AppState| {
-                        s.onboarding.step = prev;
-                    })
-            })),
-        )
+        .child(el().children(prev_step(step).map(|prev| {
+            Btn::secondary("onboarding-back", "Back")
+                .icon(icon_back(13.0, FG))
+                .on_press(move |s: &mut AppState| {
+                    s.onboarding.step = prev;
+                })
+        })))
         .child(controls(right_actions));
 
     let card = amoled_card(RADIUS_SHEET)

@@ -1,25 +1,16 @@
 use crate::tokens::{
     DISABLED_ALPHA, FG, RADIUS_PILL, SLIDER_HIT, SLIDER_THUMB, SLIDER_THUMB_REST_SCALE,
-    SLIDER_TRACK, SPRING_BASE, SPRING_QUICK, float_line, track_fill,
+    SLIDER_TRACK, SPRING_BASE, SPRING_QUICK, float_line, motion_reduced, track_fill,
 };
 use rune::{Anim, Cursor, Drag, El, Live, Phase, el};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::Duration;
 
 const THUMB_GROWTH_KEYS: usize = 128;
 
 thread_local! {
-    static MOTION_REDUCED: Cell<bool> = const { Cell::new(false) };
     static THUMB_GROWTH: RefCell<HashMap<String, Live<f32>>> = RefCell::new(HashMap::new());
-}
-
-pub fn set_motion_reduced(on: bool) {
-    MOTION_REDUCED.with(|cell| cell.set(on));
-}
-
-fn motion_reduced() -> bool {
-    MOTION_REDUCED.with(Cell::get)
 }
 
 fn thumb_growth(key: &str) -> Live<f32> {
@@ -245,6 +236,7 @@ pub fn slider_stepped(value: f64, min: f64, max: f64, step: f64, delta: i32) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tokens::set_motion_reduced;
     use rune::{Cx, Env, Key, KeyEvent, Mods, Runtime, col};
 
     #[derive(Default)]

@@ -3,7 +3,7 @@ use crate::glass::{ExoGlass, GlassBackdrop, apply_glass_over};
 use crate::icons::{icon_close, icon_minimize, icon_win_maximize, icon_win_restore};
 use crate::layout::ListRow;
 use crate::tokens::{
-    ACTIVITY_PERIOD, BG, DISABLED_ALPHA, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, GAP, PRESS_SCALE,
+    ACTIVITY_PERIOD, BG, DISABLED_ALPHA, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, PRESS_SCALE,
     PRIMARY_FG, PROGRESS_H, PROGRESS_RADIUS, RADIUS_CARD, RADIUS_PANEL, RADIUS_PILL, SPRING_BASE,
     SPRING_MOVE, SPRING_POPOVER, SPRING_QUICK, SPRING_SMOOTH, SWITCH_COMPACT_H,
     SWITCH_COMPACT_HIT_H, SWITCH_COMPACT_KNOB, SWITCH_COMPACT_W, SWITCH_H, SWITCH_KNOB, SWITCH_W,
@@ -20,7 +20,7 @@ pub const CAPTION_BUTTON_WIDTH: f32 = 34.0;
 pub const CAPTION_BUTTON_HEIGHT: f32 = 30.0;
 pub const CAPTION_BUTTON_GAP: f32 = 2.0;
 pub const CAPTION_CAPSULE_PAD: f32 = 3.0;
-pub const CAPTION_TRAILING_INSET: f32 = GAP + CAPTION_CAPSULE_PAD;
+pub const CAPTION_TRAILING_INSET: f32 = 13.0;
 
 pub fn caption_glyph(glyph: CaptionGlyph, color: Color) -> El {
     match glyph {

@@ -235,8 +235,14 @@ mod tests {
         }
 
         assert_eq!(step_index(OnboardingStep::Welcome), 0);
-        assert_eq!(next_step(OnboardingStep::Welcome), Some(OnboardingStep::Account));
-        assert_eq!(prev_step(OnboardingStep::Done), Some(OnboardingStep::Server));
+        assert_eq!(
+            next_step(OnboardingStep::Welcome),
+            Some(OnboardingStep::Account)
+        );
+        assert_eq!(
+            prev_step(OnboardingStep::Done),
+            Some(OnboardingStep::Server)
+        );
         assert_eq!(format_time(0.0), "0:00");
         assert_eq!(format_time(125.0), "2:05");
         assert_eq!(format_time(3661.0), "1:01:01");

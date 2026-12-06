@@ -41,7 +41,10 @@ impl HelloPayload {
         }
         let obj = val.as_object()?;
         let gpu = obj.get("gpu").and_then(Value::as_str).unwrap_or_default();
-        let vendor = obj.get("vendor").and_then(Value::as_str).unwrap_or_default();
+        let vendor = obj
+            .get("vendor")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         match (gpu.is_empty(), vendor.is_empty()) {
             (false, false) => Some(format!("{gpu} ({vendor})")),
             (false, true) => Some(gpu.to_string()),

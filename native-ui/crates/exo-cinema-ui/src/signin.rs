@@ -168,25 +168,21 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         );
     }
 
-    let submit_row = row()
-        .w_full()
-        .gap(10.0)
-        .center_y()
-        .child(
-            el().grow(1.0).child(
-                Btn::primary(
-                    "signin-submit",
-                    if connecting {
-                        "Connecting..."
-                    } else {
-                        "Sign in"
-                    },
-                )
-                .busy(connecting)
-                .on_press(submit_signin)
-                .w_full(),
-            ),
-        );
+    let submit_row = row().w_full().gap(10.0).center_y().child(
+        el().grow(1.0).child(
+            Btn::primary(
+                "signin-submit",
+                if connecting {
+                    "Connecting..."
+                } else {
+                    "Sign in"
+                },
+            )
+            .busy(connecting)
+            .on_press(submit_signin)
+            .w_full(),
+        ),
+    );
 
     form_card = form_card.child(submit_row).child(divider()).child(
         row()
@@ -194,7 +190,11 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
             .justify_between()
             .center_y()
             .gap(12.0)
-            .child(help_link("signin-help-jellyfin", "What is Jellyfin?", "jellyfin"))
+            .child(help_link(
+                "signin-help-jellyfin",
+                "What is Jellyfin?",
+                "jellyfin",
+            ))
             .child(help_link(
                 "signin-help-docs",
                 "Setup guide",

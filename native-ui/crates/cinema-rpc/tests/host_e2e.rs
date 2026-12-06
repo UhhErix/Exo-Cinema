@@ -75,7 +75,8 @@ fn live_host_pipe_roundtrips_hello_ready_viewport_settings_watch_glass_sync_and_
         .unwrap()
         .as_nanos();
     let pipe_name = format!("exo-cinema-e2e-{}-{nonce}", std::process::id());
-    let data_dir = std::env::temp_dir().join(format!("exo-cinema-e2e-{}-{nonce}", std::process::id()));
+    let data_dir =
+        std::env::temp_dir().join(format!("exo-cinema-e2e-{}-{nonce}", std::process::id()));
     std::fs::create_dir_all(&data_dir).expect("create temp data dir");
 
     let host_dir = host_exe.parent().expect("host exe dir");
@@ -195,7 +196,9 @@ fn live_host_pipe_roundtrips_hello_ready_viewport_settings_watch_glass_sync_and_
         .expect("app:profile-get reply");
     assert_eq!(loaded.display_name.as_deref(), Some("E2E Viewer"));
 
-    let logs = client.app_logs(Duration::from_secs(6)).expect("app:logs reply");
+    let logs = client
+        .app_logs(Duration::from_secs(6))
+        .expect("app:logs reply");
     assert!(
         !logs.text.contains("sync: refused"),
         "sync-put should be accepted cleanly without refusal: {}",

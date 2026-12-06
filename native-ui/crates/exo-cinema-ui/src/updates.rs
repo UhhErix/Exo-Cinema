@@ -95,16 +95,11 @@ fn release_section(release: &WhatsNewRelease, first: bool) -> El {
     let mut section = col().w_full().gap(12.0);
     if !first {
         section = section.child(divider()).child(
-            row()
-                .w_full()
-                .pt(4.0)
-                .gap(8.0)
-                .center_y()
-                .child(
-                    text(format!("Version {}", release.version))
-                        .font(type_label())
-                        .color(fg_faint()),
-                ),
+            row().w_full().pt(4.0).gap(8.0).center_y().child(
+                text(format!("Version {}", release.version))
+                    .font(type_label())
+                    .color(fg_faint()),
+            ),
         );
     }
     for item in &release.items {
@@ -146,10 +141,7 @@ fn whats_new_dialog(state: &AppState) -> El {
                                 .gap(8.0)
                                 .center_y()
                                 .child(text("What's New").font(type_title()).color(FG))
-                                .child(status_badge(
-                                    format!("v{latest_version}"),
-                                    BadgeTone::Good,
-                                )),
+                                .child(status_badge(format!("v{latest_version}"), BadgeTone::Good)),
                         )
                         .child(
                             text("Exo Cinema Changelog")
@@ -175,18 +167,14 @@ fn whats_new_dialog(state: &AppState) -> El {
 
     let mut foot_buttons = Vec::new();
     if can_install {
-        foot_buttons.push(
-            Btn::secondary("whats-new-later", "Close").on_press(close_whats_new),
-        );
+        foot_buttons.push(Btn::secondary("whats-new-later", "Close").on_press(close_whats_new));
         foot_buttons.push(
             Btn::primary("whats-new-install", "Install & Restart")
                 .icon(icon_download(14.0, BG))
                 .on_press(start_install),
         );
     } else {
-        foot_buttons.push(
-            Btn::primary("whats-new-continue", "Continue").on_press(close_whats_new),
-        );
+        foot_buttons.push(Btn::primary("whats-new-continue", "Continue").on_press(close_whats_new));
     }
 
     let footer = row()
@@ -299,7 +287,10 @@ fn update_sheet_dialog(state: &AppState) -> El {
                                     .and_then(|c| c.app_logs(Duration::from_secs(2)).ok())
                                     .map(|r| r.text)
                                     .unwrap_or_else(|| {
-                                        format!("Exo Cinema {} update failure log\n", s.app_info.version)
+                                        format!(
+                                            "Exo Cinema {} update failure log\n",
+                                            s.app_info.version
+                                        )
                                     });
                                 tx.copy(text_out);
                                 LOGS_COPIED.with(|c| c.set(true));
@@ -336,16 +327,14 @@ fn update_sheet_dialog(state: &AppState) -> El {
                     .wrap(),
                 );
             }
-            offer.child(
-                row().w_full().justify_end().child(controls(vec![
+            offer.child(row().w_full().justify_end().child(controls(vec![
                     Btn::secondary("update-dismiss", "Not now").on_press(|s: &mut AppState| {
                         s.updates.sheet_open = false;
                     }),
                     Btn::primary("update-install-now", "Install & Restart")
                         .icon(icon_download(14.0, BG))
                         .on_press(start_install),
-                ])),
-            )
+                ])))
         }
     };
 
@@ -380,9 +369,7 @@ fn update_sheet_dialog(state: &AppState) -> El {
                                         .color(FG),
                                 )
                                 .child(
-                                    text("Software Update")
-                                        .font(type_small())
-                                        .color(fg_muted()),
+                                    text("Software Update").font(type_small()).color(fg_muted()),
                                 ),
                         ),
                 )

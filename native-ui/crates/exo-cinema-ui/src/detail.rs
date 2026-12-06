@@ -76,7 +76,9 @@ pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
             .unwrap_or(1)
     };
 
-    let hero = detail_hero(state, &detail, &versions, is_series, &seasons, up_next, scale);
+    let hero = detail_hero(
+        state, &detail, &versions, is_series, &seasons, up_next, scale,
+    );
 
     let mut content = col().w_full().pb(56.0).gap(24.0).child(hero);
 
@@ -96,11 +98,12 @@ pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
             detail.name.clone()
         };
         let show_id = is_series.then(|| detail.id.clone());
-        content = content.child(
-            el().w_full()
-                .px(PAGE_GUTTER + 8.0)
-                .child(versions_panel(&versions, target_play_id, target_title, show_id)),
-        );
+        content = content.child(el().w_full().px(PAGE_GUTTER + 8.0).child(versions_panel(
+            &versions,
+            target_play_id,
+            target_title,
+            show_id,
+        )));
     }
 
     if is_series {
@@ -114,7 +117,11 @@ pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
                 .w_full()
                 .px(PAGE_GUTTER + 8.0)
                 .gap(16.0)
-                .child(seasons_header(&seasons, active_season, season_episodes.len()))
+                .child(seasons_header(
+                    &seasons,
+                    active_season,
+                    season_episodes.len(),
+                ))
                 .child(episodes_list(state, &detail, &season_episodes, scale)),
         );
     }
@@ -180,7 +187,10 @@ fn next_to_watch(videos: &[EpisodeItem]) -> Option<&EpisodeItem> {
     }
 
     if let Some(last_idx) = last_watched_idx
-        && let Some(next) = pool[last_idx + 1..].iter().copied().find(|v| v.watched_at.is_none())
+        && let Some(next) = pool[last_idx + 1..]
+            .iter()
+            .copied()
+            .find(|v| v.watched_at.is_none())
     {
         return Some(next);
     }
@@ -243,7 +253,13 @@ fn detail_hero(
             ],
         );
 
-    let poster_img = resolve_art(state, detail.poster.as_deref(), ArtRoom::Detail, 420.0, scale);
+    let poster_img = resolve_art(
+        state,
+        detail.poster.as_deref(),
+        ArtRoom::Detail,
+        420.0,
+        scale,
+    );
     let poster = art_placeholder_box(
         &detail.name,
         &detail.kind,
@@ -466,17 +482,13 @@ fn detail_hero(
 
     actions = actions.child(watched_btn).child(fav_btn);
 
-    let mut info_col = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(12.0)
-        .child(
-            text(detail.name.clone())
-                .font(TextStyle::new(34.0, 680.0))
-                .color(FG)
-                .w_full()
-                .wrap(),
-        );
+    let mut info_col = col().grow(1.0).min_w(0.0).gap(12.0).child(
+        text(detail.name.clone())
+            .font(TextStyle::new(34.0, 680.0))
+            .color(FG)
+            .w_full()
+            .wrap(),
+    );
 
     if !meta_parts.is_empty() {
         info_col = info_col.child(row().gap(8.0).center_y().flex_wrap().children(meta_parts));
@@ -602,11 +614,7 @@ fn versions_panel(
                 .py(12.0)
                 .justify_between()
                 .center_y()
-                .child(
-                    text("Choose version")
-                        .font(type_section())
-                        .color(FG),
-                )
+                .child(text("Choose version").font(type_section()).color(FG))
                 .child(
                     text(format!("{} available", versions.len()))
                         .font(type_small())
@@ -687,7 +695,14 @@ fn versions_panel(
                 .focusable(true)
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
-                    play_item(s, pid.clone(), true, Some(source_id), th.clone(), sid.clone());
+                    play_item(
+                        s,
+                        pid.clone(),
+                        true,
+                        Some(source_id),
+                        th.clone(),
+                        sid.clone(),
+                    );
                 })
                 .child(
                     col()
@@ -700,8 +715,7 @@ fn versions_panel(
                                 .center_y()
                                 .child(text(name).font(type_control()).color(FG).truncate())
                                 .children(
-                                    v.best
-                                        .then(|| status_badge("Best".into(), BadgeTone::Good)),
+                                    v.best.then(|| status_badge("Best".into(), BadgeTone::Good)),
                                 ),
                         )
                         .child(
@@ -790,7 +804,11 @@ fn episodes_list(
         .map(|(i, ep)| episode_card(state, detail, ep, i, scale))
         .collect();
 
-    col().key("detail-episodes-list").w_full().gap(10.0).children(cards)
+    col()
+        .key("detail-episodes-list")
+        .w_full()
+        .gap(10.0)
+        .children(cards)
 }
 
 fn episode_card(
@@ -869,22 +887,18 @@ fn episode_card(
     let watch_ep_id = ep.id.clone();
     let next_watched = !is_watched;
 
-    let mut text_col = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(5.0)
-        .child(
-            row()
-                .gap(8.0)
-                .center_y()
-                .child(
-                    text(format!("{}. {ep_title}", ep.episode))
-                        .font(type_section())
-                        .color(FG)
-                        .truncate(),
-                )
-                .child(text(code).font(type_mono()).color(fg_faint())),
-        );
+    let mut text_col = col().grow(1.0).min_w(0.0).gap(5.0).child(
+        row()
+            .gap(8.0)
+            .center_y()
+            .child(
+                text(format!("{}. {ep_title}", ep.episode))
+                    .font(type_section())
+                    .color(FG)
+                    .truncate(),
+            )
+            .child(text(code).font(type_mono()).color(fg_faint())),
+    );
 
     if let Some(ref ov) = ep.overview
         && !ov.is_empty()

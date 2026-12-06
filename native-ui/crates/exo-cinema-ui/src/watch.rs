@@ -85,7 +85,10 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             col()
                 .w_full()
                 .gap(12.0)
-                .child(section_title("Continue watching", watch.continue_watching.len()))
+                .child(section_title(
+                    "Continue watching",
+                    watch.continue_watching.len(),
+                ))
                 .child(
                     row()
                         .key("watch-continue-rail")
@@ -147,7 +150,8 @@ fn section_title(title: &str, count: usize) -> El {
 }
 
 fn is_legacy_entry(entry: &WatchEntry) -> bool {
-    entry.id.as_deref().is_none_or(str::is_empty) && entry.show_id.as_deref().is_none_or(str::is_empty)
+    entry.id.as_deref().is_none_or(str::is_empty)
+        && entry.show_id.as_deref().is_none_or(str::is_empty)
 }
 
 fn watchlist_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
@@ -199,39 +203,40 @@ fn watchlist_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
             let remove_title = card.name.clone();
             let remove_kind = card.kind.clone();
             let remove_poster = card.poster.clone();
-            let card_el = el().w(168.0).child(
-                poster_card(state, &card, format!("watch-saved-{i}"), 168.0, scale),
-            ).child(
-                el().pin(Some(10.0), Some(10.0), None, None).child(
-                    IconBtn::secondary(
-                        format!("watch-remove-{i}"),
-                        "Remove from watchlist",
-                        icon_close(11.0, fg_muted()),
-                    )
-                    .size_px(24.0)
-                    .on_press(move |s: &mut AppState| {
-                        toggle_favorite(
-                            s,
-                            remove_id.clone(),
-                            remove_title.clone(),
-                            remove_kind.clone(),
-                            remove_poster.clone(),
-                            false,
-                        );
-                    }),
-                ),
-            );
+            let card_el = el()
+                .w(168.0)
+                .child(poster_card(
+                    state,
+                    &card,
+                    format!("watch-saved-{i}"),
+                    168.0,
+                    scale,
+                ))
+                .child(
+                    el().pin(Some(10.0), Some(10.0), None, None).child(
+                        IconBtn::secondary(
+                            format!("watch-remove-{i}"),
+                            "Remove from watchlist",
+                            icon_close(11.0, fg_muted()),
+                        )
+                        .size_px(24.0)
+                        .on_press(move |s: &mut AppState| {
+                            toggle_favorite(
+                                s,
+                                remove_id.clone(),
+                                remove_title.clone(),
+                                remove_kind.clone(),
+                                remove_poster.clone(),
+                                false,
+                            );
+                        }),
+                    ),
+                );
             cards.push(card_el);
         }
     }
 
-    section = section.child(
-        row()
-            .w_full()
-            .flex_wrap()
-            .gaps(18.0, 14.0)
-            .children(cards),
-    );
+    section = section.child(row().w_full().flex_wrap().gaps(18.0, 14.0).children(cards));
     section
 }
 
@@ -276,11 +281,7 @@ fn legacy_saved_card(entry: &WatchEntry, idx: usize) -> El {
                         .gap(5.0)
                         .center_y()
                         .child(icon_search(12.0, fg_muted()))
-                        .child(
-                            text("Find on server")
-                                .font(type_small())
-                                .color(fg_muted()),
-                        ),
+                        .child(text("Find on server").font(type_small()).color(fg_muted())),
                 ),
         )
 }

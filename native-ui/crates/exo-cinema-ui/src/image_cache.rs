@@ -61,7 +61,7 @@ impl CinemaImageCache {
         let (result_tx, result_rx) = mpsc::channel();
         let noop: Waker = Arc::new(|| {});
         Self {
-            decoder: ImageCache::with_budget(noop, max_bytes.max(1 << 20)),
+            decoder: ImageCache::new(noop),
             waker: None,
             entries: HashMap::new(),
             order: BTreeMap::new(),
@@ -79,7 +79,7 @@ impl CinemaImageCache {
 
     pub fn install_waker(&mut self, waker: Waker) {
         self.waker = Some(waker.clone());
-        self.decoder = ImageCache::with_budget(waker, self.max_bytes);
+        self.decoder = ImageCache::new(waker);
         self.entries.clear();
         self.order.clear();
         self.total_bytes = 0;
@@ -100,7 +100,7 @@ impl CinemaImageCache {
             self.failed.insert(key.to_string(), Instant::now());
             return None;
         }
-        let img = self.decoder.file_capped(path, max_dim, scale);
+        let img = self.decoder.file_scaled(path, max_dim, scale);
         self.insert_image(key.to_string(), img.clone(), room, max_dim, scale);
         Some(img)
     }
@@ -200,7 +200,7 @@ impl CinemaImageCache {
                     .insert(outcome.url.clone(), path.clone());
                 let img = self
                     .decoder
-                    .file_capped(&path, outcome.max_dim, outcome.scale);
+                    .file_scaled(&path, outcome.max_dim, outcome.scale);
                 self.insert_image(
                     outcome.url,
                     img,
@@ -234,7 +234,9 @@ impl CinemaImageCache {
         self.failed.clear();
         self.resolved_paths.clear();
         self.total_bytes = 0;
-        self.decoder.evict_all();
+        if let Some(waker) = self.waker.clone() {
+            self.decoder = ImageCache::new(waker);
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -253,7 +255,6 @@ impl CinemaImageCache {
         self.order.insert(new_tick, key.to_string());
         let entry = self.entries.get_mut(key)?;
         entry.last_used = new_tick;
-        self.decoder.touch(&entry.image);
         Some(entry.image.clone())
     }
 
