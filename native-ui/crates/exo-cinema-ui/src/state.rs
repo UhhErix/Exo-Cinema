@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 pub const WHATS_NEW_JSON: &str = include_str!("../assets/whats-new.json");
 
@@ -90,6 +91,9 @@ pub struct SearchPaletteState {
     pub selected_index: usize,
     pub error: Option<String>,
     pub needs_focus: bool,
+    pub query_generation: u64,
+    pub executed_generation: u64,
+    pub search_due_at: f64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -121,6 +125,7 @@ impl Default for OnboardingState {
 
 #[derive(Clone, Debug, Default)]
 pub struct SyncPreferences {
+    pub theme: String,
     pub material: Option<MaterialMode>,
     pub reduced_motion: bool,
     pub source_mode: Option<SourcePickMode>,
@@ -310,8 +315,12 @@ pub struct AppState {
     pub window_minimized: bool,
     pub game_running: bool,
     pub host_connected: bool,
+    pub host_notice: Option<String>,
     pub tuning_summary: String,
     pub last_heartbeat_at: f64,
+    pub last_progress_at: f64,
+    pub last_now: f64,
+    pub viewport_needs_sample: bool,
     pub rpc: Option<CinemaRpcClient>,
     pub waker: Option<Waker>,
 }
@@ -336,6 +345,7 @@ impl Default for AppState {
             account_sync: AccountSyncStatus::default(),
             profile: ProfileState::default(),
             prefs: SyncPreferences {
+                theme: "black".to_string(),
                 material: Some(MaterialMode::Glass),
                 reduced_motion: false,
                 source_mode: Some(SourcePickMode::Best),
@@ -360,8 +370,12 @@ impl Default for AppState {
             window_minimized: false,
             game_running: false,
             host_connected: false,
+            host_notice: None,
             tuning_summary: String::new(),
             last_heartbeat_at: 0.0,
+            last_progress_at: 0.0,
+            last_now: 0.0,
+            viewport_needs_sample: true,
             rpc: None,
             waker: None,
         }
@@ -371,11 +385,34 @@ impl Default for AppState {
 impl AppState {
     pub fn install_waker(&mut self, waker: Waker) {
         self.image_cache.install_waker(waker.clone());
+        crate::shell::install_unified_waker(waker.clone());
         self.waker = Some(waker);
+    }
+
+    pub fn report_jellyfin_progress(&self) {
+        let Some(item_id) = self.player.item_id.clone() else {
+            return;
+        };
+        if item_id.is_empty() {
+            return;
+        }
+        let Some(rpc) = self.rpc.clone() else {
+            return;
+        };
+        let position = self.player.position;
+        let paused = self.player.paused;
+        std::thread::Builder::new()
+            .name("cinema-jf-progress".into())
+            .spawn(move || {
+                let _ = rpc.jf_progress(&item_id, position, paused, Duration::from_secs(5));
+            })
+            .ok();
     }
 
     pub fn set_rpc(&mut self, client: CinemaRpcClient) {
         self.host_connected = true;
+        self.host_notice = None;
+        self.viewport_needs_sample = true;
         if self.owner_hwnd != 0 {
             let _ = client.send_ready(self.owner_hwnd);
         }
@@ -388,6 +425,7 @@ impl AppState {
     pub fn set_owner_hwnd(&mut self, hwnd: u64) {
         if self.owner_hwnd != hwnd {
             self.owner_hwnd = hwnd;
+            self.viewport_needs_sample = true;
             self.viewport_bridge.reset();
             install_window_hook(hwnd, Arc::clone(&self.viewport_bridge));
         }
@@ -402,6 +440,7 @@ impl AppState {
             self.history.push(self.route.clone());
             self.route = target;
             self.player.active = self.route == Route::Player;
+            self.viewport_needs_sample = true;
             self.sync_video_viewport();
         }
     }
@@ -410,6 +449,7 @@ impl AppState {
         if let Some(prev) = self.history.pop() {
             self.route = prev;
             self.player.active = self.route == Route::Player;
+            self.viewport_needs_sample = true;
             self.sync_video_viewport();
             true
         } else if self.route != Route::Home {
@@ -424,12 +464,21 @@ impl AppState {
 
     pub fn sync_video_viewport(&mut self) {
         self.viewport_bridge.set_playing(self.player.active);
+        if !self.viewport_needs_sample {
+            return;
+        }
+        self.viewport_needs_sample = false;
         let Some(sample) = crate::video_sync::sample_window(self.owner_hwnd) else {
             return;
         };
         self.window_visible = sample.visible;
         self.window_minimized = sample.minimized;
         self.viewport_bridge.publish_sample(sample);
+    }
+
+    pub fn sync_video_viewport_forced(&mut self) {
+        self.viewport_needs_sample = true;
+        self.sync_video_viewport();
     }
 
     pub fn shutdown(&mut self) {
@@ -443,6 +492,7 @@ impl AppState {
         match msg {
             HostMessage::Hello(hello) => {
                 self.host_connected = true;
+                self.host_notice = None;
                 let resolved_info = hello.resolved_app_info().cloned();
                 if let Some(hwnd) = hello.video_hwnd {
                     self.video_hwnd = hwnd;
@@ -506,8 +556,7 @@ impl AppState {
                 }
                 self.player.active = true;
                 self.player.error = None;
-                self.route = Route::Player;
-                self.sync_video_viewport();
+                self.navigate(Route::Player);
             }
             HostMessage::Buffer { wait, slow, link } => {
                 self.player.stats.buffer_wait = wait;
@@ -550,6 +599,11 @@ impl AppState {
                 {
                     let _ = rpc.send_load(url);
                 }
+            }
+            HostMessage::Disconnected {} => {
+                self.host_connected = false;
+                self.host_notice =
+                    Some("Host disconnected. Playback controls are unavailable.".into());
             }
             HostMessage::Reply(_)
             | HostMessage::Value { .. }
@@ -687,8 +741,18 @@ impl AppState {
         match (item.id.as_str(), val) {
             ("material", Some("solid")) => self.prefs.material = Some(MaterialMode::Solid),
             ("material", Some("glass")) => self.prefs.material = Some(MaterialMode::Glass),
-            ("motion", Some("on")) => self.prefs.reduced_motion = true,
-            ("motion", Some("off")) => self.prefs.reduced_motion = false,
+            ("theme", Some(val)) => {
+                self.prefs.theme = val.to_string();
+                exo_kit::set_theme_id(val);
+            }
+            ("motion", Some("on")) => {
+                self.prefs.reduced_motion = true;
+                exo_kit::set_motion_reduced(true);
+            }
+            ("motion", Some("off")) => {
+                self.prefs.reduced_motion = false;
+                exo_kit::set_motion_reduced(false);
+            }
             ("source", Some("ask")) => self.prefs.source_mode = Some(SourcePickMode::Ask),
             ("source", Some("best")) => self.prefs.source_mode = Some(SourcePickMode::Best),
             ("autoplay", Some("on")) => self.prefs.autoplay_next = true,
@@ -1212,5 +1276,28 @@ mod tests {
             }],
         });
         assert_eq!(s.prefs.material_mode(), MaterialMode::Solid);
+        s.apply_host_message(HostMessage::Synced {
+            items: vec![SyncItem {
+                kind: "setting".into(),
+                id: "theme".into(),
+                body: Some(serde_json::json!("ember")),
+            }],
+        });
+        assert_eq!(s.prefs.theme, "ember");
+        assert_eq!(exo_kit::theme().id(), "ember");
+        exo_kit::set_theme_id("black");
+    }
+
+    #[test]
+    fn playing_message_routes_through_navigate_history() {
+        let mut s = AppState::default();
+        s.apply_host_message(HostMessage::Playing {
+            title: Some("Solaris Drift".into()),
+            started: Some(true),
+        });
+        assert_eq!(s.route, Route::Player);
+        assert_eq!(s.history, vec![Route::Home]);
+        assert!(s.go_back());
+        assert_eq!(s.route, Route::Home);
     }
 }

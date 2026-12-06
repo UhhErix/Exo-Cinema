@@ -5,11 +5,11 @@ use exo_kit::{
     BG, BadgeTone, Btn, Chip, ExoScrollBar, FG, ListRow, RADIUS_PANEL, RADIUS_PILL, RADIUS_SMALL,
     SETTINGS_COLUMN_MAX_W, SETTINGS_SIDEBAR_W, SETTINGS_SLIDER_W, SPRING_BASE, SPRING_QUICK,
     Switch, TRANSPARENT, bad, card_border, controls, divider, exo_cinema_app_icon, fg_faint,
-    fg_muted, good, hairline, hover_fill, icon_back, icon_copy, icon_external, icon_info,
-    icon_play, icon_refresh, icon_server, icon_sliders, icon_sparkles, icon_trash, icon_user,
-    list_card, page_card, pressed_fill, progress_bar_fill, selected_fill, slider_control,
-    slider_drag_fraction, slider_range, slider_track, status_badge, type_control, type_label,
-    type_mono, type_page, type_section, type_small, warn,
+    fg_muted, good, hairline, hover_fill, icon_back, icon_check, icon_copy, icon_external,
+    icon_info, icon_play, icon_refresh, icon_server, icon_sliders, icon_sparkles, icon_trash,
+    icon_user, list_card, page_card, pressed_fill, progress_bar_fill, selected_fill,
+    slider_control, slider_drag_fraction, slider_range, slider_track, status_badge, type_control,
+    type_label, type_mono, type_page, type_section, type_small, warn,
 };
 use rune::{Cursor, Cx, El, Phase, ScrollSpec, col, el, row, text};
 use std::cell::RefCell;
@@ -164,6 +164,48 @@ fn nav_item(
 }
 
 fn general_tab(state: &AppState) -> El {
+    let active_theme = state.prefs.theme.clone();
+    let mut theme_rows: Vec<El> = Vec::new();
+    let mut theme_row = row().gap(8.0).center_y();
+    for (idx, theme) in exo_kit::Theme::ALL.iter().enumerate() {
+        let theme_id = theme.id();
+        let is_active = active_theme.eq_ignore_ascii_case(theme_id);
+        let mut swatch = el()
+            .key(format!("theme-swatch-{theme_id}"))
+            .role("button")
+            .label(theme.name().to_string())
+            .checked(is_active)
+            .size(28.0, 28.0)
+            .radius(RADIUS_PILL)
+            .center()
+            .fill(exo_kit::swatch(*theme))
+            .border(
+                if is_active { 2.0 } else { 0.0 },
+                if is_active { FG } else { TRANSPARENT },
+            )
+            .hit()
+            .focusable(true)
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| {
+                s.prefs.theme = theme_id.to_string();
+                exo_kit::set_theme(*theme);
+                send_setting_sync(s, "theme", theme_id);
+            });
+        if is_active {
+            swatch = swatch.child(icon_check(14.0, FG));
+        }
+        theme_row = theme_row.child(swatch);
+        if idx % 6 == 5 || idx == 10 {
+            theme_rows.push(theme_row);
+            theme_row = row().gap(8.0).center_y();
+        }
+    }
+    let theme_control = col().gap(8.0).children(theme_rows);
+    let material_detail = if state.game_running {
+        "Backdrop blur paused while a game is running; Solid uses pure black pills"
+    } else {
+        "Adaptive Glass blurs live video and media; Solid uses pure black pills"
+    };
     let mat = state.prefs.material_mode();
     let src = state.prefs.source_pick_mode();
     let (cache_busy, cache_note) = SETTINGS_UI.with(|c| {
@@ -175,10 +217,14 @@ fn general_tab(state: &AppState) -> El {
         Some("Appearance"),
         None,
         vec![
-            ListRow::new("Material mode")
+            ListRow::new("Theme")
                 .detail(Some(
-                    "Adaptive Glass blurs live video and media; Solid uses pure black pills",
+                    "AMOLED accent theme applied instantly across Exo Cinema",
                 ))
+                .control(theme_control)
+                .build(),
+            ListRow::new("Material mode")
+                .detail(Some(material_detail))
                 .control(controls(vec![
                     Chip::new(
                         "set-mat-glass",
@@ -188,11 +234,13 @@ fn general_tab(state: &AppState) -> El {
                     .on_press_tx(|s: &mut AppState, _tx| {
                         s.prefs.material = Some(MaterialMode::Glass);
                         send_setting_sync(s, "material", "glass");
+                        crate::player::refresh_glass_rects(s);
                     }),
                     Chip::new("set-mat-solid", "Solid", mat == MaterialMode::Solid).on_press_tx(
                         |s: &mut AppState, _tx| {
                             s.prefs.material = Some(MaterialMode::Solid);
                             send_setting_sync(s, "material", "solid");
+                            crate::player::refresh_glass_rects(s);
                         },
                     ),
                 ]))
@@ -207,6 +255,7 @@ fn general_tab(state: &AppState) -> El {
                     )
                     .on_press(|s: &mut AppState| {
                         s.prefs.reduced_motion = !s.prefs.reduced_motion;
+                        exo_kit::set_motion_reduced(s.prefs.reduced_motion);
                         send_setting_sync(
                             s,
                             "motion",
@@ -301,7 +350,7 @@ fn general_tab(state: &AppState) -> El {
                         .icon(icon_trash(13.0, bad()))
                         .busy(cache_busy)
                         .on_press(|s: &mut AppState| {
-                            s.image_cache.clear();
+                            crate::shell::clear_unified_art_cache(s);
                             s.library.cache_bytes = 0;
                             SETTINGS_UI.with(|c| {
                                 let mut l = c.borrow_mut();

@@ -2,12 +2,16 @@
 
 use cinema_rpc::CinemaRpcClient;
 use rune::{Image, ImageCache, ImageId, Waker};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-const FAILED_COOLDOWN: Duration = Duration::from_secs(90);
+const FAILED_COOLDOWN: Duration = Duration::from_secs(60);
+const MAX_RESOLVED_PATHS: usize = 2048;
+const MAX_FAILED: usize = 512;
+const FETCH_QUEUE_CAPACITY: usize = 256;
+const FETCH_WORKERS: usize = 4;
 const DEFAULT_MAX_BYTES: usize = 192 << 20;
 const DEFAULT_MAX_ENTRIES: usize = 384;
 
@@ -32,6 +36,108 @@ struct FetchOutcome {
     max_dim: f32,
     scale: f32,
     path: Option<PathBuf>,
+    generation: u64,
+}
+
+struct FetchJob {
+    url: String,
+    room: ArtRoom,
+    max_dim: f32,
+    scale: f32,
+    generation: u64,
+    client: CinemaRpcClient,
+    result_tx: mpsc::Sender<FetchOutcome>,
+    waker: Option<Waker>,
+}
+
+struct FetchQueueInner {
+    jobs: VecDeque<FetchJob>,
+    queued: HashSet<String>,
+    generation: u64,
+}
+
+struct FetchQueue {
+    inner: Mutex<FetchQueueInner>,
+    cond: Condvar,
+    capacity: usize,
+}
+
+impl FetchQueue {
+    fn new(capacity: usize) -> Self {
+        Self {
+            inner: Mutex::new(FetchQueueInner {
+                jobs: VecDeque::new(),
+                queued: HashSet::new(),
+                generation: 0,
+            }),
+            cond: Condvar::new(),
+            capacity: capacity.max(1),
+        }
+    }
+
+    fn push(&self, job: FetchJob) -> bool {
+        let Ok(mut inner) = self.inner.lock() else {
+            return false;
+        };
+        if inner.jobs.len() >= self.capacity || inner.queued.contains(&job.url) {
+            return false;
+        }
+        inner.queued.insert(job.url.clone());
+        inner.jobs.push_back(job);
+        self.cond.notify_one();
+        true
+    }
+
+    fn clear(&self) {
+        if let Ok(mut inner) = self.inner.lock() {
+            inner.jobs.clear();
+            inner.queued.clear();
+            inner.generation = inner.generation.wrapping_add(1);
+            self.cond.notify_all();
+        }
+    }
+
+    fn run(&self) {
+        loop {
+            let job = {
+                let Ok(mut inner) = self.inner.lock() else {
+                    return;
+                };
+                loop {
+                    if let Some(job) = inner.jobs.pop_front() {
+                        inner.queued.remove(&job.url);
+                        if job.generation == inner.generation {
+                            break job;
+                        }
+                        continue;
+                    }
+                    let Ok(guard) = self.cond.wait(inner) else {
+                        return;
+                    };
+                    inner = guard;
+                }
+            };
+            let generation = job.generation;
+            let path = job
+                .client
+                .jf_art_fetch(&job.url, Duration::from_secs(12))
+                .ok()
+                .and_then(|r| r.path)
+                .map(PathBuf::from)
+                .filter(|p| p.is_file());
+            let _ = job.result_tx.send(FetchOutcome {
+                url: job.url,
+                room: job.room,
+                max_dim: job.max_dim,
+                scale: job.scale,
+                path,
+                generation,
+            });
+            if let Some(wake) = job.waker {
+                wake();
+            }
+        }
+    }
 }
 
 pub struct CinemaImageCache {
@@ -44,6 +150,9 @@ pub struct CinemaImageCache {
     resolved_paths: HashMap<String, PathBuf>,
     result_tx: mpsc::Sender<FetchOutcome>,
     result_rx: mpsc::Receiver<FetchOutcome>,
+    queue: Option<Arc<FetchQueue>>,
+    generation: u64,
+    waker_installed: bool,
     total_bytes: usize,
     max_bytes: usize,
     max_entries: usize,
@@ -70,6 +179,9 @@ impl CinemaImageCache {
             resolved_paths: HashMap::new(),
             result_tx,
             result_rx,
+            queue: None,
+            generation: 0,
+            waker_installed: false,
             total_bytes: 0,
             max_bytes: max_bytes.max(1 << 20),
             max_entries: max_entries.max(8),
@@ -79,10 +191,54 @@ impl CinemaImageCache {
 
     pub fn install_waker(&mut self, waker: Waker) {
         self.waker = Some(waker.clone());
+        self.waker_installed = true;
         self.decoder = ImageCache::new(waker);
         self.entries.clear();
         self.order.clear();
         self.total_bytes = 0;
+    }
+
+    pub fn ensure_waker(&mut self, waker: Waker) {
+        if !self.waker_installed {
+            self.install_waker(waker);
+        }
+    }
+
+    fn ensure_workers(&mut self) -> Option<Arc<FetchQueue>> {
+        if let Some(ref queue) = self.queue {
+            return Some(Arc::clone(queue));
+        }
+        let queue = Arc::new(FetchQueue::new(FETCH_QUEUE_CAPACITY));
+        for index in 0..FETCH_WORKERS {
+            let worker_queue = Arc::clone(&queue);
+            std::thread::Builder::new()
+                .name(format!("cinema-art-worker-{index}"))
+                .spawn(move || worker_queue.run())
+                .ok()?;
+        }
+        self.queue = Some(Arc::clone(&queue));
+        Some(queue)
+    }
+
+    fn trim_resolved_paths(&mut self) {
+        while self.resolved_paths.len() > MAX_RESOLVED_PATHS {
+            let Some(key) = self.resolved_paths.keys().next().cloned() else {
+                break;
+            };
+            self.resolved_paths.remove(&key);
+        }
+    }
+
+    fn trim_failed(&mut self) {
+        let now = Instant::now();
+        self.failed
+            .retain(|_, failed_at| now.duration_since(*failed_at) < FAILED_COOLDOWN);
+        while self.failed.len() > MAX_FAILED {
+            let Some(key) = self.failed.keys().next().cloned() else {
+                break;
+            };
+            self.failed.remove(&key);
+        }
     }
 
     pub fn load_local_file(
@@ -98,6 +254,7 @@ impl CinemaImageCache {
         }
         if !path.is_file() {
             self.failed.insert(key.to_string(), Instant::now());
+            self.trim_failed();
             return None;
         }
         let img = self.decoder.file_scaled(path, max_dim, scale);
@@ -148,6 +305,7 @@ impl CinemaImageCache {
         if local_candidate.is_absolute() && local_candidate.is_file() {
             self.resolved_paths
                 .insert(url.to_string(), local_candidate.clone());
+            self.trim_resolved_paths();
             return self.load_local_file(url, &local_candidate, room, max_dim, scale);
         }
         if let Some(failed_at) = self.failed.get(url)
@@ -159,31 +317,21 @@ impl CinemaImageCache {
             return None;
         }
         let client = rpc?.clone();
+        let queue = self.ensure_workers()?;
+        let pushed = queue.push(FetchJob {
+            url: url.to_string(),
+            room,
+            max_dim,
+            scale,
+            generation: self.generation,
+            client,
+            result_tx: self.result_tx.clone(),
+            waker: self.waker.clone(),
+        });
+        if !pushed {
+            return None;
+        }
         self.in_flight.insert(url.to_string());
-        let tx = self.result_tx.clone();
-        let waker = self.waker.clone();
-        let url_owned = url.to_string();
-        std::thread::Builder::new()
-            .name("cinema-art-fetch".into())
-            .spawn(move || {
-                let path = client
-                    .jf_art_fetch(&url_owned, Duration::from_secs(12))
-                    .ok()
-                    .and_then(|r| r.path)
-                    .map(PathBuf::from)
-                    .filter(|p| p.is_file());
-                let _ = tx.send(FetchOutcome {
-                    url: url_owned,
-                    room,
-                    max_dim,
-                    scale,
-                    path,
-                });
-                if let Some(wake) = waker {
-                    wake();
-                }
-            })
-            .ok()?;
         None
     }
 
@@ -195,9 +343,13 @@ impl CinemaImageCache {
         let mut changed = false;
         while let Ok(outcome) = self.result_rx.try_recv() {
             self.in_flight.remove(&outcome.url);
+            if outcome.generation != self.generation {
+                continue;
+            }
             if let Some(path) = outcome.path {
                 self.resolved_paths
                     .insert(outcome.url.clone(), path.clone());
+                self.trim_resolved_paths();
                 let img = self
                     .decoder
                     .file_scaled(&path, outcome.max_dim, outcome.scale);
@@ -211,6 +363,7 @@ impl CinemaImageCache {
                 changed = true;
             } else {
                 self.failed.insert(outcome.url, Instant::now());
+                self.trim_failed();
             }
         }
         changed
@@ -229,6 +382,11 @@ impl CinemaImageCache {
     }
 
     pub fn clear(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        if let Some(ref queue) = self.queue {
+            queue.clear();
+        }
+        self.in_flight.clear();
         self.entries.clear();
         self.order.clear();
         self.failed.clear();
@@ -341,5 +499,24 @@ mod tests {
         );
         assert!(res.is_none());
         assert!(cache.is_empty());
+    }
+
+    #[test]
+    fn resolved_and_failed_collections_stay_bounded() {
+        let mut cache = CinemaImageCache::default();
+        for index in 0..2100 {
+            cache
+                .resolved_paths
+                .insert(format!("resolved-{index}"), PathBuf::from("x.jpg"));
+        }
+        cache.trim_resolved_paths();
+        assert!(cache.resolved_paths.len() <= 2048);
+        for index in 0..600 {
+            cache
+                .failed
+                .insert(format!("failed-{index}"), Instant::now());
+        }
+        cache.trim_failed();
+        assert!(cache.failed.len() <= 512);
     }
 }

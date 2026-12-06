@@ -62,6 +62,7 @@ struct BridgeState {
     tracker: ViewportTracker,
     playing: bool,
     pending: Option<ViewportRect>,
+    last_sample: Option<WindowSample>,
     closed: bool,
 }
 
@@ -78,6 +79,7 @@ impl ViewportBridge {
                 tracker: ViewportTracker::default(),
                 playing: false,
                 pending: None,
+                last_sample: None,
                 closed: false,
             }),
             wake: Condvar::new(),
@@ -93,12 +95,22 @@ impl ViewportBridge {
         if let Ok(mut st) = self.state.lock() {
             st.rpc = rpc;
             st.tracker.reset();
+            self.wake.notify_one();
         }
     }
 
     pub fn set_playing(&self, playing: bool) {
         if let Ok(mut st) = self.state.lock() {
+            if st.playing == playing {
+                return;
+            }
             st.playing = playing;
+            if let Some(sample) = st.last_sample
+                && let Some(vp) = st.tracker.diff(sample.into_viewport(playing))
+            {
+                st.pending = Some(vp);
+                self.wake.notify_one();
+            }
         }
     }
 
@@ -112,6 +124,7 @@ impl ViewportBridge {
         let Ok(mut st) = self.state.lock() else {
             return;
         };
+        st.last_sample = Some(sample);
         let next = sample.into_viewport(st.playing);
         if let Some(vp) = st.tracker.diff(next) {
             st.pending = Some(vp);
@@ -134,7 +147,7 @@ impl ViewportBridge {
                 let Ok(mut st) = self.state.lock() else {
                     return;
                 };
-                while st.pending.is_none() && !st.closed {
+                while (st.pending.is_none() || st.rpc.is_none()) && !st.closed {
                     let Ok(guard) = self.wake.wait(st) else {
                         return;
                     };

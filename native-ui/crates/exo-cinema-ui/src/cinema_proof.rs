@@ -180,6 +180,53 @@ mod tests {
     }
 
     #[test]
+    fn idle_poll_hides_osd_without_pointer_and_heartbeat_arms_at_one_hertz() {
+        let mut state = AppState {
+            route: Route::Player,
+            ..Default::default()
+        };
+        state.player.osd_visible = true;
+        state.player.osd_last_activity = 10.0;
+        state.player.paused = false;
+        assert!(!crate::player::hide_osd_if_idle(&mut state, 12.4));
+        assert!(state.player.osd_visible);
+        assert!(crate::player::hide_osd_if_idle(&mut state, 12.6));
+        assert!(!state.player.osd_visible);
+        assert!(!crate::heartbeat_due(10.0, 10.9));
+        assert!(crate::heartbeat_due(10.0, 11.0));
+        assert!(crate::should_arm_heartbeat(true));
+        assert!(!crate::should_arm_heartbeat(false));
+    }
+
+    #[test]
+    fn glass_priority_caps_rects_with_controls_first() {
+        let mut state = AppState {
+            route: Route::Player,
+            ..Default::default()
+        };
+        state.player.osd_visible = true;
+        for index in 0..9 {
+            let slot: &'static str = Box::leak(format!("slot-{index}").into_boxed_str());
+            crate::player::report_glass_slot(
+                &mut state,
+                slot,
+                GlassSurfaceKind::Pill,
+                [10.0 + index as f32 * 10.0, 10.0, 40.0, 30.0],
+                12.0,
+            );
+        }
+        crate::player::report_glass_slot(
+            &mut state,
+            "controls",
+            GlassSurfaceKind::Pill,
+            [500.0, 700.0, 200.0, 40.0],
+            20.0,
+        );
+        assert_eq!(state.player.glass_rects.len(), 8);
+        assert_eq!(state.player.glass_rects[0].x, 500.0);
+    }
+
+    #[test]
     fn whats_new_json_has_v2_0_0_release_schema() {
         let releases = load_whats_new_releases();
         assert!(!releases.is_empty());

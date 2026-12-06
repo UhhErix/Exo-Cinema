@@ -72,27 +72,65 @@ fn parse_cli_args() -> CliArgs {
 }
 
 fn setup_state(s: &mut AppState, waker: Waker) {
+    exo_kit::set_theme_id(&s.prefs.theme);
+    exo_kit::set_motion_reduced(s.prefs.reduced_motion);
     s.install_waker(waker);
 }
 
+pub(crate) fn heartbeat_due(last_heartbeat_at: f64, now: f64) -> bool {
+    now - last_heartbeat_at >= 1.0
+}
+
+pub(crate) fn should_arm_heartbeat(has_rpc: bool) -> bool {
+    has_rpc
+}
+
 fn poll_state(s: &mut AppState, now: f64, tx: &mut Tx) -> bool {
+    s.last_now = now;
     let mut changed = false;
     if s.search.open && s.search.needs_focus {
         s.search.needs_focus = false;
         tx.focus("search-palette-input", false);
         changed = true;
     }
-    if s.image_cache.poll() {
+    if crate::shell::execute_due_search(s, now) {
         changed = true;
     }
-    if s.owner_hwnd != 0 {
-        s.sync_video_viewport();
+    if crate::shell::poll_unified_image_cache() {
+        changed = true;
     }
-    if s.rpc.is_some() && now - s.last_heartbeat_at >= 1.0 {
-        s.last_heartbeat_at = now;
-        if let Some(ref rpc) = s.rpc {
-            let _ = rpc.send_heartbeat();
+    if s.route == Route::Player && crate::player::hide_osd_if_idle(s, now) {
+        changed = true;
+    }
+    if s.route == Route::Player {
+        crate::player::rearm_osd_if_visible(s, tx, now);
+    }
+    if s.rpc.is_some() {
+        if should_arm_heartbeat(true) {
+            tx.wake_after(Duration::from_secs(1));
         }
+        if heartbeat_due(s.last_heartbeat_at, now) {
+            s.last_heartbeat_at = now;
+            if let Some(ref rpc) = s.rpc {
+                let _ = rpc.send_heartbeat();
+            }
+        }
+        if let Some(ref rpc) = s.rpc
+            && s.host_connected
+            && !rpc.is_connected()
+        {
+            s.host_connected = false;
+            s.host_notice = Some("Host disconnected. Playback controls are unavailable.".into());
+            changed = true;
+        }
+    }
+    if s.route == Route::Player
+        && s.player.active
+        && !s.player.paused
+        && now - s.last_progress_at >= 10.0
+    {
+        s.last_progress_at = now;
+        s.report_jellyfin_progress();
     }
     changed
 }
@@ -196,11 +234,11 @@ fn main() {
         })
         .on_focus(|s, focused, _| {
             s.window_focused = focused;
-            s.sync_video_viewport();
+            crate::player::refresh_glass_rects(s);
         })
         .on_visibility(|s, visible, _| {
             s.window_visible = visible;
-            s.sync_video_viewport();
+            crate::player::refresh_glass_rects(s);
         })
         .on_close(|s, _| {
             s.shutdown();
