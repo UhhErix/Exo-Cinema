@@ -376,7 +376,10 @@ pub(crate) fn effective_signin_status(state: &AppState) -> (bool, Option<String>
     {
         return (
             guard.signin_connecting || state.signin.connecting,
-            guard.signin_error.clone().or_else(|| state.signin.error.clone()),
+            guard
+                .signin_error
+                .clone()
+                .or_else(|| state.signin.error.clone()),
         );
     }
     (state.signin.connecting, state.signin.error.clone())
@@ -514,11 +517,7 @@ pub(crate) fn open_detail(state: &mut AppState, id: String, season: Option<i32>)
         state.library.selected_season = s;
     }
     if let Some(card) = find_catalog_card(state, &id) {
-        let same_detail = state
-            .library
-            .detail
-            .as_ref()
-            .is_some_and(|d| d.id == id);
+        let same_detail = state.library.detail.as_ref().is_some_and(|d| d.id == id);
         if !same_detail {
             state.library.detail = Some(TitleDetail {
                 id: card.id.clone(),
@@ -815,9 +814,7 @@ pub(crate) fn trigger_search(state: &mut AppState, query: String) {
                     || c.genres
                         .iter()
                         .any(|g| g.to_ascii_lowercase().contains(&needle))
-                    || c.year
-                        .as_deref()
-                        .is_some_and(|y| y.contains(&needle))
+                    || c.year.as_deref().is_some_and(|y| y.contains(&needle))
             })
             .collect();
         matches.sort_by(|a, b| a.name.cmp(&b.name));
@@ -1039,9 +1036,7 @@ pub(crate) fn title_accent_tint(seed: &str) -> Color {
         h ^= b as u32;
         h = h.wrapping_mul(16777619);
     }
-    let palette = [
-        0x111a28, 0x161426, 0x0e1d1c, 0x1d1614, 0x111924, 0x191522,
-    ];
+    let palette = [0x111a28, 0x161426, 0x0e1d1c, 0x1d1614, 0x111924, 0x191522];
     hex(palette[(h as usize) % palette.len()], 1.0)
 }
 
@@ -1308,9 +1303,7 @@ pub(crate) fn wide_watch_card(
     } else if let (Some(s), Some(e)) = (entry.season, entry.episode) {
         let mut parts = vec![episode_code(s, e)];
         if let Some(tail) = ep_tail {
-            let cleaned = tail
-                .trim_start_matches(&episode_code(s, e))
-                .trim();
+            let cleaned = tail.trim_start_matches(&episode_code(s, e)).trim();
             if !cleaned.is_empty() {
                 parts.push(cleaned.to_string());
             }
@@ -1433,15 +1426,11 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                 .child(el().w_full().grow(1.0).min_h(0.0).child(content)),
         );
 
-    if !is_player
-        && let Some(banner) = update_banner(state)
-    {
+    if !is_player && let Some(banner) = update_banner(state) {
         root = root.child(banner);
     }
 
-    if !is_player
-        && let Some(toast_el) = toast_overlay()
-    {
+    if !is_player && let Some(toast_el) = toast_overlay() {
         root = root.child(toast_el);
     }
 
@@ -1475,15 +1464,11 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
         let mut left_row = row().gap(8.0).center_y();
         if matches!(state.route, Route::Settings | Route::Profile) {
             left_row = left_row.child(
-                IconBtn::secondary(
-                    "nav-back",
-                    "Back",
-                    icon_back(15.0, FG),
-                )
-                .size_px(36.0)
-                .on_press(|s: &mut AppState| {
-                    s.go_back();
-                }),
+                IconBtn::secondary("nav-back", "Back", icon_back(15.0, FG))
+                    .size_px(36.0)
+                    .on_press(|s: &mut AppState| {
+                        s.go_back();
+                    }),
             );
         }
         let search_pill = row()
@@ -1618,15 +1603,11 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
     if !minimal {
         if has_update {
             tools = tools.child(
-                IconBtn::quiet(
-                    "nav-updates",
-                    "What's New",
-                    icon_sparkles(15.0, accent()),
-                )
-                .size_px(30.0)
-                .on_press(|s: &mut AppState| {
-                    s.updates.sheet_open = true;
-                }),
+                IconBtn::quiet("nav-updates", "What's New", icon_sparkles(15.0, accent()))
+                    .size_px(30.0)
+                    .on_press(|s: &mut AppState| {
+                        s.updates.sheet_open = true;
+                    }),
             );
         }
         tools = tools
@@ -1660,11 +1641,7 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
                     .press_scale(0.95)
                     .motion(SPRING_QUICK)
                     .on_press(|s: &mut AppState| s.navigate(Route::Profile))
-                    .child(
-                        text(initials)
-                            .font(TextStyle::new(11.0, 650.0))
-                            .color(FG),
-                    ),
+                    .child(text(initials).font(TextStyle::new(11.0, 650.0)).color(FG)),
             );
     }
 
@@ -1771,7 +1748,11 @@ fn toast_overlay() -> Option<El> {
                     .child(
                         text(notice.message)
                             .font(type_control())
-                            .color(if notice.is_error { bad() } else { fg_secondary() })
+                            .color(if notice.is_error {
+                                bad()
+                            } else {
+                                fg_secondary()
+                            })
                             .grow(1.0)
                             .min_w(0.0)
                             .wrap(),

@@ -21,7 +21,7 @@ mod video_sync;
 mod watch;
 
 use crate::state::{AppState, Route};
-use exo_kit::{EXO_GLASS_POLICY, EXO_MAX_BACKDROP_BLURS, FONT_FAMILIES, FONTS, exo_titlebar};
+use exo_kit::{FONT_FAMILIES, FONTS, exo_titlebar};
 use rune::{App, AppSpec, Key, KeyEvent, Tx, Waker, WindowOptions};
 use std::sync::Arc;
 use std::time::Duration;
@@ -148,6 +148,7 @@ fn main() {
             .iter()
             .any(|a| a == "--snap" || a == "--tree" || a == "--script" || a == "--headless");
 
+    exo_kit::install_embedded_fonts();
     let mut spec = AppSpec::new(
         "Exo Cinema",
         (1280.0, 800.0),
@@ -170,9 +171,7 @@ fn main() {
     let mut app = App::new(spec)
         .args(cli.passthrough)
         .window_options(window_options)
-        .titlebar(exo_titlebar())
-        .glass(EXO_GLASS_POLICY)
-        .max_backdrop_blurs(EXO_MAX_BACKDROP_BLURS);
+        .titlebar(exo_titlebar());
 
     if let Some(screen) = cli.screen {
         app = app.init(move || AppState::demo_fixture(&screen));

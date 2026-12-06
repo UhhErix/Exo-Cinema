@@ -510,7 +510,11 @@ pub fn interactive_field(
         box_row = box_row.child(
             IconBtn::quiet(
                 format!("{key}-reveal"),
-                if revealed { "Hide password" } else { "Show password" },
+                if revealed {
+                    "Hide password"
+                } else {
+                    "Show password"
+                },
                 if revealed {
                     icon_eye_off(14.0, fg_muted())
                 } else {
@@ -647,24 +651,26 @@ fn trigger_sync_now(state: &mut AppState) {
         return;
     };
     let waker = state.waker.clone();
-    std::thread::spawn(move || match client.app_account_sync_now(Duration::from_secs(12)) {
-        Ok(status) => push_event(
-            AccountAsyncEvent::SyncDone {
-                status: Some(status),
-                note: "Account synced.".into(),
-                is_err: false,
-            },
-            waker,
-        ),
-        Err(err) => push_event(
-            AccountAsyncEvent::SyncDone {
-                status: None,
-                note: err.to_string(),
-                is_err: true,
-            },
-            waker,
-        ),
-    });
+    std::thread::spawn(
+        move || match client.app_account_sync_now(Duration::from_secs(12)) {
+            Ok(status) => push_event(
+                AccountAsyncEvent::SyncDone {
+                    status: Some(status),
+                    note: "Account synced.".into(),
+                    is_err: false,
+                },
+                waker,
+            ),
+            Err(err) => push_event(
+                AccountAsyncEvent::SyncDone {
+                    status: None,
+                    note: err.to_string(),
+                    is_err: true,
+                },
+                waker,
+            ),
+        },
+    );
 }
 
 fn fetch_devices(state: &mut AppState) {
@@ -699,18 +705,23 @@ fn fetch_devices(state: &mut AppState) {
         return;
     };
     let waker = state.waker.clone();
-    std::thread::spawn(move || match client.app_account_sessions(Duration::from_secs(10)) {
-        Ok(val) => push_event(AccountAsyncEvent::DevicesDone(parse_sessions_value(&val)), waker),
-        Err(err) => push_event(
-            AccountAsyncEvent::ActionNote {
-                note: err.to_string(),
-                is_err: true,
-                signed_out: false,
-                recovery_code: None,
-            },
-            waker,
-        ),
-    });
+    std::thread::spawn(
+        move || match client.app_account_sessions(Duration::from_secs(10)) {
+            Ok(val) => push_event(
+                AccountAsyncEvent::DevicesDone(parse_sessions_value(&val)),
+                waker,
+            ),
+            Err(err) => push_event(
+                AccountAsyncEvent::ActionNote {
+                    note: err.to_string(),
+                    is_err: true,
+                    signed_out: false,
+                    recovery_code: None,
+                },
+                waker,
+            ),
+        },
+    );
 }
 
 fn revoke_device(state: &mut AppState, device_id: String) {
@@ -840,8 +851,8 @@ fn submit_new_recovery_code(state: &mut AppState) {
         return;
     };
     let waker = state.waker.clone();
-    std::thread::spawn(move || {
-        match client.app_account_recovery(&pw, Duration::from_secs(12)) {
+    std::thread::spawn(
+        move || match client.app_account_recovery(&pw, Duration::from_secs(12)) {
             Ok(out) => push_event(
                 AccountAsyncEvent::ActionNote {
                     note: out
@@ -863,8 +874,8 @@ fn submit_new_recovery_code(state: &mut AppState) {
                 },
                 waker,
             ),
-        }
-    });
+        },
+    );
 }
 
 fn trigger_export(state: &mut AppState) {
@@ -882,33 +893,36 @@ fn trigger_export(state: &mut AppState) {
         return;
     };
     let waker = state.waker.clone();
-    std::thread::spawn(move || match client.app_account_export(Duration::from_secs(20)) {
-        Ok(res) => {
-            let note = if res.cancelled {
-                "Export cancelled.".into()
-            } else {
-                res.message.unwrap_or_else(|| "Account data exported.".into())
-            };
-            push_event(
+    std::thread::spawn(
+        move || match client.app_account_export(Duration::from_secs(20)) {
+            Ok(res) => {
+                let note = if res.cancelled {
+                    "Export cancelled.".into()
+                } else {
+                    res.message
+                        .unwrap_or_else(|| "Account data exported.".into())
+                };
+                push_event(
+                    AccountAsyncEvent::ActionNote {
+                        note,
+                        is_err: !res.ok && !res.cancelled,
+                        signed_out: false,
+                        recovery_code: None,
+                    },
+                    waker,
+                );
+            }
+            Err(err) => push_event(
                 AccountAsyncEvent::ActionNote {
-                    note,
-                    is_err: !res.ok && !res.cancelled,
+                    note: err.to_string(),
+                    is_err: true,
                     signed_out: false,
                     recovery_code: None,
                 },
                 waker,
-            );
-        }
-        Err(err) => push_event(
-            AccountAsyncEvent::ActionNote {
-                note: err.to_string(),
-                is_err: true,
-                signed_out: false,
-                recovery_code: None,
-            },
-            waker,
-        ),
-    });
+            ),
+        },
+    );
 }
 
 fn trigger_signout(state: &mut AppState) {
@@ -930,26 +944,28 @@ fn trigger_signout(state: &mut AppState) {
         return;
     };
     let waker = state.waker.clone();
-    std::thread::spawn(move || match client.app_account_signout(Duration::from_secs(10)) {
-        Ok(_) => push_event(
-            AccountAsyncEvent::ActionNote {
-                note: "Signed out of Exo Account.".into(),
-                is_err: false,
-                signed_out: true,
-                recovery_code: None,
-            },
-            waker,
-        ),
-        Err(err) => push_event(
-            AccountAsyncEvent::ActionNote {
-                note: err.to_string(),
-                is_err: true,
-                signed_out: false,
-                recovery_code: None,
-            },
-            waker,
-        ),
-    });
+    std::thread::spawn(
+        move || match client.app_account_signout(Duration::from_secs(10)) {
+            Ok(_) => push_event(
+                AccountAsyncEvent::ActionNote {
+                    note: "Signed out of Exo Account.".into(),
+                    is_err: false,
+                    signed_out: true,
+                    recovery_code: None,
+                },
+                waker,
+            ),
+            Err(err) => push_event(
+                AccountAsyncEvent::ActionNote {
+                    note: err.to_string(),
+                    is_err: true,
+                    signed_out: false,
+                    recovery_code: None,
+                },
+                waker,
+            ),
+        },
+    );
 }
 
 fn submit_delete_account(state: &mut AppState) {
@@ -979,29 +995,31 @@ fn submit_delete_account(state: &mut AppState) {
         return;
     };
     let waker = state.waker.clone();
-    std::thread::spawn(move || match client.app_account_delete(&pw, Duration::from_secs(12)) {
-        Ok(out) => push_event(
-            AccountAsyncEvent::ActionNote {
-                note: out
-                    .message
-                    .or(out.error)
-                    .unwrap_or_else(|| "Account deleted.".into()),
-                is_err: !out.ok,
-                signed_out: out.ok,
-                recovery_code: None,
-            },
-            waker,
-        ),
-        Err(err) => push_event(
-            AccountAsyncEvent::ActionNote {
-                note: err.to_string(),
-                is_err: true,
-                signed_out: false,
-                recovery_code: None,
-            },
-            waker,
-        ),
-    });
+    std::thread::spawn(
+        move || match client.app_account_delete(&pw, Duration::from_secs(12)) {
+            Ok(out) => push_event(
+                AccountAsyncEvent::ActionNote {
+                    note: out
+                        .message
+                        .or(out.error)
+                        .unwrap_or_else(|| "Account deleted.".into()),
+                    is_err: !out.ok,
+                    signed_out: out.ok,
+                    recovery_code: None,
+                },
+                waker,
+            ),
+            Err(err) => push_event(
+                AccountAsyncEvent::ActionNote {
+                    note: err.to_string(),
+                    is_err: true,
+                    signed_out: false,
+                    recovery_code: None,
+                },
+                waker,
+            ),
+        },
+    );
 }
 
 fn recovery_code_card(ui: &AccountUiState) -> El {
@@ -1093,15 +1111,18 @@ fn signed_out_card(ui: &AccountUiState) -> El {
         .gap(8.0)
         .flex_wrap()
         .child(
-            Chip::new("acct-mode-signin", "Sign in", ui.screen == AuthScreen::SignIn).on_press(
-                |_: &mut AppState| {
-                    ACCOUNT_UI.with(|c| {
-                        let mut l = c.borrow_mut();
-                        l.screen = AuthScreen::SignIn;
-                        l.error = None;
-                    });
-                },
-            ),
+            Chip::new(
+                "acct-mode-signin",
+                "Sign in",
+                ui.screen == AuthScreen::SignIn,
+            )
+            .on_press(|_: &mut AppState| {
+                ACCOUNT_UI.with(|c| {
+                    let mut l = c.borrow_mut();
+                    l.screen = AuthScreen::SignIn;
+                    l.error = None;
+                });
+            }),
         )
         .child(
             Chip::new(
@@ -1208,16 +1229,8 @@ fn signed_out_card(ui: &AccountUiState) -> El {
 }
 
 fn signed_in_sections(state: &AppState, ui: &AccountUiState) -> El {
-    let email = state
-        .exo_account
-        .email
-        .as_deref()
-        .unwrap_or("Signed in");
-    let sync_state = state
-        .account_sync
-        .state
-        .as_deref()
-        .unwrap_or("Synced");
+    let email = state.exo_account.email.as_deref().unwrap_or("Signed in");
+    let sync_state = state.account_sync.state.as_deref().unwrap_or("Synced");
     let sync_tone = if state.account_sync.error.is_some() {
         BadgeTone::Bad
     } else {
@@ -1486,7 +1499,9 @@ fn signed_in_sections(state: &AppState, ui: &AccountUiState) -> El {
             .control(signout_ctrl)
             .build(),
         ListRow::new("Delete account")
-            .detail(Some("Permanently remove your Exo account and cloud sync data"))
+            .detail(Some(
+                "Permanently remove your Exo account and cloud sync data",
+            ))
             .icon(icon_trash(16.0, bad()))
             .control(
                 Btn::danger(
@@ -1585,11 +1600,7 @@ pub fn onboarding_account_view(state: &AppState) -> El {
         return recovery_code_card(&merged);
     }
     if state.exo_account.signed_in {
-        let email = state
-            .exo_account
-            .email
-            .as_deref()
-            .unwrap_or("Signed in");
+        let email = state.exo_account.email.as_deref().unwrap_or("Signed in");
         return list_card(
             Some("Exo Account Connected"),
             Some(status_badge("Signed in".into(), BadgeTone::Good)),

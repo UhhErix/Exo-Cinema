@@ -29,12 +29,7 @@ fn reading_row(label: &'static str, value: String) -> El {
         .gap(12.0)
         .justify_between()
         .center_y()
-        .child(
-            text(label)
-                .font(type_label())
-                .color(fg_faint())
-                .min_w(94.0),
-        )
+        .child(text(label).font(type_label()).color(fg_faint()).min_w(94.0))
         .child(
             text(value)
                 .font(type_mono())
@@ -105,7 +100,10 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
 
     let read_ahead = (state.player.buffered - state.player.position).max(0.0);
     let cache_line = if stats.cache_speed_mbps > 0.0 {
-        format!("{read_ahead:.1} s ahead · {:.1} Mbps", stats.cache_speed_mbps)
+        format!(
+            "{read_ahead:.1} s ahead · {:.1} Mbps",
+            stats.cache_speed_mbps
+        )
     } else {
         format!("{read_ahead:.1} s ahead")
     };
@@ -215,14 +213,11 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
 
     if stats.buffer_slow {
         panel = panel.child(
-            el().w_full()
-                .px(16.0)
-                .pb(12.0)
-                .child(
-                    text("Slow link detected · buffering ahead")
-                        .font(type_small())
-                        .color(warn()),
-                ),
+            el().w_full().px(16.0).pb(12.0).child(
+                text("Slow link detected · buffering ahead")
+                    .font(type_small())
+                    .color(warn()),
+            ),
         );
     }
 

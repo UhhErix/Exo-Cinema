@@ -5,16 +5,14 @@ use cinema_rpc::GlassRect;
 use exo_kit::{
     BG, BadgeTone, Btn, FG, FG_PURE, IconBtn, PRIMARY_FG, RADIUS_CARD, RADIUS_PANEL, RADIUS_PILL,
     RADIUS_SMALL, SPRING_BASE, SPRING_QUICK, TRANSPARENT, bad, border_elevated, control_border,
-    fg_faint, fg_muted, glass_rim, hover_fill, icon_back, icon_close,
-    icon_fullscreen_enter, icon_fullscreen_exit, icon_info, icon_pause, icon_play,
-    icon_skip_forward, icon_sliders, icon_volume, icon_volume_low, icon_volume_off,
-    pressed_fill, primary_hover_fill, primary_press_fill, progress_bar_fill, selected_fill,
-    slider_drag_fraction, slider_range, slider_track, spinner, status_badge, track_fill,
-    type_control, type_label, type_mono, type_section, type_small, warn,
+    fg_faint, fg_muted, glass_rim, hover_fill, icon_back, icon_close, icon_fullscreen_enter,
+    icon_fullscreen_exit, icon_info, icon_pause, icon_play, icon_skip_forward, icon_sliders,
+    icon_volume, icon_volume_low, icon_volume_off, pressed_fill, primary_hover_fill,
+    primary_press_fill, progress_bar_fill, selected_fill, slider_drag_fraction, slider_range,
+    slider_track, spinner, status_badge, track_fill, type_control, type_label, type_mono,
+    type_section, type_small, warn,
 };
-use rune::{
-    Color, Cursor, Cx, El, Image, Key, Phase, SurfaceFit, Tx, col, el, row, text,
-};
+use rune::{Color, Cursor, Cx, El, Image, Key, Phase, SurfaceFit, Tx, col, el, row, text};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -152,7 +150,9 @@ pub fn report_glass_slot(
 ) {
     let (scale, window_h) = PLAYER_UI.with(|cell| {
         let mut local = cell.borrow_mut();
-        local.glass_slots.insert(slot, GlassSlot { kind, rect, radius });
+        local
+            .glass_slots
+            .insert(slot, GlassSlot { kind, rect, radius });
         (local.scale, local.window_h)
     });
     sync_glass_rects(state, scale, window_h);
@@ -186,8 +186,8 @@ pub fn clear_all_glass_rects(state: &mut AppState) {
 }
 
 pub fn sync_glass_rects(state: &mut AppState, scale: f64, window_h: f64) {
-    let solid = state.prefs.material_mode() == MaterialMode::Solid
-        || !state.player.stats.video_glass_ok;
+    let solid =
+        state.prefs.material_mode() == MaterialMode::Solid || !state.player.stats.video_glass_ok;
     let (entries, controls_top) = PLAYER_UI.with(|cell| {
         let local = cell.borrow();
         let mut list = Vec::with_capacity(local.glass_slots.len());
@@ -245,8 +245,8 @@ pub fn sync_glass_rects(state: &mut AppState, scale: f64, window_h: f64) {
 }
 
 pub fn player_surface_fill(state: &AppState, kind: GlassSurfaceKind) -> Color {
-    let solid = state.prefs.material_mode() == MaterialMode::Solid
-        || !state.player.stats.video_glass_ok;
+    let solid =
+        state.prefs.material_mode() == MaterialMode::Solid || !state.player.stats.video_glass_ok;
     if solid {
         BG
     } else {
@@ -258,8 +258,8 @@ pub fn player_surface_fill(state: &AppState, kind: GlassSurfaceKind) -> Color {
 }
 
 pub fn player_surface_border(state: &AppState, kind: GlassSurfaceKind) -> Color {
-    let solid = state.prefs.material_mode() == MaterialMode::Solid
-        || !state.player.stats.video_glass_ok;
+    let solid =
+        state.prefs.material_mode() == MaterialMode::Solid || !state.player.stats.video_glass_ok;
     if solid {
         match kind {
             GlassSurfaceKind::Pill => control_border(),
@@ -444,12 +444,7 @@ fn chapter_at(state: &AppState, time: f64) -> Option<&str> {
         .filter(|t| !t.is_empty())
 }
 
-fn osd_icon_button(
-    key: &'static str,
-    label: &'static str,
-    active: bool,
-    icon: El,
-) -> El {
+fn osd_icon_button(key: &'static str, label: &'static str, active: bool, icon: El) -> El {
     el().key(key)
         .role("button")
         .label(label)
@@ -472,21 +467,16 @@ fn top_bar(state: &AppState) -> El {
     let pill_bg = player_surface_fill(state, GlassSurfaceKind::Pill);
     let pill_border = player_surface_border(state, GlassSurfaceKind::Pill);
 
-    let mut title_row = row()
-        .gap(8.0)
-        .center_y()
-        .min_w(0.0)
-        .shrink()
-        .child(
-            text(if state.player.title.is_empty() {
-                "Now Playing".to_string()
-            } else {
-                state.player.title.clone()
-            })
-            .font(type_section())
-            .color(FG)
-            .truncate(),
-        );
+    let mut title_row = row().gap(8.0).center_y().min_w(0.0).shrink().child(
+        text(if state.player.title.is_empty() {
+            "Now Playing".to_string()
+        } else {
+            state.player.title.clone()
+        })
+        .font(type_section())
+        .color(FG)
+        .truncate(),
+    );
     if !state.player.subtitle.is_empty() {
         title_row = title_row
             .child(text("·").font(type_small()).color(fg_faint()))
@@ -613,7 +603,10 @@ fn top_bar(state: &AppState) -> El {
 
 fn scrub_bar(state: &AppState) -> El {
     let dur = state.player.duration.max(0.0);
-    let pos = state.player.position.clamp(0.0, if dur > 0.0 { dur } else { 0.0 });
+    let pos = state
+        .player
+        .position
+        .clamp(0.0, if dur > 0.0 { dur } else { 0.0 });
     let played_frac = if dur > 0.0 {
         (pos / dur).clamp(0.0, 1.0) as f32
     } else {
@@ -781,8 +774,7 @@ fn scrub_bar(state: &AppState) -> El {
         } else {
             46.0
         };
-        let pop_x = (scrub_w * hover_frac - pop_w * 0.5)
-            .clamp(0.0, (scrub_w - pop_w).max(0.0));
+        let pop_x = (scrub_w * hover_frac - pop_w * 0.5).clamp(0.0, (scrub_w - pop_w).max(0.0));
         let mut pop = col()
             .key("player-peek-popover")
             .absolute(pop_x, -(pop_h + 12.0))
@@ -805,11 +797,7 @@ fn scrub_bar(state: &AppState) -> El {
             );
         }
 
-        pop = pop.child(
-            text(format_time(hover_time))
-                .font(type_mono())
-                .color(FG),
-        );
+        pop = pop.child(text(format_time(hover_time)).font(type_mono()).color(FG));
         if let Some(ch_title) = chapter_at(state, hover_time) {
             pop = pop.child(
                 text(ch_title.to_string())
@@ -867,21 +855,13 @@ fn volume_controls(state: &AppState) -> El {
         set_volume(s, f64::from(next) * 100.0, tx);
     });
 
-    let slider = slider_range(
-        track,
-        vol,
-        0.0,
-        100.0,
-        5.0,
-        true,
-        |s: &mut AppState, v| {
-            let clamped = v.clamp(0.0, 100.0).round();
-            s.player.volume = clamped;
-            if let Some(ref rpc) = s.rpc {
-                let _ = rpc.send_set("volume", format!("{clamped:.0}"));
-            }
-        },
-    );
+    let slider = slider_range(track, vol, 0.0, 100.0, 5.0, true, |s: &mut AppState, v| {
+        let clamped = v.clamp(0.0, 100.0).round();
+        s.player.volume = clamped;
+        if let Some(ref rpc) = s.rpc {
+            let _ = rpc.send_set("volume", format!("{clamped:.0}"));
+        }
+    });
 
     row()
         .key("player-volume")
@@ -1011,10 +991,7 @@ fn skip_pill(state: &AppState) -> Option<El> {
         .child(icon_skip_forward(15.0, FG))
         .child(text(label).font(type_control()).color(FG));
 
-    Some(
-        el().pin(None, None, Some(24.0), Some(98.0))
-            .child(pill),
-    )
+    Some(el().pin(None, None, Some(24.0), Some(98.0)).child(pill))
 }
 
 fn up_next_card(state: &AppState) -> Option<El> {
@@ -1063,7 +1040,12 @@ fn up_next_card(state: &AppState) -> Option<El> {
             col()
                 .gap(2.0)
                 .child(text(ep_title).font(type_section()).color(FG).truncate())
-                .child(text(show_line).font(type_small()).color(fg_muted()).truncate()),
+                .child(
+                    text(show_line)
+                        .font(type_small())
+                        .color(fg_muted())
+                        .truncate(),
+                ),
         )
         .child(progress_bar_fill(frac))
         .child(
@@ -1082,12 +1064,8 @@ fn up_next_card(state: &AppState) -> Option<El> {
                                 let client = rpc.clone();
                                 let id = next_id.clone();
                                 std::thread::spawn(move || {
-                                    let _ = client.jf_play(
-                                        &id,
-                                        false,
-                                        None,
-                                        Duration::from_secs(10),
-                                    );
+                                    let _ =
+                                        client.jf_play(&id, false, None, Duration::from_secs(10));
                                 });
                             }
                         }),
@@ -1183,7 +1161,12 @@ fn error_overlay(state: &AppState) -> Option<El> {
         .fill(BG)
         .border(1.0, border_elevated())
         .child(text("Playback error").font(type_section()).color(bad()))
-        .child(text(err.to_string()).font(type_small()).color(fg_muted()).wrap())
+        .child(
+            text(err.to_string())
+                .font(type_small())
+                .color(fg_muted())
+                .wrap(),
+        )
         .child(
             row()
                 .justify_end()

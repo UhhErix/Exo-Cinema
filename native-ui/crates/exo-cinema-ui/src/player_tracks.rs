@@ -5,15 +5,16 @@ use crate::player::{
 use crate::state::AppState;
 use cinema_rpc::{MediaTrack, SyncItem};
 use exo_kit::{
-    Chip, ExoScrollBar, FG, IconBtn, RADIUS_PANEL, RADIUS_SMALL, SPRING_BASE, SPRING_QUICK,
-    Switch, TRANSPARENT, divider, fg_faint, fg_muted, hover_fill, icon_check, icon_close,
-    pressed_fill, selected_fill, type_control, type_label, type_mono, type_section, type_small,
+    Chip, ExoScrollBar, FG, IconBtn, RADIUS_PANEL, RADIUS_SMALL, SPRING_BASE, SPRING_QUICK, Switch,
+    TRANSPARENT, divider, fg_faint, fg_muted, hover_fill, icon_check, icon_close, pressed_fill,
+    selected_fill, type_control, type_label, type_mono, type_section, type_small,
 };
 use rune::{Cursor, Cx, El, ScrollSpec, col, el, row, text};
 use std::cell::Cell;
 
 const SPEEDS: [f64; 6] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
-const DIALOGUE_FILTER: &str = "lavfi=[highpass=f=120,acompressor=threshold=-20dB:ratio=3:attack=10:release=150]";
+const DIALOGUE_FILTER: &str =
+    "lavfi=[highpass=f=120,acompressor=threshold=-20dB:ratio=3:attack=10:release=150]";
 
 thread_local! {
     static DIALOGUE_ENHANCE: Cell<bool> = const { Cell::new(false) };
@@ -55,7 +56,9 @@ pub fn format_track_label(track: &MediaTrack) -> String {
         .unwrap_or_else(|| format!("Track {}", track.id));
     let mut parts = vec![primary.clone()];
     if let Some(l) = lang
-        && !primary.to_ascii_lowercase().contains(&l.to_ascii_lowercase())
+        && !primary
+            .to_ascii_lowercase()
+            .contains(&l.to_ascii_lowercase())
     {
         parts.push(l);
     }
@@ -103,7 +106,11 @@ fn selectable_row(key: String, label: String, selected: bool, detail: Option<Str
         .center_y()
         .radius(RADIUS_SMALL)
         .continuous_corners()
-        .fill(if selected { selected_fill() } else { TRANSPARENT })
+        .fill(if selected {
+            selected_fill()
+        } else {
+            TRANSPARENT
+        })
         .hover(hover_fill())
         .press(pressed_fill())
         .hover_motion(SPRING_QUICK, SPRING_BASE)
@@ -360,21 +367,22 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                         ),
                 )
                 .child(
-                    Switch::new("tracks-dialogue-toggle", "Dialogue Enhancement", dialogue_on)
-                        .compact()
-                        .on_press(|s: &mut AppState| {
-                            let next = DIALOGUE_ENHANCE.with(|c| {
-                                let v = !c.get();
-                                c.set(v);
-                                v
-                            });
-                            if let Some(ref rpc) = s.rpc {
-                                let _ = rpc.send_set(
-                                    "af",
-                                    if next { DIALOGUE_FILTER } else { "" },
-                                );
-                            }
-                        }),
+                    Switch::new(
+                        "tracks-dialogue-toggle",
+                        "Dialogue Enhancement",
+                        dialogue_on,
+                    )
+                    .compact()
+                    .on_press(|s: &mut AppState| {
+                        let next = DIALOGUE_ENHANCE.with(|c| {
+                            let v = !c.get();
+                            c.set(v);
+                            v
+                        });
+                        if let Some(ref rpc) = s.rpc {
+                            let _ = rpc.send_set("af", if next { DIALOGUE_FILTER } else { "" });
+                        }
+                    }),
                 ),
         );
 

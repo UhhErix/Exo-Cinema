@@ -24,12 +24,7 @@ const ACCENT_SWATCHES: [(&str, &str, u32); 8] = [
     ("#ff5fd2", "Holo", 0xff5fd2),
 ];
 
-const BADGE_PRESETS: [&str; 4] = [
-    "Minimal",
-    "Cinephile",
-    "HDR Mastering",
-    "Anime Collector",
-];
+const BADGE_PRESETS: [&str; 4] = ["Minimal", "Cinephile", "HDR Mastering", "Anime Collector"];
 
 #[derive(Default)]
 struct ProfileUiLocal {
@@ -134,10 +129,12 @@ fn trigger_profile_get(state: &mut AppState) {
         return;
     };
     let waker = state.waker.clone();
-    std::thread::spawn(move || match client.app_profile_get(Duration::from_secs(10)) {
-        Ok(prof) => push_profile_event(ProfileAsyncEvent::Loaded(Ok(prof)), waker),
-        Err(err) => push_profile_event(ProfileAsyncEvent::Loaded(Err(err.to_string())), waker),
-    });
+    std::thread::spawn(
+        move || match client.app_profile_get(Duration::from_secs(10)) {
+            Ok(prof) => push_profile_event(ProfileAsyncEvent::Loaded(Ok(prof)), waker),
+            Err(err) => push_profile_event(ProfileAsyncEvent::Loaded(Err(err.to_string())), waker),
+        },
+    );
 }
 
 fn trigger_profile_save(state: &mut AppState) {
@@ -157,10 +154,12 @@ fn trigger_profile_save(state: &mut AppState) {
         return;
     };
     let waker = state.waker.clone();
-    std::thread::spawn(move || match client.app_profile_save(&snapshot, Duration::from_secs(10)) {
-        Ok(prof) => push_profile_event(ProfileAsyncEvent::Saved(Ok(prof)), waker),
-        Err(err) => push_profile_event(ProfileAsyncEvent::Saved(Err(err.to_string())), waker),
-    });
+    std::thread::spawn(
+        move || match client.app_profile_save(&snapshot, Duration::from_secs(10)) {
+            Ok(prof) => push_profile_event(ProfileAsyncEvent::Saved(Ok(prof)), waker),
+            Err(err) => push_profile_event(ProfileAsyncEvent::Saved(Err(err.to_string())), waker),
+        },
+    );
 }
 
 fn preview_card(state: &AppState) -> El {
@@ -272,11 +271,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         (l.busy, l.note.clone(), l.error.clone())
     });
 
-    let active_accent = state
-        .profile
-        .accent
-        .as_deref()
-        .unwrap_or("#60baff");
+    let active_accent = state.profile.accent.as_deref().unwrap_or("#60baff");
     let active_badge = current_badge(&state.profile);
 
     let identity_card = page_card(Some("Identity"), None)
@@ -320,34 +315,37 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
             },
         ));
 
-    let swatches = row().gap(10.0).flex_wrap().center_y().children(
-        ACCENT_SWATCHES.into_iter().map(|(code, label, rgb)| {
-            let selected = active_accent.eq_ignore_ascii_case(code);
-            let swatch_color = hex(rgb, 1.0);
-            el().key(format!("profile-swatch-{label}"))
-                .role("radio")
-                .label(label)
-                .checked(selected)
-                .size(30.0, 30.0)
-                .radius(RADIUS_PILL)
-                .center()
-                .fill(swatch_color)
-                .border(
-                    if selected { 2.0 } else { 1.0 },
-                    if selected { FG } else { card_border() },
-                )
-                .hover_motion(SPRING_QUICK, SPRING_BASE)
-                .hit()
-                .focusable(true)
-                .cursor(Cursor::Pointer)
-                .press_on_down()
-                .press_scale(0.95)
-                .on_press(move |s: &mut AppState| {
-                    s.profile.accent = Some(code.to_string());
-                })
-                .children(selected.then(|| icon_check(14.0, BG)))
-        }),
-    );
+    let swatches =
+        row()
+            .gap(10.0)
+            .flex_wrap()
+            .center_y()
+            .children(ACCENT_SWATCHES.into_iter().map(|(code, label, rgb)| {
+                let selected = active_accent.eq_ignore_ascii_case(code);
+                let swatch_color = hex(rgb, 1.0);
+                el().key(format!("profile-swatch-{label}"))
+                    .role("radio")
+                    .label(label)
+                    .checked(selected)
+                    .size(30.0, 30.0)
+                    .radius(RADIUS_PILL)
+                    .center()
+                    .fill(swatch_color)
+                    .border(
+                        if selected { 2.0 } else { 1.0 },
+                        if selected { FG } else { card_border() },
+                    )
+                    .hover_motion(SPRING_QUICK, SPRING_BASE)
+                    .hit()
+                    .focusable(true)
+                    .cursor(Cursor::Pointer)
+                    .press_on_down()
+                    .press_scale(0.95)
+                    .on_press(move |s: &mut AppState| {
+                        s.profile.accent = Some(code.to_string());
+                    })
+                    .children(selected.then(|| icon_check(14.0, BG)))
+            }));
 
     let badge_chips = row()
         .gap(8.0)
@@ -378,11 +376,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                 .detail(Some(if state.exo_account.signed_in {
                     format!(
                         "Synced with {}",
-                        state
-                            .exo_account
-                            .email
-                            .as_deref()
-                            .unwrap_or("Exo Account")
+                        state.exo_account.email.as_deref().unwrap_or("Exo Account")
                     )
                 } else {
                     "Sign in to an Exo Account in Settings to sync your profile".into()

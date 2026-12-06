@@ -5,14 +5,33 @@ use crate::tokens::{
 use crate::ui_theme::exo_rune_kit;
 use rune::El;
 use rune_kit::{ScrollBar, ScrollBarStyle};
+use std::cell::RefCell;
+
+thread_local! {
+    static SCROLL_BAR_STYLE_CACHE: RefCell<Option<(u64, ScrollBarStyle)>> =
+        const { RefCell::new(None) };
+}
 
 pub fn amoled_scroll_bar_style() -> ScrollBarStyle {
-    ScrollBarStyle::scroll_view(&exo_rune_kit())
-        .thumb(scrollbar_thumb_fill())
-        .thumb_hover(scrollbar_thumb_hover_fill())
-        .width(SCROLLBAR_W)
-        .hover_width(SCROLLBAR_HOVER_W)
-        .min_thumb(SCROLLBAR_MIN_THUMB)
+    let generation = crate::theme::theme_generation();
+    SCROLL_BAR_STYLE_CACHE.with(|cache| {
+        let mut slot = cache.borrow_mut();
+        let stale = slot.as_ref().map(|(cached, _)| *cached) != Some(generation);
+        if stale {
+            *slot = Some((
+                generation,
+                ScrollBarStyle::scroll_view(&exo_rune_kit())
+                    .thumb(scrollbar_thumb_fill())
+                    .thumb_hover(scrollbar_thumb_hover_fill())
+                    .width(SCROLLBAR_W)
+                    .hover_width(SCROLLBAR_HOVER_W)
+                    .min_thumb(SCROLLBAR_MIN_THUMB),
+            ));
+        }
+        slot.as_ref()
+            .map(|(_, style)| *style)
+            .unwrap_or(ScrollBarStyle::neutral(true))
+    })
 }
 
 pub fn amoled_page_scroll_bar_style() -> ScrollBarStyle {

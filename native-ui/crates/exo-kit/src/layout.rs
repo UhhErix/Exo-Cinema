@@ -1234,7 +1234,6 @@ mod hover_tests {
     use super::*;
     use crate::button::{Btn, Chip, IconBtn, chip_row};
     use crate::components::{nav_tab, switch_pill_keyed};
-    use crate::glass::EXO_GLASS_POLICY;
     use crate::icons::{
         icon_check, icon_close, icon_play, icon_refresh, icon_settings, icon_sliders,
     };
@@ -1242,7 +1241,7 @@ mod hover_tests {
     use crate::select::{
         SelectMenuSpec, SelectOption, SelectTrigger, select_menu_layers, select_trigger,
     };
-    use crate::tokens::{EXO_MAX_BACKDROP_BLURS, FONT_FAMILIES, FONTS, PRIMARY_FG, hex};
+    use crate::tokens::{FONT_FAMILIES, FONTS, PRIMARY_FG, hex};
     use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer, write_png};
     use rune::{Cx, Env, Runtime, Side};
     use std::path::PathBuf;
@@ -1489,8 +1488,6 @@ mod hover_tests {
                     Env::new(true, 1.0),
                     text_sys,
                 );
-                rt.set_max_backdrop_blurs(EXO_MAX_BACKDROP_BLURS);
-                rt.set_glass_policy(EXO_GLASS_POLICY);
                 rt.frame(0.0);
                 rt.frame(1.0 / 60.0);
                 rt.settle_all();
@@ -1509,8 +1506,6 @@ mod hover_tests {
                 }
                 renderer.set_srgb_blend(rt.srgb_blend());
                 renderer.set_fade_stops(rt.fade_stops());
-                renderer.set_max_backdrop_blurs(rt.max_backdrop_blurs());
-                renderer.set_liquid_glass(rt.liquid_glass_frame());
                 renderer.prepare(
                     &gpu.device,
                     &gpu.queue,
@@ -1650,8 +1645,6 @@ mod hover_tests {
             Env::new(true, 1.0),
             text_sys,
         );
-        rt.set_max_backdrop_blurs(EXO_MAX_BACKDROP_BLURS);
-        rt.set_glass_policy(EXO_GLASS_POLICY);
         rt.frame(0.0);
         rt.frame(1.0 / 60.0);
         rt.settle_all();

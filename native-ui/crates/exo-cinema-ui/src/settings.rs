@@ -1,7 +1,5 @@
 use crate::settings_account::{self, FieldSpec, apply_field_edit, interactive_field};
-use crate::state::{
-    AppState, MaterialMode, OnboardingStep, Route, SettingsTab, SourcePickMode,
-};
+use crate::state::{AppState, MaterialMode, OnboardingStep, Route, SettingsTab, SourcePickMode};
 use cinema_rpc::SyncItem;
 use exo_kit::{
     BG, BadgeTone, Btn, Chip, ExoScrollBar, FG, ListRow, RADIUS_PANEL, RADIUS_PILL, RADIUS_SMALL,
@@ -10,10 +8,10 @@ use exo_kit::{
     fg_muted, good, hairline, hover_fill, icon_back, icon_copy, icon_external, icon_info,
     icon_play, icon_refresh, icon_server, icon_sliders, icon_sparkles, icon_trash, icon_user,
     list_card, page_card, pressed_fill, progress_bar_fill, selected_fill, slider_control,
-    slider_drag_fraction, slider_range, slider_track, status_badge, type_control,
-    type_label, type_mono, type_page, type_section, type_small, warn,
+    slider_drag_fraction, slider_range, slider_track, status_badge, type_control, type_label,
+    type_mono, type_page, type_section, type_small, warn,
 };
-use rune::{Cursor, Cx, El, GlassPolicy, Phase, ScrollSpec, col, el, row, text};
+use rune::{Cursor, Cx, El, Phase, ScrollSpec, col, el, row, text};
 use std::cell::RefCell;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
@@ -75,8 +73,7 @@ fn drain_settings_events_local() {
                     match res {
                         Ok(acct) => {
                             ui.server_error = None;
-                            ui.server_note =
-                                Some(format!("Connected to {}.", acct.server_name));
+                            ui.server_note = Some(format!("Connected to {}.", acct.server_name));
                         }
                         Err(err) => ui.server_error = Some(err),
                     }
@@ -179,34 +176,43 @@ fn general_tab(state: &AppState) -> El {
         None,
         vec![
             ListRow::new("Material mode")
-                .detail(Some("Adaptive Glass blurs live video and media; Solid uses pure black pills"))
+                .detail(Some(
+                    "Adaptive Glass blurs live video and media; Solid uses pure black pills",
+                ))
                 .control(controls(vec![
-                    Chip::new("set-mat-glass", "Adaptive Glass", mat == MaterialMode::Glass)
-                        .on_press_tx(|s: &mut AppState, tx| {
-                            s.prefs.material = Some(MaterialMode::Glass);
-                            tx.set_glass_policy(GlassPolicy::Glass);
-                            send_setting_sync(s, "material", "glass");
-                        }),
-                    Chip::new("set-mat-solid", "Solid", mat == MaterialMode::Solid)
-                        .on_press_tx(|s: &mut AppState, tx| {
+                    Chip::new(
+                        "set-mat-glass",
+                        "Adaptive Glass",
+                        mat == MaterialMode::Glass,
+                    )
+                    .on_press_tx(|s: &mut AppState, _tx| {
+                        s.prefs.material = Some(MaterialMode::Glass);
+                        send_setting_sync(s, "material", "glass");
+                    }),
+                    Chip::new("set-mat-solid", "Solid", mat == MaterialMode::Solid).on_press_tx(
+                        |s: &mut AppState, _tx| {
                             s.prefs.material = Some(MaterialMode::Solid);
-                            tx.set_glass_policy(GlassPolicy::Solid);
                             send_setting_sync(s, "material", "solid");
-                        }),
+                        },
+                    ),
                 ]))
                 .build(),
             ListRow::new("Reduce motion")
                 .detail(Some("Minimize spring transitions and reveal animations"))
                 .control(
-                    Switch::new("set-reduce-motion", "Reduce motion", state.prefs.reduced_motion)
-                        .on_press(|s: &mut AppState| {
-                            s.prefs.reduced_motion = !s.prefs.reduced_motion;
-                            send_setting_sync(
-                                s,
-                                "motion",
-                                if s.prefs.reduced_motion { "on" } else { "off" },
-                            );
-                        }),
+                    Switch::new(
+                        "set-reduce-motion",
+                        "Reduce motion",
+                        state.prefs.reduced_motion,
+                    )
+                    .on_press(|s: &mut AppState| {
+                        s.prefs.reduced_motion = !s.prefs.reduced_motion;
+                        send_setting_sync(
+                            s,
+                            "motion",
+                            if s.prefs.reduced_motion { "on" } else { "off" },
+                        );
+                    }),
                 )
                 .build(),
         ],
@@ -217,7 +223,9 @@ fn general_tab(state: &AppState) -> El {
         None,
         vec![
             ListRow::new("Source pick mode")
-                .detail(Some("Best picks the highest compatible stream automatically; Ask lets you choose"))
+                .detail(Some(
+                    "Best picks the highest compatible stream automatically; Ask lets you choose",
+                ))
                 .control(controls(vec![
                     Chip::new("set-src-best", "Best", src == SourcePickMode::Best).on_press(
                         |s: &mut AppState| {
@@ -254,7 +262,9 @@ fn general_tab(state: &AppState) -> El {
         None,
         vec![
             ListRow::new("Artwork & FramePeek cache")
-                .detail(Some("Cached posters, backdrops, and seek preview frames on this PC"))
+                .detail(Some(
+                    "Cached posters, backdrops, and seek preview frames on this PC",
+                ))
                 .control(controls(vec![
                     text(cache_text).font(type_mono()).color(fg_muted()),
                     Btn::secondary("set-cache-refresh", "Refresh")
@@ -350,7 +360,9 @@ fn playback_tab(state: &AppState) -> El {
         None,
         vec![
             ListRow::new("Hardware decoding & HDR")
-                .detail(Some("DirectX 11 hardware decode with automatic HDR10 / Dolby Vision tone mapping"))
+                .detail(Some(
+                    "DirectX 11 hardware decode with automatic HDR10 / Dolby Vision tone mapping",
+                ))
                 .control(controls(vec![
                     status_badge(hwdec, BadgeTone::Good),
                     status_badge(
@@ -368,7 +380,9 @@ fn playback_tab(state: &AppState) -> El {
                 ]))
                 .build(),
             ListRow::new("NVIDIA RTX Video enhancements")
-                .detail(Some("Live RTX Video Super Resolution & RTX Video HDR status"))
+                .detail(Some(
+                    "Live RTX Video Super Resolution & RTX Video HDR status",
+                ))
                 .control(controls(vec![
                     status_badge(
                         if state.player.rtx_vsr {
@@ -397,33 +411,42 @@ fn playback_tab(state: &AppState) -> El {
                 ]))
                 .build(),
             ListRow::new("Anime / ArtCNN upscaler")
-                .detail(Some("Enable ArtCNN neural upscaling by default for 1080p anime"))
+                .detail(Some(
+                    "Enable ArtCNN neural upscaling by default for 1080p anime",
+                ))
                 .control(
-                    Switch::new("set-anime-default", "Anime ArtCNN", state.player.anime)
-                        .on_press(|s: &mut AppState| {
+                    Switch::new("set-anime-default", "Anime ArtCNN", state.player.anime).on_press(
+                        |s: &mut AppState| {
                             s.player.anime = !s.player.anime;
                             if let Some(ref rpc) = s.rpc {
                                 let _ = rpc.send_anime(s.player.anime);
                             }
-                        }),
+                        },
+                    ),
                 )
                 .build(),
             ListRow::new("Smooth Motion")
-                .detail(Some("Match frame pacing to your monitor refresh rate without AI interpolation"))
+                .detail(Some(
+                    "Match frame pacing to your monitor refresh rate without AI interpolation",
+                ))
                 .control(
-                    Switch::new("set-smooth-default", "Smooth Motion", state.prefs.smooth_motion)
-                        .on_press(|s: &mut AppState| {
-                            s.prefs.smooth_motion = !s.prefs.smooth_motion;
-                            s.player.smooth = s.prefs.smooth_motion;
-                            if let Some(ref rpc) = s.rpc {
-                                let _ = rpc.send_smooth(s.prefs.smooth_motion);
-                            }
-                            send_setting_sync(
-                                s,
-                                "smooth",
-                                if s.prefs.smooth_motion { "on" } else { "off" },
-                            );
-                        }),
+                    Switch::new(
+                        "set-smooth-default",
+                        "Smooth Motion",
+                        state.prefs.smooth_motion,
+                    )
+                    .on_press(|s: &mut AppState| {
+                        s.prefs.smooth_motion = !s.prefs.smooth_motion;
+                        s.player.smooth = s.prefs.smooth_motion;
+                        if let Some(ref rpc) = s.rpc {
+                            let _ = rpc.send_smooth(s.prefs.smooth_motion);
+                        }
+                        send_setting_sync(
+                            s,
+                            "smooth",
+                            if s.prefs.smooth_motion { "on" } else { "off" },
+                        );
+                    }),
                 )
                 .build(),
         ],
@@ -447,28 +470,22 @@ fn playback_tab(state: &AppState) -> El {
         }
     });
 
-    let vol_slider = slider_range(
-        track,
-        vol,
-        0.0,
-        100.0,
-        5.0,
-        true,
-        |s: &mut AppState, v| {
-            let pct = v.round().clamp(0.0, 100.0);
-            s.player.volume = pct;
-            if let Some(ref rpc) = s.rpc {
-                let _ = rpc.send_set("volume", format!("{pct:.0}"));
-            }
-        },
-    );
+    let vol_slider = slider_range(track, vol, 0.0, 100.0, 5.0, true, |s: &mut AppState, v| {
+        let pct = v.round().clamp(0.0, 100.0);
+        s.player.volume = pct;
+        if let Some(ref rpc) = s.rpc {
+            let _ = rpc.send_set("volume", format!("{pct:.0}"));
+        }
+    });
 
     let behavior_card = list_card(
         Some("Playback & Audio"),
         None,
         vec![
             ListRow::new("Autoplay next episode")
-                .detail(Some("Show the Up Next countdown card and start the next episode automatically"))
+                .detail(Some(
+                    "Show the Up Next countdown card and start the next episode automatically",
+                ))
                 .control(
                     Switch::new("set-autoplay", "Autoplay next", state.prefs.autoplay_next)
                         .on_press(|s: &mut AppState| {
@@ -482,7 +499,9 @@ fn playback_tab(state: &AppState) -> El {
                 )
                 .build(),
             ListRow::new("Playback volume")
-                .detail(Some("Remembered across sessions unless using HDMI audio passthrough"))
+                .detail(Some(
+                    "Remembered across sessions unless using HDMI audio passthrough",
+                ))
                 .control(slider_control(vol_slider, format!("{vol:.0}%")))
                 .build(),
             ListRow::new("Mute audio")
@@ -492,10 +511,8 @@ fn playback_tab(state: &AppState) -> El {
                         |s: &mut AppState| {
                             s.player.muted = !s.player.muted;
                             if let Some(ref rpc) = s.rpc {
-                                let _ = rpc.send_set(
-                                    "mute",
-                                    if s.player.muted { "yes" } else { "no" },
-                                );
+                                let _ =
+                                    rpc.send_set("mute", if s.player.muted { "yes" } else { "no" });
                             }
                         },
                     ),
@@ -546,10 +563,9 @@ pub fn jellyfin_connect_card(state: &AppState, title: &'static str) -> El {
             let waker = s.waker.clone();
             std::thread::spawn(move || {
                 match client.jf_connect(&server, &user, &pass, Duration::from_secs(12)) {
-                    Ok(acct) => push_settings_event(
-                        SettingsAsyncEvent::ServerConnected(Ok(acct)),
-                        waker,
-                    ),
+                    Ok(acct) => {
+                        push_settings_event(SettingsAsyncEvent::ServerConnected(Ok(acct)), waker)
+                    }
                     Err(err) => push_settings_event(
                         SettingsAsyncEvent::ServerConnected(Err(err.to_string())),
                         waker,
@@ -594,8 +610,13 @@ pub fn jellyfin_connect_card(state: &AppState, title: &'static str) -> El {
             },
         ))
         .child(interactive_field(
-            FieldSpec::plain("jf-username", "Username", &state.signin.username, "Username")
-                .submit(move |s, _| submit(s)),
+            FieldSpec::plain(
+                "jf-username",
+                "Username",
+                &state.signin.username,
+                "Username",
+            )
+            .submit(move |s, _| submit(s)),
             |s, edit| apply_field_edit(&mut s.signin.username, edit),
         ))
         .child(interactive_field(
@@ -632,8 +653,8 @@ pub fn jellyfin_connect_card(state: &AppState, title: &'static str) -> El {
                     .on_press(|s: &mut AppState| {
                         if let Some(client) = s.rpc.clone() {
                             std::thread::spawn(move || {
-                                let _ = client
-                                    .app_open_link("jellyfin-signup", Duration::from_secs(5));
+                                let _ =
+                                    client.app_open_link("jellyfin-signup", Duration::from_secs(5));
                             });
                         }
                     }),
@@ -663,8 +684,11 @@ fn server_tab(state: &AppState) -> El {
             ("Connected · HTTP", BadgeTone::Warn)
         };
 
-        let mut stack = col().key("settings-tab-server").w_full().gap(16.0).child(
-            list_card(
+        let mut stack = col()
+            .key("settings-tab-server")
+            .w_full()
+            .gap(16.0)
+            .child(list_card(
                 Some("Jellyfin Server"),
                 Some(status_badge(status_label.into(), tone)),
                 vec![
@@ -703,7 +727,7 @@ fn server_tab(state: &AppState) -> El {
                                                 ),
                                                 Err(e) => push_settings_event(
                                                     SettingsAsyncEvent::ServerConnected(Err(
-                                                        e.to_string(),
+                                                        e.to_string()
                                                     )),
                                                     waker,
                                                 ),
@@ -736,8 +760,7 @@ fn server_tab(state: &AppState) -> El {
                         ]))
                         .build(),
                 ],
-            ),
-        );
+            ));
 
         if let Some(e) = err {
             stack = stack.child(text(e).font(type_small()).color(bad()).wrap());
@@ -774,11 +797,7 @@ fn about_tab(state: &AppState) -> El {
         .state
         .as_ref()
         .and_then(|u| u.latest.as_deref());
-    let installable = state
-        .updates
-        .state
-        .as_ref()
-        .is_some_and(|u| u.installable);
+    let installable = state.updates.state.as_ref().is_some_and(|u| u.installable);
 
     let progress_row = state.updates.progress.as_ref().and_then(|p| {
         if p.state == "downloading" || p.state == "installing" {
@@ -927,7 +946,9 @@ fn about_tab(state: &AppState) -> El {
         None,
         vec![
             ListRow::new("Diagnostic logs")
-                .detail(Some("Sanitized app.log with no URLs, keys, or library titles"))
+                .detail(Some(
+                    "Sanitized app.log with no URLs, keys, or library titles",
+                ))
                 .control(
                     Btn::secondary(
                         "about-copy-logs",
@@ -1027,19 +1048,14 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         .padding(16.0)
         .gap(6.0)
         .child(
-            row()
-                .w_full()
-                .pb(10.0)
-                .gap(8.0)
-                .center_y()
-                .child(
-                    Btn::quiet("settings-back", "Back")
-                        .compact()
-                        .icon(icon_back(14.0, FG))
-                        .on_press(|s: &mut AppState| {
-                            s.go_back();
-                        }),
-                ),
+            row().w_full().pb(10.0).gap(8.0).center_y().child(
+                Btn::quiet("settings-back", "Back")
+                    .compact()
+                    .icon(icon_back(14.0, FG))
+                    .on_press(|s: &mut AppState| {
+                        s.go_back();
+                    }),
+            ),
         )
         .child(
             el().px(10.0)

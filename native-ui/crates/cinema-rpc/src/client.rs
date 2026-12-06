@@ -780,9 +780,15 @@ mod tests {
             HostMessage::Hello(payload) => {
                 assert_eq!(payload.version.as_deref(), Some("2.0.0"));
                 assert_eq!(payload.video_hwnd, Some(999));
-                assert_eq!(payload.tuning_summary().as_deref(), Some("RTX 4080 (nvidia)"));
+                assert_eq!(
+                    payload.tuning_summary().as_deref(),
+                    Some("RTX 4080 (nvidia)")
+                );
                 let bounds = payload.bounds.as_ref().expect("bounds");
-                assert_eq!((bounds.x, bounds.y, bounds.width, bounds.height), (10, 20, 1280, 720));
+                assert_eq!(
+                    (bounds.x, bounds.y, bounds.width, bounds.height),
+                    (10, 20, 1280, 720)
+                );
             }
             other => panic!("unexpected {other:?}"),
         }

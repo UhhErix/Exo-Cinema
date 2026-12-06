@@ -304,22 +304,18 @@ fn catalog_view(
                 ],
             )
         };
-        inner = inner.child(
-            el().w_full().pt(48.0).child(empty_state(
-                empty_title,
-                Some(empty_body),
-                None,
-                EmptyTone::Neutral,
-                actions,
-            )),
-        );
+        inner = inner.child(el().w_full().pt(48.0).child(empty_state(
+            empty_title,
+            Some(empty_body),
+            None,
+            EmptyTone::Neutral,
+            actions,
+        )));
     } else {
         let grid_cards: Vec<El> = items
             .iter()
             .enumerate()
-            .map(|(i, card)| {
-                poster_card(state, card, format!("cat-card-{kind}-{i}"), 168.0, scale)
-            })
+            .map(|(i, card)| poster_card(state, card, format!("cat-card-{kind}-{i}"), 168.0, scale))
             .collect();
 
         inner = inner.child(
@@ -333,11 +329,7 @@ fn catalog_view(
     }
 
     if let Some(ref err) = state.library.error {
-        inner = inner.child(
-            text(err.clone())
-                .font(type_small())
-                .color(exo_kit::bad()),
-        );
+        inner = inner.child(text(err.clone()).font(type_small()).color(exo_kit::bad()));
     }
 
     col()

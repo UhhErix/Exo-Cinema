@@ -83,8 +83,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             }
             _ => {
                 let prev = s.search.query.clone();
-                let handled =
-                    apply_string_edit_key(SEARCH_SLOT, &mut s.search.query, ev, false);
+                let handled = apply_string_edit_key(SEARCH_SLOT, &mut s.search.query, ev, false);
                 if s.search.query != prev {
                     let next = s.search.query.clone();
                     trigger_search(s, next);
@@ -297,13 +296,11 @@ fn result_row(
     let img = resolve_art(state, item.poster.as_deref(), ArtRoom::Browse, 120.0, scale);
     let thumb = art_placeholder_box(&item.name, &item.kind, 34.0, 50.0, 6.0, img);
 
-    let mut meta = vec![
-        if item.kind == "series" {
-            "Series".to_string()
-        } else {
-            "Movie".to_string()
-        },
-    ];
+    let mut meta = vec![if item.kind == "series" {
+        "Series".to_string()
+    } else {
+        "Movie".to_string()
+    }];
     if let Some(ref y) = item.year
         && !y.is_empty()
     {
@@ -315,7 +312,14 @@ fn result_row(
         meta.push(rt.clone());
     }
     if !item.genres.is_empty() {
-        meta.push(item.genres.iter().take(2).cloned().collect::<Vec<_>>().join(", "));
+        meta.push(
+            item.genres
+                .iter()
+                .take(2)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
     }
 
     let open_id = item.id.clone();

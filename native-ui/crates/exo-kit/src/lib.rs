@@ -1,3 +1,4 @@
+pub mod brand;
 pub mod button;
 pub mod components;
 pub mod glass;
@@ -5,10 +6,14 @@ pub mod icons;
 pub mod layout;
 pub mod logos;
 pub mod menu;
+pub mod motion;
+#[cfg(test)]
+pub mod proof;
 pub mod qr;
 pub mod scrollbar;
 pub mod select;
 pub mod slider;
+pub mod theme;
 pub mod tokens;
 pub mod ui_theme;
 
@@ -19,10 +24,11 @@ pub use icons::*;
 pub use layout::*;
 pub use logos::*;
 pub use menu::*;
+pub use motion::*;
 pub use qr::*;
-pub use rune_ui;
 pub use scrollbar::*;
 pub use select::*;
 pub use slider::*;
+pub use theme::*;
 pub use tokens::*;
 pub use ui_theme::*;

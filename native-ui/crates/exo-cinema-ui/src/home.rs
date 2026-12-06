@@ -8,11 +8,11 @@ use crate::shell::{
 use crate::state::{AppState, Route};
 use cinema_rpc::{CatalogCard, WatchEntry};
 use exo_kit::{
-    BG, Btn, ExoScrollBar, FG, PAGE_GUTTER, PRIMARY_FG, RADIUS_PILL, accent, card_border,
-    empty_state, exo_play_button, fg_muted, fg_secondary, hairline, hex, icon_bookmark,
-    icon_bookmark_filled, icon_chevron_right, icon_info, icon_play, icon_star_filled,
-    page_scroll_fade, progress_bar_fill, type_label, type_read, type_small, type_title, warn,
-    EmptyTone,
+    BG, Btn, EmptyTone, ExoScrollBar, FG, PAGE_GUTTER, PRIMARY_FG, RADIUS_PILL, accent,
+    card_border, empty_state, exo_play_button, fg_muted, fg_secondary, hairline, hex,
+    icon_bookmark, icon_bookmark_filled, icon_chevron_right, icon_info, icon_play,
+    icon_star_filled, page_scroll_fade, progress_bar_fill, type_label, type_read, type_small,
+    type_title, warn,
 };
 use rune::{Cx, El, ScrollSpec, SurfaceFit, TextStyle, col, el, row, text};
 
@@ -169,19 +169,15 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                 ],
             )
         };
-        content = content.child(
-            el().w_full()
-                .pt(80.0)
-                .child(empty_state(title, Some(body), None, EmptyTone::Neutral, actions)),
-        );
+        content = content.child(el().w_full().pt(80.0).child(empty_state(
+            title,
+            Some(body),
+            None,
+            EmptyTone::Neutral,
+            actions,
+        )));
     } else {
-        content = content.child(
-            col()
-                .w_full()
-                .px(PAGE_GUTTER)
-                .gap(28.0)
-                .children(shelves),
-        );
+        content = content.child(col().w_full().px(PAGE_GUTTER).gap(28.0).children(shelves));
     }
 
     col()
@@ -296,7 +292,13 @@ fn pick_hero(
 }
 
 fn hero_banner(state: &AppState, hero: HeroContent, scale: f32) -> El {
-    let backdrop_img = resolve_art(state, hero.backdrop.as_deref(), ArtRoom::Browse, 1440.0, scale);
+    let backdrop_img = resolve_art(
+        state,
+        hero.backdrop.as_deref(),
+        ArtRoom::Browse,
+        1440.0,
+        scale,
+    );
     let tint = title_accent_tint(&hero.title);
 
     let art_layer = if let Some(image) = backdrop_img {
@@ -380,13 +382,10 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32) -> El {
     let fav_poster = hero.poster.clone();
     let fav_next = !hero.saved;
 
-    let mut kicker_row = row()
-        .gap(10.0)
-        .center_y()
-        .child(hero_badge_pill(
-            hero.kicker,
-            if hero.resuming { accent() } else { FG },
-        ));
+    let mut kicker_row = row().gap(10.0).center_y().child(hero_badge_pill(
+        hero.kicker,
+        if hero.resuming { accent() } else { FG },
+    ));
     if let Some(ref sub) = hero.subtitle_line {
         kicker_row = kicker_row.child(text(sub.clone()).font(type_small()).color(fg_secondary()));
     }
@@ -461,10 +460,11 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32) -> El {
             }),
         )
         .child(
-            adaptive_hero_button("hero-details", "Details", icon_info(15.0, FG), false)
-                .on_press(move |s: &mut AppState| {
+            adaptive_hero_button("hero-details", "Details", icon_info(15.0, FG), false).on_press(
+                move |s: &mut AppState| {
                     open_detail(s, details_id.clone(), details_season);
-                }),
+                },
+            ),
         )
         .child(
             adaptive_hero_button(
@@ -497,7 +497,8 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32) -> El {
 
     let mut right_art_card = None;
     if let Some(ref poster_url) = hero.poster
-        && let Some(poster_img) = resolve_art(state, Some(poster_url), ArtRoom::Browse, 340.0, scale)
+        && let Some(poster_img) =
+            resolve_art(state, Some(poster_url), ArtRoom::Browse, 340.0, scale)
     {
         right_art_card = Some(
             el().w(148.0)
