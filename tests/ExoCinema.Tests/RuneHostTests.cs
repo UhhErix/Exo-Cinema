@@ -93,6 +93,36 @@ public sealed class RuneHostTests
     }
 
     [Fact]
+    public void NamedPipeHostTransport_overflow_never_blocks_and_keeps_a_bounded_stream()
+    {
+        using var transport = new NamedPipeHostTransport($"exo-cinema-test-{Guid.NewGuid():N}");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 20_000; i++) transport.PostJson($"{{\"type\":\"prop\",\"name\":\"time-pos\",\"value\":{i}}}");
+        watch.Stop();
+        Assert.True(watch.ElapsedMilliseconds < 5_000, $"20,000 posts took {watch.ElapsedMilliseconds} ms");
+        Assert.True(transport.StreamQueued <= NamedPipeHostTransport.StreamQueueCapacity);
+        var frames = 0;
+        while (transport.TryTake(out _)) frames++;
+        Assert.Equal(NamedPipeHostTransport.StreamQueueCapacity, frames);
+    }
+
+    [Fact]
+    public void NamedPipeHostTransport_control_frames_leave_ahead_of_a_stream_backlog()
+    {
+        using var transport = new NamedPipeHostTransport($"exo-cinema-test-{Guid.NewGuid():N}");
+        for (var i = 0; i < 300; i++) transport.PostStreamJson($"{{\"type\":\"prop\",\"value\":{i}}}");
+        transport.PostPriorityJson("{\"type\":\"heartbeat\"}");
+        Assert.True(transport.TryTake(out var first));
+        Assert.Equal("{\"type\":\"heartbeat\"}", Encoding.UTF8.GetString(first));
+        transport.PostJson("{\"type\":\"reply\",\"ok\":true}");
+        Assert.True(transport.TryTake(out var second));
+        Assert.Equal("{\"type\":\"reply\",\"ok\":true}", Encoding.UTF8.GetString(second));
+        var stream = 0;
+        while (transport.TryTake(out _)) stream++;
+        Assert.Equal(NamedPipeHostTransport.StreamQueueCapacity, stream);
+    }
+
+    [Fact]
     public async Task Win32SingleInstance_roundtrips_args_and_forwards_activation()
     {
         var ct = TestContext.Current.CancellationToken;

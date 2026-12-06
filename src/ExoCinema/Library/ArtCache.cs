@@ -88,7 +88,7 @@ internal sealed class ArtCache
         await _prepareDir.ConfigureAwait(false);
         var path = Path.Combine(Dir, $"{Key(url)}-w{width}");
         if (await TryReadFileAsync(path).ConfigureAwait(false) is { } cached) return cached;
-        if (await GetAsync(url).ConfigureAwait(false) is not { } original) return null;
+        if (await GetAsync(url, width).ConfigureAwait(false) is not { } original) return null;
         try
         {
             using var input = new MemoryStream(original, writable: false);
@@ -115,15 +115,16 @@ internal sealed class ArtCache
         catch (Exception e) when (e is not OutOfMemoryException) { return original; }
     }
 
-    internal async Task<byte[]?> GetAsync(string url)
+    internal async Task<byte[]?> GetAsync(string url, int width = 0)
     {
         await _prepareDir.ConfigureAwait(false);
         var path = Path.Combine(Dir, Key(url));
         if (await TryReadFileAsync(path).ConfigureAwait(false) is { } cached) return cached;
-        var entry = _inFlight.GetOrAdd(url, key =>
+        var flightKey = $"{url}#{width}";
+        var entry = _inFlight.GetOrAdd(flightKey, key =>
         {
             Lazy<Task<byte[]?>>? box = null;
-            box = new Lazy<Task<byte[]?>>(() => DownloadAsync(key, path, box!), LazyThreadSafetyMode.ExecutionAndPublication);
+            box = new Lazy<Task<byte[]?>>(() => DownloadAsync(url, path, flightKey, box!), LazyThreadSafetyMode.ExecutionAndPublication);
             return box;
         });
         return await entry.Value.ConfigureAwait(false);
@@ -138,16 +139,20 @@ internal sealed class ArtCache
 
     private static async Task WriteCacheFileAsync(string path, byte[] bytes)
     {
+        long before = 0;
+        try { if (File.Exists(path)) before = new FileInfo(path).Length; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         try
         {
             await AtomicFile.WriteAllBytesAsync(path, bytes).ConfigureAwait(false);
+            lock (SizeGate) if (_bytesOnDisk >= 0) _bytesOnDisk += bytes.Length - before;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
         }
     }
 
-    private async Task<byte[]?> DownloadAsync(string url, string path, Lazy<Task<byte[]?>> entry)
+    private async Task<byte[]?> DownloadAsync(string url, string path, string flightKey, Lazy<Task<byte[]?>> entry)
     {
         try
         {
@@ -172,21 +177,40 @@ internal sealed class ArtCache
         }
         finally
         {
-            _inFlight.TryRemove(new KeyValuePair<string, Lazy<Task<byte[]?>>>(url, entry));
+            _inFlight.TryRemove(new KeyValuePair<string, Lazy<Task<byte[]?>>>(flightKey, entry));
         }
     }
 
+    private static readonly Lock SizeGate = new();
+    private static long _bytesOnDisk = -1;
+
     public static long SizeOnDisk()
     {
-        try { return new DirectoryInfo(Dir).EnumerateFiles().Sum(f => f.Length); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return 0; }
+        lock (SizeGate)
+        {
+            if (_bytesOnDisk >= 0) return _bytesOnDisk;
+            _bytesOnDisk = 0;
+            _ = Task.Run(ScanSize);
+            return 0;
+        }
+    }
+
+    private static void ScanSize()
+    {
+        try
+        {
+            var total = new DirectoryInfo(Dir).EnumerateFiles().Sum(f => f.Length);
+            lock (SizeGate) _bytesOnDisk = total;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     public static long Clear()
     {
         try { foreach (var f in new DirectoryInfo(Dir).EnumerateFiles()) try { f.Delete(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return SizeOnDisk();
+        lock (SizeGate) _bytesOnDisk = 0;
+        return 0;
     }
 
     internal static string Key(string url) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url)))[..32];

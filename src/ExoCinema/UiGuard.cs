@@ -1,7 +1,7 @@
 namespace ExoCinema;
 
 /// <summary>
-/// Every callback that runs on the UI thread goes through <see cref="Run"/>: a posted action (UiDispatch), a WebView2
+/// Every callback that runs on the UI thread goes through <see cref="Run"/>: a posted action (UiDispatch), a page
 /// event, a timer's tick. A throw is handed to <see cref="Sink"/> (App's crash writer: crash.log and the report for the
 /// next start) and then thrown on, so the process ends as it did. The dispatcher's own handler does not always run for
 /// a throw from a posted callback, so the writing is not left to it.

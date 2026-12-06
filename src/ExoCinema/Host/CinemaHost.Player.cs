@@ -99,7 +99,7 @@ internal sealed partial class CinemaHost
         _playingVia = via;
         _playOptions = options;
         _readAheadNetwork = !options.Contains("cache=no");
-        lock (_readAheadGate) _readAheadSet = (-1, -1);
+        lock (_readAheadGate) { _readAheadSet = (-1, -1); _readAheadLow = false; }
         Post(new { type = "playing", title });
         QueueMpv(() =>
         {
@@ -817,7 +817,7 @@ internal sealed partial class CinemaHost
     }
 
     private volatile bool _smoothChosen, _smoothOff;
-    private bool _smoothOn;
+    private bool _smoothOn, _motionInterpolate;
     private string _motionSaid = "", _motionPosted = "";
 
     private void SetSmooth(bool on)
@@ -841,12 +841,14 @@ internal sealed partial class CinemaHost
             var on = playing && PictureRules.SmoothMotion(_smoothChosen, _smoothOff, battery, game, fps, hz);
             var passthrough = mpv.Get("audio-out-params/format")?.StartsWith("spdif", StringComparison.Ordinal) == true;
             var sync = on ? passthrough ? "display-vdrop" : "display-resample" : "audio";
-            if (on != _smoothOn || on && mpv.Get("video-sync") != sync)
+            var interpolate = on && !(hz > 240 || fps > 0 && hz / fps > 10);
+            if (on != _smoothOn || on && mpv.Get("video-sync") != sync || interpolate != _motionInterpolate)
             {
-                if (on) mpv.Set("tscale", "oversample");
+                mpv.Set("tscale", interpolate ? "oversample" : "linear");
                 mpv.Set("video-sync", sync);
-                mpv.Set("interpolation", on ? "yes" : "no");
+                mpv.Set("interpolation", interpolate ? "yes" : "no");
                 _smoothOn = on;
+                _motionInterpolate = interpolate;
                 _log.Write(on ? $"motion: smooth, {fps:0.###} fps on a {hz:0.###} Hz screen ({sync})" : "motion: as filmed");
             }
             if (_smoothChosen && playing && !on && fps <= 0) ScheduleUpscaleRecheck(2000);
@@ -866,6 +868,8 @@ internal sealed partial class CinemaHost
     private string? _shaderList;
 
     private static string[] AnimeChain() => ["Exo_Supersample_ArtCNN_C4F16_DS.glsl", "Exo_Supersample_Downscale.glsl"];
+
+    private bool GlassActive => _glassOpts.StartsWith("exoN=", StringComparison.Ordinal) && !_glassOpts.StartsWith("exoN=0", StringComparison.Ordinal);
 
     private void ApplyAnime(MpvPlayer mpv)
     {
@@ -888,8 +892,8 @@ internal sealed partial class CinemaHost
                 var shownH = Num(mpv.Get("osd-dimensions/h")) - Num(mpv.Get("osd-dimensions/mt")) - Num(mpv.Get("osd-dimensions/mb"));
                 if (PictureRules.AnimeUpscale(_anime, _mpvWarm, _pictureHigh, _animeOff, GameRunning(), height, mpv.Get("video-params/gamma"), shownH)) chain = AnimeChain();
             }
-            var list = string.Join(";", chain.Select(f => Path.Combine(AnimeShaders, f)).Concat(File.Exists(GlassShader) ? [GlassShader] : []));
-            _shaderList ??= File.Exists(GlassShader) ? GlassShader : "";
+            var list = string.Join(";", chain.Select(f => Path.Combine(AnimeShaders, f)).Concat(GlassActive && File.Exists(GlassShader) ? [GlassShader] : []));
+            _shaderList ??= "";
             if (list == _shaderList) return;
             if (mpv.Set("glsl-shaders", list) < 0) { _log.Write("anime: mpv refused the shaders"); return; }
             _shaderList = list;
@@ -1018,6 +1022,7 @@ internal sealed partial class CinemaHost
     private volatile bool _readAheadNetwork;
     private (long Forward, long Back) _readAheadSet = (-1, -1);
     private long _readAheadAt;
+    private bool _readAheadLow;
 
     private void WatchReadAhead()
     {
@@ -1036,11 +1041,19 @@ internal sealed partial class CinemaHost
             if (_closingWindow || Volatile.Read(ref _mpv) is not { } current || !_readAheadNetwork) return;
             var (total, available) = SystemMemory.Read();
             if (total <= 0) return;
-            var plan = ReadAhead.Size(total, available);
-            if (plan.ForwardBytes == _readAheadSet.Forward && plan.BackBytes == _readAheadSet.Back) return;
+            var cached = CacheState.CachedBytes(current.Get("demuxer-cache-state"));
+            var plan = ReadAhead.Size(total, available, cached);
+            var last = _readAheadSet;
+            if (plan.ForwardBytes == last.Forward && plan.BackBytes == last.Back && plan.Low == _readAheadLow) return;
             var now = Environment.TickCount64;
-            var growing = _readAheadSet.Forward >= 0 && plan.ForwardBytes > _readAheadSet.Forward;
-            if (growing && (now - _readAheadAt < 30_000 || _lean || GameRunning())) return;
+            if (last.Forward >= 0)
+            {
+                var changed = Math.Abs(plan.ForwardBytes - last.Forward) / (double)last.Forward;
+                if (changed <= 0.25 && plan.Low == _readAheadLow) return;
+                var shrinking = plan.ForwardBytes < last.Forward;
+                if (!shrinking && (now - _readAheadAt < 30_000 || _lean || GameRunning())) return;
+                if (shrinking && !plan.Low && now - _readAheadAt < 120_000) return;
+            }
             var inv = CultureInfo.InvariantCulture;
             current.Set("demuxer-max-bytes", plan.ForwardBytes.ToString(inv));
             current.Set("demuxer-max-back-bytes", plan.BackBytes.ToString(inv));
@@ -1048,6 +1061,7 @@ internal sealed partial class CinemaHost
             _log.Write($"read-ahead: {plan.ForwardBytes / (double)ReadAhead.Gib:0.00} GiB ahead, {plan.BackBytes / (double)ReadAhead.Gib:0.00} GiB behind; "
                 + $"{available / (double)ReadAhead.Gib:0.0} of {total / (double)ReadAhead.Gib:0.0} GiB free{(plan.Low ? "; memory short, at the floors" : "")}{was}");
             _readAheadSet = (plan.ForwardBytes, plan.BackBytes);
+            _readAheadLow = plan.Low;
             _readAheadAt = now;
         }
     }

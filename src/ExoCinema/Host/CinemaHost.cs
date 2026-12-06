@@ -359,10 +359,10 @@ internal sealed partial class CinemaHost : IPlayerSurface, IDisposable
                     OpenAllowedLink((string?)msg["link"] ?? (string?)msg["url"]);
                     break;
                 case "jf":
-                    _ = AnswerAsync(msg);
+                    _ = Task.Run(() => AnswerAsync(msg));
                     break;
                 case "app":
-                    _ = AnswerAppAsync(msg);
+                    _ = Task.Run(() => AnswerAppAsync(msg));
                     break;
             }
         }
@@ -458,7 +458,8 @@ internal sealed partial class CinemaHost : IPlayerSurface, IDisposable
                 NoteServer(unreachable: je.Transient && je.Retried, op, e);
             }
             else _log.Write($"jf {op}: {AppLog.Kind(e)}");
-            Post(new { type = "reply", id, ok = false, error = e is LibraryException ? e.Message : "Something went wrong: " + e.Message });
+            HideServer();
+            Post(new { type = "reply", id, ok = false, error = e is LibraryException ? e.Message : "Something went wrong." });
         }
         finally
         {
@@ -590,14 +591,14 @@ internal sealed partial class CinemaHost : IPlayerSurface, IDisposable
         _video.Hide();
         _gameWatch?.Dispose();
         _leanWatch?.Dispose();
-        Task.Run(_library.Jellyfin.CancelPlayAsync).Wait(1500);
+        Task.Run(_library.Jellyfin.CancelPlayAsync).Wait(500);
         Watch.WatchStore.Save();
         SyncedSettings.Save();
         DisposePlayerTimers();
         if (_media != null) _media.IsEnabled = false;
         _peek?.Dispose();
         Interlocked.Exchange(ref _mpv, null)?.Dispose();
-        _mpvQueue.Wait(2500);
+        _mpvQueue.Wait(500);
         Interlocked.Exchange(ref _mpv, null)?.Dispose();
         DisposePlayerTimers();
         _watchThread?.Join(500);

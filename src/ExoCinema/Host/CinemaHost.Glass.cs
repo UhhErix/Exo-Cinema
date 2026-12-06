@@ -52,7 +52,11 @@ internal sealed partial class CinemaHost
             o.Append(Inv($",exo{i}x={F("x") - left:0.#},exo{i}y={F("y") - top:0.#},exo{i}w={F("w"):0.#},exo{i}h={F("h"):0.#},exo{i}r={F("r"):0.#},exo{i}k={F("k"):0},exo{i}a={F("a"):0.##}"));
         }
         var opts = o.ToString();
-        if (opts != _glassOpts && mpv.Set("glsl-shader-opts", opts) >= 0) _glassOpts = opts;
+        if (opts != _glassOpts && mpv.Set("glsl-shader-opts", opts) >= 0)
+        {
+            _glassOpts = opts;
+            QueuePicture();
+        }
 
         var lift = (double?)msg["lift"] ?? 0;
         var pos = height > 0 && lift > 0 ? Math.Clamp(100 - (lift - 22 * height / 720) / height * 100, 50, 100) : 100;

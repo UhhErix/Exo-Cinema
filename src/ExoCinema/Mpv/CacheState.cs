@@ -9,6 +9,22 @@ internal static class CacheState
     /// Whether the cache holds a stretch after the one it's reading into (after a seek back), or it's reading outside
     /// what it holds: either way mpv opens a new request soon, and opens it before closing the one it has.
     /// </summary>
+    public static long CachedBytes(string? json)
+    {
+        if (json is null) return 0;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            long N(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) && n > 0 ? n : 0;
+            return N("fw-bytes") + N("file-cache-bytes");
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException)
+        {
+            return 0;
+        }
+    }
+
     public static bool NewRequestComing(string? json)
     {
         if (json is null) return false;
