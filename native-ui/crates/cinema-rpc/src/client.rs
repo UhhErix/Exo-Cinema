@@ -7,11 +7,11 @@ use crate::types::{
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::Duration;
 
 #[derive(Debug)]
@@ -53,7 +53,6 @@ pub type EventHandler = Arc<dyn Fn(HostMessage) + Send + Sync>;
 
 trait FrameWriter: Send + Sync {
     fn write_payload(&self, payload: &[u8]) -> io::Result<()>;
-    fn close(&self);
 }
 
 #[cfg(windows)]
@@ -71,19 +70,156 @@ impl FrameWriter for WinPipeWriter {
             .map_err(|_| io::Error::other("write mutex poisoned"))?;
         self.pipe.write_frame_overlapped(&ev, payload)
     }
-
-    fn close(&self) {
-        self.pipe.cancel();
-    }
 }
 
 type PendingMap = Mutex<HashMap<u32, mpsc::Sender<Result<Value, String>>>>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OutKind {
+    Control,
+    Request,
+    Glass,
+    Viewport,
+    Stream,
+}
+
+struct OutJob {
+    payload: Vec<u8>,
+    pending_id: Option<u32>,
+    kind: OutKind,
+}
+
+struct OutInner {
+    jobs: VecDeque<OutJob>,
+    closed: bool,
+}
+
+struct OutQueue {
+    inner: Mutex<OutInner>,
+    cond: Condvar,
+    capacity: usize,
+}
+
+impl OutQueue {
+    fn new(capacity: usize) -> Self {
+        Self {
+            inner: Mutex::new(OutInner {
+                jobs: VecDeque::new(),
+                closed: false,
+            }),
+            cond: Condvar::new(),
+            capacity: capacity.max(1),
+        }
+    }
+
+    fn push(&self, job: OutJob, pending: &PendingMap) -> Result<(), RpcError> {
+        let kind = job.kind;
+        let new_id = job.pending_id;
+        let mut evicted: Vec<u32> = Vec::new();
+        let mut closed = false;
+        let mut drop_new = false;
+        {
+            let mut inner = self.inner.lock().map_err(|_| RpcError::Disconnected)?;
+            if inner.closed {
+                closed = true;
+                if let Some(id) = new_id {
+                    evicted.push(id);
+                }
+            } else {
+                if kind == OutKind::Glass {
+                    inner.jobs.retain(|j| j.kind != OutKind::Glass);
+                }
+                if kind == OutKind::Viewport {
+                    inner.jobs.retain(|j| j.kind != OutKind::Viewport);
+                }
+                if inner.jobs.len() >= self.capacity {
+                    if let Some(pos) = inner.jobs.iter().position(|j| {
+                        matches!(j.kind, OutKind::Glass | OutKind::Viewport | OutKind::Stream)
+                    }) {
+                        inner.jobs.remove(pos);
+                    } else if kind == OutKind::Request {
+                        if let Some(pos) =
+                            inner.jobs.iter().position(|j| j.kind == OutKind::Request)
+                        {
+                            if let Some(old) = inner.jobs.remove(pos)
+                                && let Some(id) = old.pending_id
+                            {
+                                evicted.push(id);
+                            }
+                        } else {
+                            drop_new = true;
+                        }
+                    } else {
+                        drop_new = true;
+                    }
+                }
+                if drop_new {
+                    if let Some(id) = new_id {
+                        evicted.push(id);
+                    }
+                } else {
+                    inner.jobs.push_back(job);
+                    self.cond.notify_one();
+                }
+            }
+        }
+        if closed {
+            for id in evicted {
+                resolve_pending_with(pending, id, "cinema host disconnected");
+            }
+            return Err(RpcError::Disconnected);
+        }
+        for id in &evicted {
+            resolve_pending_with(pending, *id, "outbound queue overflow");
+        }
+        if drop_new && kind == OutKind::Request {
+            return Err(RpcError::Host("outbound queue overflow".to_string()));
+        }
+        Ok(())
+    }
+
+    fn pop(&self) -> Option<OutJob> {
+        let mut inner = self.inner.lock().ok()?;
+        loop {
+            if inner.closed && inner.jobs.is_empty() {
+                return None;
+            }
+            if let Some(job) = inner.jobs.pop_front() {
+                return Some(job);
+            }
+            inner = self.cond.wait(inner).ok()?;
+        }
+    }
+
+    fn close(&self) {
+        if let Ok(mut inner) = self.inner.lock() {
+            inner.closed = true;
+            self.cond.notify_all();
+        }
+    }
+
+    #[allow(dead_code)]
+    fn len(&self) -> usize {
+        self.inner.lock().map(|g| g.jobs.len()).unwrap_or(0)
+    }
+}
+
+fn resolve_pending_with(pending: &PendingMap, id: u32, message: &str) {
+    if let Ok(mut map) = pending.lock()
+        && let Some(tx) = map.remove(&id)
+    {
+        let _ = tx.send(Err(message.to_string()));
+    }
+}
+
 struct Inner {
-    writer: Box<dyn FrameWriter>,
+    queue: Arc<OutQueue>,
     next_id: AtomicU32,
     connected: AtomicBool,
+    closing: AtomicBool,
     pending: Arc<PendingMap>,
+    #[cfg(windows)]
+    pipe: Arc<crate::pipe::PipeHandle>,
 }
 
 #[derive(Clone)]
@@ -102,15 +238,36 @@ impl CinemaRpcClient {
         let write_ev = crate::pipe::EventHandle::new()?;
         let read_ev = crate::pipe::EventHandle::new()?;
         let pending: Arc<PendingMap> = Arc::new(Mutex::new(HashMap::new()));
+        let queue = Arc::new(OutQueue::new(256));
         let inner = Arc::new(Inner {
-            writer: Box::new(WinPipeWriter {
-                pipe: Arc::clone(&pipe),
-                write_gate: Mutex::new(write_ev),
-            }),
+            queue: Arc::clone(&queue),
             next_id: AtomicU32::new(1),
             connected: AtomicBool::new(true),
+            closing: AtomicBool::new(false),
             pending: Arc::clone(&pending),
+            pipe: Arc::clone(&pipe),
         });
+        let writer_inner = Arc::clone(&inner);
+        let writer_queue = Arc::clone(&queue);
+        let writer_on_event = Arc::clone(&on_event);
+        std::thread::Builder::new()
+            .name("cinema-rpc-writer".into())
+            .spawn(move || {
+                let writer = WinPipeWriter {
+                    pipe: Arc::clone(&writer_inner.pipe),
+                    write_gate: Mutex::new(write_ev),
+                };
+                while let Some(job) = writer_queue.pop() {
+                    if writer.write_payload(&job.payload).is_err() {
+                        writer_inner.connected.store(false, Ordering::Release);
+                        fail_all_pending(&writer_inner.pending);
+                        if !writer_inner.closing.load(Ordering::Acquire) {
+                            writer_on_event(HostMessage::Disconnected {});
+                        }
+                        break;
+                    }
+                }
+            })?;
         let reader_inner = Arc::clone(&inner);
         let reader_pipe = Arc::clone(&pipe);
         std::thread::Builder::new()
@@ -124,8 +281,13 @@ impl CinemaRpcClient {
                             }
                         }
                         Err(_) => {
-                            reader_inner.connected.store(false, Ordering::Release);
+                            let was_connected =
+                                reader_inner.connected.swap(false, Ordering::AcqRel);
+                            reader_inner.queue.close();
                             fail_all_pending(&reader_inner.pending);
+                            if was_connected && !reader_inner.closing.load(Ordering::Acquire) {
+                                on_event(HostMessage::Disconnected {});
+                            }
                             break;
                         }
                     }
@@ -151,8 +313,13 @@ impl CinemaRpcClient {
     }
 
     pub fn close(&self) {
+        self.inner.closing.store(true, Ordering::Release);
         self.inner.connected.store(false, Ordering::Release);
-        self.inner.writer.close();
+        self.inner.queue.close();
+        #[cfg(windows)]
+        {
+            self.inner.pipe.cancel();
+        }
         fail_all_pending(&self.inner.pending);
     }
 
@@ -161,8 +328,24 @@ impl CinemaRpcClient {
             return Err(RpcError::Disconnected);
         }
         let payload = serde_json::to_vec(msg)?;
-        self.inner.writer.write_payload(&payload)?;
-        Ok(())
+        let (kind, pending_id) = match msg {
+            UiMessage::Jf { id, .. } | UiMessage::App { id, .. } => (OutKind::Request, Some(*id)),
+            UiMessage::Glass { .. } => (OutKind::Glass, None),
+            UiMessage::Viewport { .. } => (OutKind::Viewport, None),
+            UiMessage::Heartbeat {}
+            | UiMessage::Ready { .. }
+            | UiMessage::SyncPut { .. }
+            | UiMessage::SyncSeed { .. } => (OutKind::Control, None),
+            _ => (OutKind::Stream, None),
+        };
+        self.inner.queue.push(
+            OutJob {
+                payload,
+                pending_id,
+                kind,
+            },
+            &self.inner.pending,
+        )
     }
 
     pub fn send_ready(&self, hwnd: u64) -> Result<(), RpcError> {
@@ -728,6 +911,48 @@ mod tests {
     use super::*;
     use crate::events::{PeekPayload, UpdateProgressPayload};
     use crate::types::{MediaChapter, MediaTrack};
+
+    #[test]
+    fn evicted_outbound_request_resolves_pending_with_overflow() {
+        let queue = OutQueue::new(2);
+        let pending: Arc<PendingMap> = Arc::new(Mutex::new(HashMap::new()));
+        let mut receivers = Vec::new();
+        for id in [1u32, 2u32] {
+            let (tx, rx) = mpsc::channel();
+            pending.lock().unwrap().insert(id, tx);
+            receivers.push(rx);
+            queue
+                .push(
+                    OutJob {
+                        payload: vec![id as u8],
+                        pending_id: Some(id),
+                        kind: OutKind::Request,
+                    },
+                    &pending,
+                )
+                .unwrap();
+        }
+        assert_eq!(queue.len(), 2);
+        let (tx3, rx3) = mpsc::channel();
+        pending.lock().unwrap().insert(3, tx3);
+        queue
+            .push(
+                OutJob {
+                    payload: vec![3],
+                    pending_id: Some(3),
+                    kind: OutKind::Request,
+                },
+                &pending,
+            )
+            .unwrap();
+        let evicted = receivers[0].recv_timeout(Duration::from_secs(1)).unwrap();
+        assert_eq!(evicted, Err("outbound queue overflow".to_string()));
+        assert!(matches!(
+            receivers[1].try_recv(),
+            Err(mpsc::TryRecvError::Empty)
+        ));
+        let _ = rx3;
+    }
 
     #[test]
     fn ui_messages_serialize_expected_wire_shapes() {

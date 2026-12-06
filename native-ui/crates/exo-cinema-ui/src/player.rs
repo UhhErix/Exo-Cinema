@@ -5,7 +5,7 @@ use cinema_rpc::GlassRect;
 use exo_kit::{
     BG, BadgeTone, Btn, FG, FG_PURE, IconBtn, PRIMARY_FG, RADIUS_CARD, RADIUS_PANEL, RADIUS_PILL,
     RADIUS_SMALL, SPRING_BASE, SPRING_QUICK, TRANSPARENT, bad, border_elevated, control_border,
-    fg_faint, fg_muted, glass_rim, hover_fill, icon_back, icon_close, icon_fullscreen_enter,
+    fg_faint, fg_muted, hover_fill, icon_back, icon_close, icon_fullscreen_enter,
     icon_fullscreen_exit, icon_info, icon_pause, icon_play, icon_skip_forward, icon_sliders,
     icon_volume, icon_volume_low, icon_volume_off, pressed_fill, primary_hover_fill,
     primary_press_fill, progress_bar_fill, selected_fill, slider_drag_fraction, slider_range,
@@ -15,7 +15,6 @@ use exo_kit::{
 use rune::{Color, Cursor, Cx, El, Image, Key, Phase, SurfaceFit, Tx, col, el, row, text};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::time::Duration;
 
 pub const OSD_IDLE_SECS: f64 = 2.5;
@@ -43,6 +42,17 @@ struct GlassSlot {
     kind: GlassSurfaceKind,
     rect: [f32; 4],
     radius: f32,
+    priority: u8,
+}
+
+fn glass_priority(slot: &str) -> u8 {
+    match slot {
+        "controls" => 100,
+        "tracks" | "stats" => 90,
+        "buffering" => 80,
+        "skip" | "up-next" => 70,
+        _ => 50,
+    }
 }
 
 #[derive(Default)]
@@ -150,9 +160,15 @@ pub fn report_glass_slot(
 ) {
     let (scale, window_h) = PLAYER_UI.with(|cell| {
         let mut local = cell.borrow_mut();
-        local
-            .glass_slots
-            .insert(slot, GlassSlot { kind, rect, radius });
+        local.glass_slots.insert(
+            slot,
+            GlassSlot {
+                kind,
+                rect,
+                radius,
+                priority: glass_priority(slot),
+            },
+        );
         (local.scale, local.window_h)
     });
     sync_glass_rects(state, scale, window_h);
@@ -186,8 +202,20 @@ pub fn clear_all_glass_rects(state: &mut AppState) {
 }
 
 pub fn sync_glass_rects(state: &mut AppState, scale: f64, window_h: f64) {
-    let solid =
-        state.prefs.material_mode() == MaterialMode::Solid || !state.player.stats.video_glass_ok;
+    let hidden_window = state.window_minimized || !state.window_visible || !state.window_focused;
+    if hidden_window {
+        if !state.player.glass_rects.is_empty() || state.player.subtitle_lift != 0.0 {
+            state.player.glass_rects.clear();
+            state.player.subtitle_lift = 0.0;
+            if let Some(ref rpc) = state.rpc {
+                let _ = rpc.send_glass(Vec::new(), scale.max(1.0), 0.0);
+            }
+        }
+        return;
+    }
+    let solid = state.game_running
+        || state.prefs.material_mode() == MaterialMode::Solid
+        || !state.player.stats.video_glass_ok;
     let (entries, controls_top) = PLAYER_UI.with(|cell| {
         let local = cell.borrow();
         let mut list = Vec::with_capacity(local.glass_slots.len());
@@ -211,8 +239,13 @@ pub fn sync_glass_rects(state: &mut AppState, scale: f64, window_h: f64) {
             if name == "buffering" && !state.player.buffering && !state.player.seeking {
                 continue;
             }
-            list.push((slot.kind, slot.rect, slot.radius));
+            list.push((slot.priority, slot.kind, slot.rect, slot.radius));
         }
+        list.sort_by_key(|a| std::cmp::Reverse(a.0));
+        let list: Vec<(GlassSurfaceKind, [f32; 4], f32)> = list
+            .into_iter()
+            .map(|(_, kind, rect, radius)| (kind, rect, radius))
+            .collect();
         (list, ctrl_top)
     });
 
@@ -244,9 +277,18 @@ pub fn sync_glass_rects(state: &mut AppState, scale: f64, window_h: f64) {
     }
 }
 
+pub fn refresh_glass_rects(state: &mut AppState) {
+    let (scale, window_h) = PLAYER_UI.with(|cell| {
+        let local = cell.borrow();
+        (local.scale, local.window_h)
+    });
+    sync_glass_rects(state, scale, window_h);
+}
+
 pub fn player_surface_fill(state: &AppState, kind: GlassSurfaceKind) -> Color {
-    let solid =
-        state.prefs.material_mode() == MaterialMode::Solid || !state.player.stats.video_glass_ok;
+    let solid = state.game_running
+        || state.prefs.material_mode() == MaterialMode::Solid
+        || !state.player.stats.video_glass_ok;
     if solid {
         BG
     } else {
@@ -258,8 +300,9 @@ pub fn player_surface_fill(state: &AppState, kind: GlassSurfaceKind) -> Color {
 }
 
 pub fn player_surface_border(state: &AppState, kind: GlassSurfaceKind) -> Color {
-    let solid =
-        state.prefs.material_mode() == MaterialMode::Solid || !state.player.stats.video_glass_ok;
+    let solid = state.game_running
+        || state.prefs.material_mode() == MaterialMode::Solid
+        || !state.player.stats.video_glass_ok;
     if solid {
         match kind {
             GlassSurfaceKind::Pill => control_border(),
@@ -267,7 +310,7 @@ pub fn player_surface_border(state: &AppState, kind: GlassSurfaceKind) -> Color 
         }
     } else {
         match kind {
-            GlassSurfaceKind::Pill => glass_rim(),
+            GlassSurfaceKind::Pill => TRANSPARENT,
             GlassSurfaceKind::Panel => border_elevated(),
         }
     }
@@ -288,7 +331,7 @@ fn wake_osd(state: &mut AppState, tx: &mut Tx) {
     tx.wake_after(Duration::from_secs_f64(OSD_IDLE_SECS + 0.1));
 }
 
-fn hide_osd_if_idle(state: &mut AppState, now: f64) {
+pub(crate) fn hide_osd_if_idle(state: &mut AppState, now: f64) -> bool {
     let dragging = PLAYER_UI.with(|c| {
         let l = c.borrow();
         l.scrub_dragging || l.volume_dragging
@@ -300,7 +343,27 @@ fn hide_osd_if_idle(state: &mut AppState, now: f64) {
             (l.scale, l.window_h)
         });
         sync_glass_rects(state, scale, wh);
+        return true;
     }
+    false
+}
+
+pub(crate) fn rearm_osd_if_visible(state: &AppState, tx: &mut Tx, now: f64) -> bool {
+    if !state.player.osd_visible
+        || state.player.paused
+        || state.player.tracks_menu_open
+        || state.player.stats_open
+        || state.player.osd_last_activity <= 0.0
+    {
+        return false;
+    }
+    let elapsed = now - state.player.osd_last_activity;
+    let remaining = OSD_IDLE_SECS - elapsed;
+    if remaining <= 0.0 {
+        return false;
+    }
+    tx.wake_after(Duration::from_secs_f64(remaining + 0.05));
+    true
 }
 
 fn toggle_pause(state: &mut AppState, tx: &mut Tx) {
@@ -308,6 +371,7 @@ fn toggle_pause(state: &mut AppState, tx: &mut Tx) {
     if let Some(ref rpc) = state.rpc {
         let _ = rpc.send_toggle_pause();
     }
+    state.report_jellyfin_progress();
     wake_osd(state, tx);
 }
 
@@ -317,6 +381,7 @@ fn toggle_fullscreen(state: &mut AppState, tx: &mut Tx) {
         let _ = rpc.send_fullscreen(state.player.fullscreen);
     }
     tx.toggle_full_screen();
+    state.sync_video_viewport_forced();
     wake_osd(state, tx);
 }
 
@@ -345,6 +410,7 @@ fn seek_to(state: &mut AppState, target: f64, tx: &mut Tx) {
     if let Some(ref rpc) = state.rpc {
         let _ = rpc.send_seek(clamped, Some("absolute+exact"));
     }
+    state.report_jellyfin_progress();
     wake_osd(state, tx);
 }
 
@@ -418,13 +484,8 @@ fn request_peek_for_time(state: &mut AppState, time: f64, frac: f32) {
                 .is_some_and(|(p, _)| p == &path)
         });
         if !already
-            && let Some(img) = state.image_cache.load_local_file(
-                &path,
-                Path::new(&path),
-                ArtRoom::Player,
-                320.0,
-                1.0,
-            )
+            && let Some(img) =
+                crate::shell::resolve_art(state, Some(path.as_str()), ArtRoom::Player, 320.0, 1.0)
         {
             PLAYER_UI.with(|cell| {
                 cell.borrow_mut().peek_image = Some((path, img));

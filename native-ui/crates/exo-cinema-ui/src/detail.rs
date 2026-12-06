@@ -13,14 +13,15 @@ use exo_kit::{
     empty_state, fg_faint, fg_muted, fg_secondary, focus_ring_color, good, hairline, hex,
     hover_fill, icon_back, icon_bookmark, icon_bookmark_filled, icon_check, icon_chevron_down,
     icon_chevron_up, icon_play, icon_star_filled, page_scroll_fade, pressed_fill,
-    progress_bar_fill, spinner, status_badge, type_body, type_control, type_label, type_mono,
-    type_read, type_section, type_small, type_title, warn,
+    progress_bar_fill, spinner, status_badge, type_body, type_control, type_display, type_label,
+    type_mono, type_read, type_section, type_small, type_title, warn,
 };
-use rune::{Cursor, Cx, El, ScrollSpec, SurfaceFit, TextStyle, col, el, row, text};
+use rune::{Cursor, Cx, El, ScrollSpec, SurfaceFit, col, el, row, text};
 use std::collections::BTreeSet;
 
 pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
     let scale = cx.env().scale;
+    let window_width = cx.window_size().0;
     let (detail_opt, loading) = effective_detail(state, id);
 
     let Some(detail) = detail_opt else {
@@ -77,7 +78,14 @@ pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
     };
 
     let hero = detail_hero(
-        state, &detail, &versions, is_series, &seasons, up_next, scale,
+        state,
+        &detail,
+        &versions,
+        is_series,
+        &seasons,
+        up_next,
+        scale,
+        window_width,
     );
 
     let mut content = col().w_full().pb(56.0).gap(24.0).child(hero);
@@ -201,6 +209,7 @@ fn next_to_watch(videos: &[EpisodeItem]) -> Option<&EpisodeItem> {
         .or_else(|| pool.first().copied())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn detail_hero(
     state: &AppState,
     detail: &TitleDetail,
@@ -209,9 +218,16 @@ fn detail_hero(
     seasons: &[i32],
     up_next: Option<&EpisodeItem>,
     scale: f32,
+    window_width: f32,
 ) -> El {
     let backdrop_url = detail.background.as_deref().or(detail.poster.as_deref());
-    let backdrop_img = resolve_art(state, backdrop_url, ArtRoom::Detail, 1440.0, scale);
+    let backdrop_img = resolve_art(
+        state,
+        backdrop_url,
+        ArtRoom::Detail,
+        (window_width * scale).ceil().clamp(1440.0, 3840.0),
+        scale,
+    );
     let tint = title_accent_tint(&detail.name);
 
     let art_layer = if let Some(image) = backdrop_img {
@@ -267,8 +283,7 @@ fn detail_hero(
         270.0,
         RADIUS_CARD,
         poster_img,
-    )
-    .border(1.0, border_elevated());
+    );
 
     let mut meta_parts: Vec<El> = Vec::new();
     if let Some(ref year) = detail.year
@@ -293,7 +308,7 @@ fn detail_hero(
         if !meta_parts.is_empty() {
             meta_parts.push(text("·").font(type_small()).color(fg_muted()));
         }
-        meta_parts.push(text(rt.clone()).font(type_small()).color(fg_secondary()));
+        meta_parts.push(text(rt.clone()).font(type_mono()).color(fg_secondary()));
     }
     if let Some(ref rating) = detail.imdb_rating
         && !rating.is_empty()
@@ -484,7 +499,7 @@ fn detail_hero(
 
     let mut info_col = col().grow(1.0).min_w(0.0).gap(12.0).child(
         text(detail.name.clone())
-            .font(TextStyle::new(34.0, 680.0))
+            .font(type_display())
             .color(FG)
             .w_full()
             .wrap(),
@@ -541,7 +556,6 @@ fn detail_hero(
         .min_h(388.0)
         .clip_rounded(0.0)
         .fill(BG)
-        .border_sides([0.0, 0.0, 1.0, 0.0], hairline())
         .child(art_layer)
         .child(bottom_scrim)
         .child(left_scrim)

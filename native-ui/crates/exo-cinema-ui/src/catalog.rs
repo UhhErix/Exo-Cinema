@@ -3,12 +3,13 @@ use crate::state::{AppState, Route};
 use cinema_rpc::CatalogCard;
 use exo_kit::{
     BG, Btn, Chip, EmptyTone, ExoScrollBar, FG, PAGE_GUTTER, RADIUS_PILL, chip_row, empty_state,
-    fg_muted, hairline, icon_film, icon_tv, page_scroll_fade, spinner, type_body, type_label,
-    type_page, type_small,
+    fg_muted, icon_film, icon_tv, page_scroll_fade, spinner, type_body, type_label, type_page,
+    type_small,
 };
 use rune::{Cx, El, ScrollSpec, col, el, row, text};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CatalogSort {
@@ -63,8 +64,20 @@ impl Default for CatalogViewPrefs {
     }
 }
 
+#[derive(Clone)]
+struct CatalogViewCache {
+    source_ptr: usize,
+    generation: u64,
+    catalog_id: String,
+    sort: CatalogSort,
+    genre: Option<String>,
+    items: Arc<Vec<CatalogCard>>,
+    genres: Arc<Vec<String>>,
+}
+
 thread_local! {
     static CATALOG_PREFS: RefCell<CatalogViewPrefs> = RefCell::new(CatalogViewPrefs::default());
+    static CATALOG_VIEW_CACHE: RefCell<Option<CatalogViewCache>> = const { RefCell::new(None) };
 }
 
 pub fn movies_view(state: &AppState, cx: &mut Cx<AppState>) -> El {
@@ -105,29 +118,61 @@ fn catalog_view(
         .map(|r| r.id.as_str())
         .unwrap_or(default_catalog_id);
 
-    let mut raw_items = effective_catalog(state, active_catalog_id);
-    if raw_items.is_empty() && active_catalog_id != default_catalog_id {
-        raw_items = effective_catalog(state, default_catalog_id);
-    }
-
-    let genres: Vec<String> = raw_items
-        .iter()
-        .flat_map(|c| c.genres.iter().cloned())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-
-    let mut items: Vec<CatalogCard> = if let Some(ref genre) = active_genre {
-        raw_items
-            .iter()
-            .filter(|c| c.genres.iter().any(|g| g == genre))
-            .cloned()
-            .collect()
+    let raw_items = effective_catalog(state, active_catalog_id);
+    let raw_items = if raw_items.is_empty() && active_catalog_id != default_catalog_id {
+        effective_catalog(state, default_catalog_id)
     } else {
-        raw_items.clone()
+        raw_items
     };
-
-    sort_cards(&mut items, sort);
+    let generation = crate::shell::live_store_generation();
+    let source_ptr = Arc::as_ptr(&raw_items) as usize;
+    let cached = CATALOG_VIEW_CACHE.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .filter(|cache| {
+                cache.source_ptr == source_ptr
+                    && cache.generation == generation
+                    && cache.catalog_id == active_catalog_id
+                    && cache.sort == sort
+                    && cache.genre == active_genre
+            })
+            .map(|cache| (Arc::clone(&cache.items), Arc::clone(&cache.genres)))
+    });
+    let (items, genres) = if let Some(cached) = cached {
+        cached
+    } else {
+        let genres_arc = Arc::new(
+            raw_items
+                .iter()
+                .flat_map(|c| c.genres.iter().cloned())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect::<Vec<String>>(),
+        );
+        let mut filtered: Vec<CatalogCard> = if let Some(ref genre) = active_genre {
+            raw_items
+                .iter()
+                .filter(|c| c.genres.iter().any(|g| g == genre))
+                .cloned()
+                .collect()
+        } else {
+            (*raw_items).clone()
+        };
+        sort_cards(&mut filtered, sort);
+        let items_arc = Arc::new(filtered);
+        CATALOG_VIEW_CACHE.with(|cell| {
+            *cell.borrow_mut() = Some(CatalogViewCache {
+                source_ptr,
+                generation,
+                catalog_id: active_catalog_id.to_string(),
+                sort,
+                genre: active_genre.clone(),
+                items: Arc::clone(&items_arc),
+                genres: Arc::clone(&genres_arc),
+            });
+        });
+        (items_arc, genres_arc)
+    };
 
     let count_text = if items.len() == 1 {
         "1 title".to_string()
@@ -177,7 +222,6 @@ fn catalog_view(
                         .radius(RADIUS_PILL)
                         .center()
                         .fill(BG)
-                        .border(1.0, hairline())
                         .child(text(count_text).font(type_label()).color(fg_muted())),
                 ),
         )
@@ -194,6 +238,7 @@ fn catalog_view(
                 i == active_room,
             )
             .on_press(move |_: &mut AppState| {
+                crate::shell::evict_art_room(crate::image_cache::ArtRoom::Browse);
                 CATALOG_PREFS.with(|cell| {
                     let mut p = cell.borrow_mut();
                     if is_movies {
@@ -246,13 +291,7 @@ fn catalog_view(
                 ),
             );
         }
-        inner = inner.child(
-            row()
-                .w_full()
-                .pb(4.0)
-                .border_sides([0.0, 0.0, 1.0, 0.0], hairline())
-                .child(chip_row(genre_chips)),
-        );
+        inner = inner.child(row().w_full().pb(4.0).child(chip_row(genre_chips)));
     }
 
     if state.library.loading && items.is_empty() {

@@ -8,24 +8,36 @@ use cinema_rpc::CatalogCard;
 use exo_kit::{
     BG, ExoScrollBar, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn, RADIUS_PANEL, RADIUS_PILL,
     RADIUS_SMALL, SPRING_BASE, SPRING_QUICK, bad, border_elevated, divider, fg_faint, fg_muted,
-    focus_ring_color, hairline, hover_fill, icon_chevron_right, icon_close, icon_search,
-    icon_star_filled, pressed_fill, scrim_fill, selected_fill, spinner, type_body, type_control,
-    type_label, type_mono, type_small, warn,
+    focus_ring_color, hover_fill, icon_chevron_right, icon_close, icon_search, icon_star_filled,
+    pressed_fill, scrim_fill, selected_fill, spinner, type_body, type_control, type_label,
+    type_mono, type_small, warn,
 };
 use rune::{Cursor, Cx, El, Key, ScrollSpec, TextStyle, col, el, row, text};
+use std::sync::Arc;
 
 const SEARCH_SLOT: &str = "search-palette-query";
 
 pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     let scale = cx.env().scale;
     let (results, searching, error) = effective_search_state(state);
-    let selected = if results.is_empty() {
+    let query_empty = state.search.query.trim().is_empty();
+    let display_results = if query_empty && results.is_empty() {
+        Arc::new(
+            crate::shell::all_known_cards(state)
+                .into_iter()
+                .take(6)
+                .collect::<Vec<CatalogCard>>(),
+        )
+    } else {
+        Arc::clone(&results)
+    };
+    let selected = if display_results.is_empty() {
         0
     } else {
-        state.search.selected_index.min(results.len() - 1)
+        state.search.selected_index.min(display_results.len() - 1)
     };
-    let result_ids: Vec<String> = results.iter().map(|r| r.id.clone()).collect();
-    let result_count = results.len();
+    let result_ids: Vec<String> = display_results.iter().map(|r| r.id.clone()).collect();
+    let result_count = display_results.len();
 
     let _ = synced_text_edit(SEARCH_SLOT, &state.search.query, false);
     let nav_ids = result_ids.clone();
@@ -110,7 +122,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
 
     let mut search_bar = row()
         .w_full()
-        .h(54.0)
+        .h(40.0)
         .px(16.0)
         .gap(12.0)
         .center_y()
@@ -134,16 +146,6 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         );
     }
 
-    search_bar = search_bar.child(
-        el().h(22.0)
-            .px(7.0)
-            .radius(6.0)
-            .center()
-            .fill(BG)
-            .border(1.0, hairline())
-            .child(text("ESC").font(type_mono()).color(fg_faint())),
-    );
-
     let body = if let Some(ref err) = error {
         el().w_full().px(18.0).py(24.0).child(
             text(err.clone())
@@ -153,41 +155,39 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                 .wrap(),
         )
     } else if state.search.query.trim().is_empty() {
-        col()
-            .w_full()
-            .px(18.0)
-            .py(28.0)
-            .gap(6.0)
-            .center()
-            .child(
-                text("Search your Jellyfin library")
-                    .font(type_control())
-                    .color(FG),
-            )
-            .child(
-                text("Type a title, genre, or year to jump straight to it.")
+        if display_results.is_empty() {
+            el().w_full().px(18.0).py(20.0).child(
+                text("No recent titles yet.")
                     .font(type_small())
                     .color(fg_muted()),
             )
+        } else {
+            let rows: Vec<El> = display_results
+                .iter()
+                .enumerate()
+                .map(|(i, item)| result_row(state, item, i, i == selected, scale))
+                .collect();
+            col()
+                .key("search-palette-results")
+                .role("listbox")
+                .w_full()
+                .max_h(320.0)
+                .shrink()
+                .min_h(0.0)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .child(col().w_full().padding(8.0).gap(4.0).children(rows))
+                .amoled_scroll_bar()
+        }
     } else if results.is_empty() && !searching {
-        col()
-            .w_full()
-            .px(18.0)
-            .py(28.0)
-            .gap(6.0)
-            .center()
-            .child(
-                text(format!("No results for \"{}\"", state.search.query.trim()))
-                    .font(type_control())
-                    .color(FG),
-            )
-            .child(
-                text("Try a different spelling or shorter keyword.")
-                    .font(type_small())
-                    .color(fg_muted()),
-            )
+        col().w_full().px(18.0).py(28.0).gap(6.0).center().child(
+            text(format!("No results for \"{}\"", state.search.query.trim()))
+                .font(type_control())
+                .color(FG),
+        )
     } else {
-        let rows: Vec<El> = results
+        let rows: Vec<El> = display_results
             .iter()
             .enumerate()
             .map(|(i, item)| result_row(state, item, i, i == selected, scale))
@@ -234,8 +234,8 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         .key("search-palette-panel")
         .role("dialog")
         .label("Search library")
-        .w(620.0)
-        .max_w(620.0)
+        .w(640.0)
+        .max_w(640.0)
         .radius(RADIUS_PANEL)
         .continuous_corners()
         .clip_rounded(RADIUS_PANEL)
@@ -274,15 +274,7 @@ fn key_hint(keys: &'static str, label: &'static str) -> El {
     row()
         .gap(5.0)
         .center_y()
-        .child(
-            el().h(18.0)
-                .px(5.0)
-                .radius(4.0)
-                .center()
-                .fill(BG)
-                .border(1.0, hairline())
-                .child(text(keys).font(type_mono()).color(fg_muted())),
-        )
+        .child(text(keys).font(type_mono()).color(fg_muted()))
         .child(text(label).font(type_label()).color(fg_faint()))
 }
 
@@ -294,7 +286,7 @@ fn result_row(
     scale: f32,
 ) -> El {
     let img = resolve_art(state, item.poster.as_deref(), ArtRoom::Browse, 120.0, scale);
-    let thumb = art_placeholder_box(&item.name, &item.kind, 34.0, 50.0, 6.0, img);
+    let thumb = art_placeholder_box(&item.name, &item.kind, 24.0, 36.0, 6.0, img);
 
     let mut meta = vec![if item.kind == "series" {
         "Series".to_string()
@@ -336,7 +328,6 @@ fn result_row(
                 .center_y()
                 .radius(RADIUS_PILL)
                 .fill(BG)
-                .border(1.0, hairline())
                 .child(icon_star_filled(10.0, warn()))
                 .child(text(rating.clone()).font(type_label()).color(FG)),
         );
@@ -352,7 +343,7 @@ fn result_row(
         .label(item.name.clone())
         .checked(is_selected)
         .w_full()
-        .h(64.0)
+        .h(40.0)
         .px(10.0)
         .gap(12.0)
         .center_y()

@@ -9,12 +9,12 @@ use crate::state::{AppState, Route};
 use cinema_rpc::{CatalogCard, WatchEntry};
 use exo_kit::{
     BG, Btn, EmptyTone, ExoScrollBar, FG, PAGE_GUTTER, PRIMARY_FG, RADIUS_PILL, accent,
-    card_border, empty_state, exo_play_button, fg_muted, fg_secondary, hairline, hex,
-    icon_bookmark, icon_bookmark_filled, icon_chevron_right, icon_info, icon_play,
-    icon_star_filled, page_scroll_fade, progress_bar_fill, type_label, type_read, type_small,
-    type_title, warn,
+    empty_state, exo_play_button, fg_muted, fg_secondary, hairline, hex, icon_bookmark,
+    icon_bookmark_filled, icon_chevron_right, icon_info, icon_play, icon_star_filled,
+    page_scroll_fade, progress_bar_fill, type_display, type_label, type_mono, type_read,
+    type_small, type_title, warn,
 };
-use rune::{Cx, El, ScrollSpec, SurfaceFit, TextStyle, col, el, row, text};
+use rune::{Cx, El, ScrollSpec, SurfaceFit, col, el, row, text};
 
 struct HeroContent {
     id: String,
@@ -39,6 +39,7 @@ struct HeroContent {
 
 pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     let scale = cx.env().scale;
+    let window_width = cx.window_size().0;
     let watch = effective_watch(state);
     let rows = effective_rows(state);
     let hero_model = pick_hero(state, &watch.continue_watching, &rows);
@@ -145,7 +146,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     let mut content = col().w_full().pb(48.0).gap(28.0);
 
     if let Some(hero) = hero_model {
-        content = content.child(hero_banner(state, hero, scale));
+        content = content.child(hero_banner(state, hero, scale, window_width));
     }
 
     if shelves.is_empty() {
@@ -291,12 +292,12 @@ fn pick_hero(
     None
 }
 
-fn hero_banner(state: &AppState, hero: HeroContent, scale: f32) -> El {
+fn hero_banner(state: &AppState, hero: HeroContent, scale: f32, window_width: f32) -> El {
     let backdrop_img = resolve_art(
         state,
         hero.backdrop.as_deref(),
         ArtRoom::Browse,
-        1440.0,
+        (window_width * scale).ceil().clamp(1440.0, 3840.0),
         scale,
     );
     let tint = title_accent_tint(&hero.title);
@@ -349,7 +350,7 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32) -> El {
         if !meta_items.is_empty() {
             meta_items.push(text("·").font(type_small()).color(fg_muted()));
         }
-        meta_items.push(text(rt.clone()).font(type_small()).color(fg_secondary()));
+        meta_items.push(text(rt.clone()).font(type_mono()).color(fg_secondary()));
     }
     if let Some(ref rating) = hero.rating {
         if !meta_items.is_empty() {
@@ -397,7 +398,7 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32) -> El {
         .child(kicker_row)
         .child(
             text(hero.title.clone())
-                .font(TextStyle::new(36.0, 680.0))
+                .font(type_display())
                 .color(FG)
                 .w_full()
                 .wrap(),
@@ -506,7 +507,6 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32) -> El {
                 .radius(14.0)
                 .continuous_corners()
                 .clip_rounded(14.0)
-                .border(1.0, card_border())
                 .pixels_fit(poster_img.pixels(), SurfaceFit::Fill),
         );
     }
@@ -516,7 +516,6 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32) -> El {
         .h(348.0)
         .clip_rounded(0.0)
         .fill(BG)
-        .border_sides([0.0, 0.0, 1.0, 0.0], hairline())
         .child(art_layer)
         .child(bottom_scrim)
         .child(left_scrim)

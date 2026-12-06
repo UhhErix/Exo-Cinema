@@ -150,6 +150,8 @@ pub enum HostMessage {
     Streaming { on: bool },
     #[serde(rename = "activate")]
     Activate { media: Option<String> },
+    #[serde(rename = "disconnected")]
+    Disconnected {},
     #[serde(rename = "unknown")]
     Unknown { raw: Value },
 }
@@ -286,6 +288,7 @@ impl<'de> Deserialize<'de> for HostMessage {
             "streaming" => Ok(HostMessage::Streaming {
                 on: raw.get("on").and_then(Value::as_bool).unwrap_or(false),
             }),
+            "disconnected" => Ok(HostMessage::Disconnected {}),
             "activate" => Ok(HostMessage::Activate {
                 media: raw.get("media").and_then(Value::as_str).map(str::to_string),
             }),

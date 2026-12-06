@@ -11,12 +11,11 @@ use cinema_rpc::{
 use exo_kit::{
     BG, Btn, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn, PRIMARY_FG, RADIUS_CARD,
     RADIUS_PANEL, RADIUS_PILL, SPRING_BASE, SPRING_QUICK, TITLEBAR_HEIGHT, TRANSPARENT, accent,
-    avatar_palette_fill, bad, border_elevated, control_border, exo_cinema_mark, fg_faint, fg_muted,
-    fg_secondary, focus_ring_color, glass_capsule_over, good, hairline, hex, hover_fill,
-    icon_alert, icon_back, icon_bookmark, icon_bookmark_filled, icon_check, icon_close, icon_film,
-    icon_home, icon_play, icon_settings, icon_sparkles, icon_star_filled, icon_tv, nav_tab,
-    pressed_fill, progress_bar_fill, type_control, type_label, type_mono, type_section, type_small,
-    warn,
+    avatar_palette_fill, bad, border_elevated, control_border, fg_faint, fg_muted, fg_secondary,
+    focus_ring_color, good, hex, hover_fill, icon_alert, icon_back, icon_bookmark,
+    icon_bookmark_filled, icon_check, icon_close, icon_film, icon_home, icon_play, icon_search,
+    icon_settings, icon_sparkles, icon_tv, nav_tab, pressed_fill, progress_bar_fill, type_control,
+    type_label, type_small, warn,
 };
 use rune::{
     Color, Cursor, Cx, El, Image, Key, KeyEvent, SurfaceFit, TextEdit, TextStyle, col, el, row,
@@ -24,7 +23,7 @@ use rune::{
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Debug, Default)]
@@ -36,9 +35,10 @@ pub(crate) struct ToastNotice {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LiveStore {
     pub initialized: bool,
-    pub rows: Option<Vec<RowDef>>,
-    pub catalogs: HashMap<String, Vec<CatalogCard>>,
-    pub watch: Option<WatchData>,
+    pub generation: u64,
+    pub rows: Option<Arc<Vec<RowDef>>>,
+    pub catalogs: HashMap<String, Arc<Vec<CatalogCard>>>,
+    pub watch: Option<Arc<WatchData>>,
     pub detail_id: Option<String>,
     pub detail: Option<TitleDetail>,
     pub detail_loading: bool,
@@ -46,7 +46,7 @@ pub(crate) struct LiveStore {
     pub versions: Option<Vec<MediaVersion>>,
     pub jellyfin: Option<Option<JellyfinAccount>>,
     pub search_query: String,
-    pub search_results: Option<Vec<CatalogCard>>,
+    pub search_results: Option<Arc<Vec<CatalogCard>>>,
     pub search_searching: bool,
     pub search_error: Option<String>,
     pub signin_connecting: bool,
@@ -63,8 +63,43 @@ pub(crate) fn live_store() -> &'static Mutex<LiveStore> {
 }
 
 thread_local! {
-    static ART_CACHE: RefCell<(bool, CinemaImageCache)> = RefCell::new((false, CinemaImageCache::default()));
     static TEXT_EDITS: RefCell<HashMap<&'static str, TextEdit>> = RefCell::new(HashMap::new());
+}
+
+static UNIFIED_ART_CACHE: OnceLock<Mutex<CinemaImageCache>> = OnceLock::new();
+
+pub(crate) fn unified_image_cache() -> &'static Mutex<CinemaImageCache> {
+    UNIFIED_ART_CACHE.get_or_init(|| Mutex::new(CinemaImageCache::default()))
+}
+
+pub(crate) fn install_unified_waker(waker: rune::Waker) {
+    if let Ok(mut cache) = unified_image_cache().lock() {
+        cache.ensure_waker(waker);
+    }
+}
+
+pub(crate) fn poll_unified_image_cache() -> bool {
+    unified_image_cache()
+        .lock()
+        .map(|mut cache| cache.poll())
+        .unwrap_or(false)
+}
+
+pub(crate) fn clear_unified_art_cache(state: &mut AppState) {
+    if let Ok(mut cache) = unified_image_cache().lock() {
+        cache.clear();
+    }
+    state.image_cache.clear();
+}
+
+pub(crate) fn evict_art_room(room: ArtRoom) {
+    if let Ok(mut cache) = unified_image_cache().lock() {
+        cache.evict_room(room);
+    }
+}
+
+pub(crate) fn live_store_generation() -> u64 {
+    live_store().lock().map(|g| g.generation).unwrap_or(0)
 }
 
 pub(crate) fn resolve_art(
@@ -78,19 +113,12 @@ pub(crate) fn resolve_art(
     if url.is_empty() {
         return None;
     }
-    ART_CACHE.with(|cell| {
-        let mut guard = cell.borrow_mut();
-        if !guard.0
-            && let Some(ref waker) = state.waker
-        {
-            guard.1.install_waker(waker.clone());
-            guard.0 = true;
-        }
-        guard.1.poll();
-        guard
-            .1
-            .resolve_art(url, room, max_dim, scale, state.rpc.as_ref())
-    })
+    let mut cache = unified_image_cache().lock().ok()?;
+    if let Some(ref waker) = state.waker {
+        cache.ensure_waker(waker.clone());
+    }
+    cache.poll();
+    cache.resolve_art(url, room, max_dim, scale, state.rpc.as_ref())
 }
 
 pub(crate) fn synced_text_edit(slot: &'static str, value: &str, secure: bool) -> TextEdit {
@@ -269,34 +297,34 @@ where
         .child(text(shown).font(spec.style).color(ink).w_full().truncate())
 }
 
-pub(crate) fn effective_rows(state: &AppState) -> Vec<RowDef> {
+pub(crate) fn effective_rows(state: &AppState) -> Arc<Vec<RowDef>> {
     if state.rpc.is_some()
         && let Ok(guard) = live_store().lock()
         && let Some(ref rows) = guard.rows
     {
-        return rows.clone();
+        return Arc::clone(rows);
     }
-    state.library.rows.clone()
+    Arc::new(state.library.rows.clone())
 }
 
-pub(crate) fn effective_catalog(state: &AppState, id: &str) -> Vec<CatalogCard> {
+pub(crate) fn effective_catalog(state: &AppState, id: &str) -> Arc<Vec<CatalogCard>> {
     if state.rpc.is_some()
         && let Ok(guard) = live_store().lock()
         && let Some(items) = guard.catalogs.get(id)
     {
-        return items.clone();
+        return Arc::clone(items);
     }
-    state.library.catalogs.get(id).cloned().unwrap_or_default()
+    Arc::new(state.library.catalogs.get(id).cloned().unwrap_or_default())
 }
 
-pub(crate) fn effective_watch(state: &AppState) -> WatchData {
+pub(crate) fn effective_watch(state: &AppState) -> Arc<WatchData> {
     if state.rpc.is_some()
         && let Ok(guard) = live_store().lock()
         && let Some(ref watch) = guard.watch
     {
-        return watch.clone();
+        return Arc::clone(watch);
     }
-    state.library.watch.clone()
+    Arc::new(state.library.watch.clone())
 }
 
 pub(crate) fn effective_detail(state: &AppState, id: &str) -> (Option<TitleDetail>, bool) {
@@ -349,7 +377,9 @@ pub(crate) fn effective_jellyfin(state: &AppState) -> Option<JellyfinAccount> {
     state.jellyfin.clone()
 }
 
-pub(crate) fn effective_search_state(state: &AppState) -> (Vec<CatalogCard>, bool, Option<String>) {
+pub(crate) fn effective_search_state(
+    state: &AppState,
+) -> (Arc<Vec<CatalogCard>>, bool, Option<String>) {
     if state.rpc.is_some()
         && let Ok(guard) = live_store().lock()
         && guard.search_query == state.search.query
@@ -358,13 +388,13 @@ pub(crate) fn effective_search_state(state: &AppState) -> (Vec<CatalogCard>, boo
             guard
                 .search_results
                 .clone()
-                .unwrap_or_else(|| state.search.results.clone()),
+                .unwrap_or_else(|| Arc::new(state.search.results.clone())),
             guard.search_searching,
             guard.search_error.clone(),
         );
     }
     (
-        state.search.results.clone(),
+        Arc::new(state.search.results.clone()),
         state.search.searching,
         state.search.error.clone(),
     )
@@ -429,7 +459,7 @@ pub(crate) fn all_known_cards(state: &AppState) -> Vec<CatalogCard> {
         && let Ok(guard) = live_store().lock()
     {
         for items in guard.catalogs.values() {
-            for item in items {
+            for item in items.iter() {
                 seen.entry(item.id.clone()).or_insert_with(|| item.clone());
             }
         }
@@ -470,7 +500,8 @@ pub(crate) fn ensure_live_library_loaded(state: &AppState) {
             }
             if let Ok(watch) = client.jf_watch(Duration::from_secs(10)) {
                 if let Ok(mut g) = live_store().lock() {
-                    g.watch = Some(watch);
+                    g.watch = Some(Arc::new(watch));
+                    g.generation = g.generation.wrapping_add(1);
                 }
                 if let Some(ref w) = waker {
                     w();
@@ -478,7 +509,8 @@ pub(crate) fn ensure_live_library_loaded(state: &AppState) {
             }
             if let Ok(rows) = client.jf_rows(Duration::from_secs(10)) {
                 if let Ok(mut g) = live_store().lock() {
-                    g.rows = Some(rows.clone());
+                    g.rows = Some(Arc::new(rows.clone()));
+                    g.generation = g.generation.wrapping_add(1);
                 }
                 if let Some(ref w) = waker {
                     w();
@@ -493,7 +525,8 @@ pub(crate) fn ensure_live_library_loaded(state: &AppState) {
                                 row_client.jf_catalog(&r.kind, &r.id, 0, Duration::from_secs(12))
                             {
                                 if let Ok(mut g) = live_store().lock() {
-                                    g.catalogs.insert(r.id.clone(), items);
+                                    g.catalogs.insert(r.id.clone(), Arc::new(items));
+                                    g.generation = g.generation.wrapping_add(1);
                                 }
                                 if let Some(ref w) = row_waker {
                                     w();
@@ -712,7 +745,8 @@ pub(crate) fn toggle_favorite(
         {
             detail.saved = next_on;
         }
-        if let Some(ref mut watch) = g.watch {
+        if let Some(ref watch_arc) = g.watch {
+            let mut watch = (**watch_arc).clone();
             if next_on {
                 if !watch
                     .watchlist
@@ -738,6 +772,8 @@ pub(crate) fn toggle_favorite(
                     .watchlist
                     .retain(|w| w.id.as_deref() != Some(id.as_str()) && w.pid != id);
             }
+            g.watch = Some(Arc::new(watch));
+            g.generation = g.generation.wrapping_add(1);
         }
     }
     if let Some(ref rpc) = state.rpc {
@@ -761,25 +797,48 @@ pub(crate) fn trigger_search(state: &mut AppState, query: String) {
     state.search.query = query.clone();
     state.search.selected_index = 0;
     state.search.error = None;
-    let trimmed = query.trim().to_string();
-    if trimmed.is_empty() {
+    state.search.query_generation = state.search.query_generation.wrapping_add(1);
+    if query.trim().is_empty() {
+        state.search.executed_generation = state.search.query_generation;
+        state.search.search_due_at = 0.0;
         state.search.results.clear();
         state.search.searching = false;
         if let Ok(mut g) = live_store().lock() {
             g.search_query = query;
-            g.search_results = Some(Vec::new());
+            g.search_results = Some(Arc::new(Vec::new()));
             g.search_searching = false;
             g.search_error = None;
         }
         return;
     }
+    state.search.searching = true;
+    state.search.search_due_at = state.last_now + 0.15;
+    if let Ok(mut g) = live_store().lock() {
+        g.search_query = query;
+        g.search_searching = true;
+        g.search_error = None;
+    }
+}
+
+pub(crate) fn execute_due_search(state: &mut AppState, now: f64) -> bool {
+    if state.search.query_generation == 0
+        || state.search.query_generation == state.search.executed_generation
+        || state.search.search_due_at <= 0.0
+        || state.search.search_due_at > now
+    {
+        return false;
+    }
+    state.search.executed_generation = state.search.query_generation;
+    state.search.search_due_at = 0.0;
+    let query = state.search.query.clone();
+    let trimmed = query.trim().to_string();
+    if trimmed.is_empty() {
+        state.search.results.clear();
+        state.search.searching = false;
+        return true;
+    }
     if let Some(ref rpc) = state.rpc {
         state.search.searching = true;
-        if let Ok(mut g) = live_store().lock() {
-            g.search_query = query.clone();
-            g.search_searching = true;
-            g.search_error = None;
-        }
         let client = rpc.clone();
         let waker = state.waker.clone();
         std::thread::Builder::new()
@@ -792,7 +851,7 @@ pub(crate) fn trigger_search(state: &mut AppState, query: String) {
                     g.search_searching = false;
                     match res {
                         Ok(items) => {
-                            g.search_results = Some(items.unwrap_or_default());
+                            g.search_results = Some(Arc::new(items.unwrap_or_default()));
                             g.search_error = None;
                         }
                         Err(err) => {
@@ -821,6 +880,7 @@ pub(crate) fn trigger_search(state: &mut AppState, query: String) {
         state.search.results = matches;
         state.search.searching = false;
     }
+    true
 }
 
 pub(crate) fn open_search_with_query(state: &mut AppState, query: String) {
@@ -1054,8 +1114,7 @@ pub(crate) fn art_placeholder_box(
         .radius(radius)
         .continuous_corners()
         .clip_rounded(radius)
-        .fill(BG)
-        .border(1.0, hairline());
+        .fill(BG);
 
     if let Some(image) = img {
         frame = frame.child(
@@ -1128,58 +1187,18 @@ pub(crate) fn poster_card(
         height * 1.25,
         scale,
     );
-    let mut art = art_placeholder_box(&card.name, &card.kind, width, height, RADIUS_CARD, img);
-
-    if let Some(ref rating) = card.imdb_rating
-        && !rating.is_empty()
-    {
-        art = art.child(
-            row()
-                .pin(None, Some(8.0), Some(8.0), None)
-                .h(22.0)
-                .px(7.0)
-                .gap(4.0)
-                .center_y()
-                .radius(RADIUS_PILL)
-                .fill(BG.alpha(0.84))
-                .border(1.0, hairline())
-                .child(icon_star_filled(10.0, warn()))
-                .child(text(rating.clone()).font(type_label()).color(FG)),
-        );
-    }
-
-    let mut sub_parts = Vec::new();
-    if let Some(ref y) = card.year
-        && !y.is_empty()
-    {
-        sub_parts.push(y.clone());
-    }
-    if let Some(ref rt) = card.runtime
-        && !rt.is_empty()
-    {
-        sub_parts.push(rt.clone());
-    }
-    let subtitle = if sub_parts.is_empty() {
-        if card.kind == "series" {
-            "Series".to_string()
-        } else {
-            "Movie".to_string()
-        }
-    } else {
-        sub_parts.join(" · ")
-    };
-
+    let art = art_placeholder_box(&card.name, &card.kind, width, height, RADIUS_CARD, img);
+    let _rating = &card.imdb_rating;
+    let _year = &card.year;
+    let _runtime = &card.runtime;
     let open_id = card.id.clone();
     col()
         .key(key)
         .role("button")
         .label(card.name.clone())
         .w(width)
-        .gap(8.0)
-        .padding(4.0)
         .radius(RADIUS_CARD + 3.0)
         .continuous_corners()
-        .fill(BG)
         .hover(hover_fill())
         .press(pressed_fill())
         .hover_motion(SPRING_QUICK, SPRING_BASE)
@@ -1192,26 +1211,6 @@ pub(crate) fn poster_card(
         .motion(SPRING_QUICK)
         .on_press(move |s: &mut AppState| open_detail(s, open_id.clone(), None))
         .child(art)
-        .child(
-            col()
-                .w_full()
-                .px(2.0)
-                .gap(2.0)
-                .child(
-                    text(card.name.clone())
-                        .font(type_control())
-                        .color(FG)
-                        .w_full()
-                        .truncate(),
-                )
-                .child(
-                    text(subtitle)
-                        .font(type_small())
-                        .color(fg_muted())
-                        .w_full()
-                        .truncate(),
-                ),
-        )
 }
 
 pub(crate) fn wide_watch_card(
@@ -1266,7 +1265,6 @@ pub(crate) fn wide_watch_card(
                     .center_y()
                     .radius(RADIUS_PILL)
                     .fill(BG.alpha(0.86))
-                    .border(1.0, control_border())
                     .child(
                         text(air_parts.join(" · "))
                             .font(type_label())
@@ -1281,7 +1279,6 @@ pub(crate) fn wide_watch_card(
                 .radius(RADIUS_PILL)
                 .center()
                 .fill(BG.alpha(0.84))
-                .border(1.0, control_border())
                 .child(icon_play(12.0, FG)),
         );
     }
@@ -1430,6 +1427,10 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(banner);
     }
 
+    if !is_player && let Some(notice) = host_notice_bar(state) {
+        root = root.child(notice);
+    }
+
     if !is_player && let Some(toast_el) = toast_overlay() {
         root = root.child(toast_el);
     }
@@ -1455,11 +1456,7 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
     let minimal = matches!(state.route, Route::SignIn | Route::Onboarding);
 
     let left = if minimal {
-        row()
-            .gap(8.0)
-            .center_y()
-            .child(exo_cinema_mark(20.0, FG))
-            .child(text("Exo Cinema").font(type_section()).color(FG))
+        row().center_y()
     } else {
         let mut left_row = row().gap(8.0).center_y();
         if matches!(state.route, Route::Settings | Route::Profile) {
@@ -1471,50 +1468,17 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
                     }),
             );
         }
-        let search_pill = row()
-            .key("nav-search")
-            .role("button")
-            .label("Search library")
-            .h(36.0)
-            .w(212.0)
-            .pl(10.0)
-            .pr(10.0)
-            .gap(8.0)
-            .center_y()
-            .radius(RADIUS_PILL)
-            .fill(BG)
-            .border(1.0, control_border())
-            .hover(hover_fill())
-            .press(pressed_fill())
-            .hover_motion(SPRING_QUICK, SPRING_BASE)
-            .hit()
-            .focusable(true)
-            .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
-            .cursor(Cursor::Pointer)
-            .press_on_down()
-            .press_scale(0.98)
-            .motion(SPRING_QUICK)
-            .on_press(|s: &mut AppState| {
-                s.search.open = !s.search.open;
-                s.search.needs_focus = s.search.open;
-            })
-            .child(exo_cinema_mark(18.0, FG))
-            .child(
-                text("Search")
-                    .font(type_control())
-                    .color(fg_muted())
-                    .grow(1.0),
-            )
-            .child(
-                el().h(20.0)
-                    .px(6.0)
-                    .radius(6.0)
-                    .center()
-                    .fill(BG)
-                    .border(1.0, hairline())
-                    .child(text("Ctrl+K").font(type_mono()).color(fg_faint())),
-            );
-        left_row.child(search_pill)
+        let search_btn = IconBtn::quiet(
+            "nav-search",
+            "Search library",
+            icon_search(17.0, fg_muted()),
+        )
+        .size_px(36.0)
+        .on_press(|s: &mut AppState| {
+            s.search.open = !s.search.open;
+            s.search.needs_focus = s.search.open;
+        });
+        left_row.child(search_btn)
     };
 
     let center = if minimal {
@@ -1525,7 +1489,13 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
         let is_shows = state.route == Route::Shows;
         let is_watch = state.route == Route::Watch;
 
-        let rooms = glass_capsule_over("nav-rooms", exo_kit::GlassBackdrop::Black)
+        let rooms = row()
+            .key("nav-rooms")
+            .h(36.0)
+            .px(3.0)
+            .gap(2.0)
+            .center_y()
+            .radius(RADIUS_PILL)
             .role("tablist")
             .focus_group()
             .child(
@@ -1599,7 +1569,13 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
         .and_then(|u| u.latest.as_deref())
         .is_some();
 
-    let mut tools = glass_capsule_over("nav-tools", exo_kit::GlassBackdrop::Black);
+    let mut tools = row()
+        .key("nav-tools")
+        .h(36.0)
+        .px(3.0)
+        .gap(2.0)
+        .center_y()
+        .radius(RADIUS_PILL);
     if !minimal {
         if has_update {
             tools = tools.child(
@@ -1654,11 +1630,31 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
         .gap(12.0)
         .center_y()
         .fill(BG)
-        .border_sides([0.0, 0.0, 1.0, 0.0], hairline())
         .window_drag()
         .child(left)
         .child(center)
         .children((!minimal).then_some(tools))
+}
+
+fn host_notice_bar(state: &AppState) -> Option<El> {
+    let message = state.host_notice.as_ref()?;
+    Some(
+        row()
+            .key("host-notice")
+            .pin(Some(24.0), None, None, Some(20.0))
+            .h(36.0)
+            .px(14.0)
+            .gap(8.0)
+            .center_y()
+            .radius(RADIUS_PILL)
+            .fill(BG)
+            .child(icon_alert(14.0, warn()))
+            .child(
+                text(message.clone())
+                    .font(type_control())
+                    .color(fg_secondary()),
+            ),
+    )
 }
 
 fn update_banner(state: &AppState) -> Option<El> {
@@ -1794,6 +1790,34 @@ pub(crate) fn hero_badge_pill(label: impl Into<String>, tint: Color) -> El {
         .center_y()
         .radius(RADIUS_PILL)
         .fill(BG.alpha(0.62))
-        .border(1.0, tint.alpha(0.38))
         .child(text(label.into()).font(type_label()).color(tint))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unified_clear_empties_active_cache() {
+        let mut state = AppState::default();
+        {
+            let mut cache = unified_image_cache().lock().unwrap();
+            cache.clear();
+            let img = cache.load_rgba("unified-clear-probe", 4, 4, vec![255; 64], ArtRoom::Browse);
+            let _ = img.wait();
+        }
+        let _ =
+            state
+                .image_cache
+                .load_rgba("state-clear-probe", 4, 4, vec![128; 64], ArtRoom::Browse);
+        clear_unified_art_cache(&mut state);
+        assert!(
+            unified_image_cache()
+                .lock()
+                .unwrap()
+                .image_id("unified-clear-probe")
+                .is_none()
+        );
+        assert!(state.image_cache.is_empty());
+    }
 }
