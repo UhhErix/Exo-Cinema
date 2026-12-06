@@ -39,12 +39,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if (Test-Path tools/gen-icons.mjs) {
-            npm ci --prefix tools --no-audit --no-fund --prefer-offline
-            node tools/gen-icons.mjs --verify
-          } else {
-            Write-Host 'tools/gen-icons.mjs is not present yet; icon verification starts with W1-Kit-Rune.'
-          }
+          node tools/gen-icons.mjs --verify
 
   secret-history:
     name: Secret history

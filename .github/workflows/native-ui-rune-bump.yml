@@ -151,7 +151,7 @@ jobs:
 
           Push-Location native-ui
           try {
-            cargo update -p rune -p rune-kit -p rune-ui -p rune-core -p wgpu-hal -p winit -p sctk-adwaita -p parley_engine -p accesskit_windows -p accesskit_macos
+            cargo update -p rune -p rune-kit -p rune-core -p wgpu-hal -p naga -p winit -p sctk-adwaita -p parley_engine -p accesskit_windows -p accesskit_atspi_common -p accesskit_unix -p accesskit_macos
             if ($LASTEXITCODE -ne 0) { throw "cargo update failed ($LASTEXITCODE)" }
           } finally {
             Pop-Location
