@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use crate::shared_layout::{
-        MIN_WINDOW_W, RAIL_GAP, columns, content_w, gutter, hero_h, poster_w,
+        HIT_MIN, MIN_WINDOW_W, RAIL_GAP, columns, content_w, gutter, hero_h, poster_w,
     };
     use crate::shell;
     use crate::state::{AppState, SettingsTab};
@@ -218,6 +218,49 @@ mod tests {
             }
         }
         exo_kit::set_text_scale(1.0);
+    }
+
+    #[test]
+    fn every_control_is_big_enough_to_hit() {
+        for (size, scale) in [
+            ((640.0, 400.0), 1.0),
+            ((1280.0, 720.0), 1.0),
+            ((1920.0, 1080.0), 1.0),
+            ((2560.0, 1440.0), 1.0),
+            ((900.0, 1400.0), 1.0),
+            ((1920.0, 1080.0), 1.5),
+        ] {
+            for screen in SCREENS {
+                let rt = measure(AppState::demo_fixture(screen), size, scale);
+                let all = rt.elements();
+                for (index, e) in all.iter().enumerate() {
+                    if e.exiting || !e.focusable || e.inert || e.role == "textbox" {
+                        continue;
+                    }
+                    if e.visible[2] <= 0.1 || e.visible[3] <= 0.1 {
+                        continue;
+                    }
+                    let own = e.target[2] >= HIT_MIN - 0.5 && e.target[3] >= HIT_MIN - 0.5;
+                    let around = e
+                        .parent
+                        .filter(|parent| *parent < index)
+                        .is_some_and(|parent| {
+                            let box_ = all[parent].rect;
+                            box_[2] >= HIT_MIN - 0.5 && box_[3] >= HIT_MIN - 0.5
+                        });
+                    let floor = if e.role == "switch" { 24.0 } else { HIT_MIN };
+                    assert!(
+                        own || around || (e.target[2] >= floor && e.target[3] >= floor),
+                        "{screen} at {}x{}@{scale}: {key:?} hits at {:.1}x{:.1}, under the {floor} px target",
+                        size.0,
+                        size.1,
+                        e.target[2],
+                        e.target[3],
+                        key = e.key,
+                    );
+                }
+            }
+        }
     }
 
     #[test]
