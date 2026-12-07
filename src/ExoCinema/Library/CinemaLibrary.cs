@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
-using Exo.Identity;
 using ExoCinema.Jellyfin;
+using ExoCinema.Sync;
 using ExoCinema.Watch;
 
 namespace ExoCinema.Library;

@@ -22,10 +22,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Exo.Identity\Exo.Identity.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="..\..\src\ExoCinema\**\*.cs"
              Exclude="..\..\src\ExoCinema\bin\**;..\..\src\ExoCinema\obj\**;..\..\src\ExoCinema\Program.cs"

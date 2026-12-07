@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using Exo.Identity;
+using ExoCinema.Sync;
 using ExoCinema.Watch;
 
 namespace ExoCinema.Tests;

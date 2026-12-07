@@ -1,8 +1,5 @@
 {
   "files": {
-    "src/Exo.Identity/CanonicalJson.cs": 8,
-    "src/Exo.Identity/SyncBatch.cs": 43,
-    "src/Exo.Identity/SyncedItems.cs": 42,
     "src/ExoCinema/AppInfo.cs": 7,
     "src/ExoCinema/AppLog.cs": 22,
     "src/ExoCinema/AppSettings.cs": 7,

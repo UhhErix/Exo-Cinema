@@ -3,13 +3,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Exo.Identity;
+namespace ExoCinema.Sync;
 
-/// <summary>
-/// RFC 8785 canonical JSON restricted to ASCII keys, strings (any text), booleans, arrays, objects and integers below
-/// 2^53: the form this PC keeps its items in. Anything else (a float, null, -0, a repeated key, a lone surrogate, a
-/// non-ASCII key) is refused rather than written two ways; an absent value is a left-out key.
-/// </summary>
 public static class CanonicalJson
 {
     public const long MaxInteger = (1L << 53) - 1;
@@ -48,7 +43,6 @@ public static class CanonicalJson
             case JsonObject obj:
                 text.Append('{');
                 var first = true;
-                // Keys are ASCII, so ordinal order is RFC 8785's UTF-16 code unit order.
                 foreach (var (key, value) in obj.OrderBy(p => p.Key, StringComparer.Ordinal))
                 {
                     if (!key.All(char.IsAscii)) throw new FormatException("A key is not ASCII.");
@@ -89,8 +83,6 @@ public static class CanonicalJson
         throw new FormatException("Only objects, arrays, strings, booleans and integers below 2^53.");
     }
 
-    // ECMAScript's JSON.stringify escaping, which RFC 8785 adopts: the two-character escapes, \u00xx (lowercase) for
-    // the other controls, everything else as itself.
     private static void WriteString(string value, StringBuilder text)
     {
         text.Append('"');

@@ -9,7 +9,7 @@ public sealed class LegacyDataTests
     public void The_clean_up_names_only_the_old_import_folder_and_the_pre_1_5_sign_in()
     {
         var paths = LegacyData.Paths(@"C:\data");
-        Assert.Equal([@"C:\data\import", @"C:\data\accounts.json"], paths);
+        Assert.Equal([@"C:\data\import", @"C:\data\accounts.json", @"C:\data\account-session.bin", @"C:\data\account-sync.json", @"C:\data\device-id.txt"], paths);
         Assert.DoesNotContain(paths, p => p.EndsWith("jellyfin.json", StringComparison.OrdinalIgnoreCase));
     }
 
@@ -26,6 +26,24 @@ public sealed class LegacyDataTests
             Assert.False(Directory.Exists(Path.Combine(data, "import")));
             Assert.False(File.Exists(Path.Combine(data, "accounts.json")));
             Assert.Equal("{\"keep\":true}", File.ReadAllText(Path.Combine(data, "jellyfin.json")));
+        }
+        finally { Directory.Delete(data, true); }
+    }
+
+    [Fact]
+    public void The_clean_up_removes_the_removed_accounts_leftovers_and_keeps_the_Jellyfin_sign_in()
+    {
+        var data = Path.Combine(Path.GetTempPath(), "exo-legacy-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(data);
+        foreach (var name in new[] { "account-session.bin", "account-sync.json", "device-id.txt", "jellyfin.json", "settings.json" })
+            File.WriteAllText(Path.Combine(data, name), "{}");
+        try
+        {
+            LegacyData.Clear(data);
+            foreach (var name in new[] { "account-session.bin", "account-sync.json", "device-id.txt" })
+                Assert.False(File.Exists(Path.Combine(data, name)), name);
+            Assert.True(File.Exists(Path.Combine(data, "jellyfin.json")));
+            Assert.True(File.Exists(Path.Combine(data, "settings.json")));
         }
         finally { Directory.Delete(data, true); }
     }

@@ -3,10 +3,10 @@ using System.Collections.Concurrent;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json.Nodes;
-using Exo.Identity;
 using ExoCinema.Host;
 using ExoCinema.Library;
 using ExoCinema.Mpv;
+using ExoCinema.Sync;
 using Microsoft.UI.Dispatching;
 
 namespace ExoCinema.Tests;
@@ -268,6 +268,7 @@ public sealed class RuneHostTests
             var logsReply = await transport.WaitForReplyAsync(2, ct);
             Assert.True((bool?)logsReply["ok"]);
             Assert.NotNull(logsReply["data"]?["text"]);
+
 
             Directory.CreateDirectory(ArtCache.Dir);
             var fakeArtUrl = $"https://media.example.invalid/Items/{Guid.NewGuid():N}/Images/Primary";
