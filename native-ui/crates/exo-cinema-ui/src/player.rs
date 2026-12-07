@@ -466,7 +466,7 @@ fn osd_title(state: &AppState) -> El {
     let mut line = row()
         .key("player-osd-title")
         .w_full()
-        .max_w(980.0)
+        .max_w(crate::shared_layout::dock_w(state.window_width))
         .h(38.0)
         .pl(4.0)
         .pr(14.0)
@@ -794,7 +794,7 @@ fn bottom_controls(state: &AppState) -> El {
     let bar = row()
         .key("player-osd-bar")
         .w_full()
-        .max_w((state.window_width * 0.74).clamp(460.0, 1680.0))
+        .max_w(crate::shared_layout::dock_w(state.window_width))
         .h(58.0)
         .pl(9.0)
         .pr(14.0)
@@ -879,12 +879,16 @@ fn bottom_controls(state: &AppState) -> El {
 
     row()
         .key("player-controls-dock")
-        .pin(Some(20.0), None, Some(20.0), Some(22.0))
+        .pin(
+            Some(crate::shared_layout::DOCK_SIDE),
+            None,
+            Some(crate::shared_layout::DOCK_SIDE),
+            Some(22.0),
+        )
         .justify_center()
         .child(
             col()
-                .w_full()
-                .max_w(980.0)
+                .w(crate::shared_layout::dock_w(state.window_width))
                 .gap(8.0)
                 .child(osd_title(state))
                 .child(bar),
@@ -933,7 +937,15 @@ fn skip_pill(state: &AppState) -> Option<El> {
         .child(icon_skip_forward(15.0, FG))
         .child(text(label).font(type_control()).color(FG));
 
-    Some(el().pin(None, None, Some(24.0), Some(136.0)).child(pill))
+    Some(
+        el().pin(
+            None,
+            None,
+            Some(crate::shared_layout::dock_right(state.window_width)),
+            Some(136.0),
+        )
+        .child(pill),
+    )
 }
 
 fn up_next_card(state: &AppState) -> Option<El> {
@@ -1055,7 +1067,15 @@ fn up_next_card(state: &AppState) -> Option<El> {
                 ),
         );
 
-    Some(el().pin(None, None, Some(24.0), Some(136.0)).child(card))
+    Some(
+        el().pin(
+            None,
+            None,
+            Some(crate::shared_layout::dock_right(state.window_width)),
+            Some(136.0),
+        )
+        .child(card),
+    )
 }
 
 fn buffering_overlay(state: &AppState) -> Option<El> {

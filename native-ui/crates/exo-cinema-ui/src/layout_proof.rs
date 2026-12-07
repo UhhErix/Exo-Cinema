@@ -502,6 +502,235 @@ mod tests {
         }
     }
 
+    fn flat_fill(
+        proof: &mut Proof,
+        rt: &mut Runtime<AppState>,
+        rect: [f32; 4],
+        size: (u32, u32),
+    ) -> Vec<[u8; 4]> {
+        let pixels = proof.render(rt, size);
+        [(0.06_f32, 0.1_f32), (0.94, 0.1), (0.06, 0.9), (0.5, 0.88)]
+            .iter()
+            .map(|(fx, fy)| {
+                exo_kit::proof::pixel(
+                    &pixels,
+                    size.0,
+                    (rect[0] + rect[2] * fx) as u32,
+                    (rect[1] + rect[3] * fy) as u32,
+                )
+            })
+            .collect()
+    }
+
+    fn sum(c: [u8; 4]) -> i32 {
+        i32::from(c[0]) + i32::from(c[1]) + i32::from(c[2])
+    }
+
+    #[test]
+    fn a_card_without_art_is_a_titled_placeholder_not_a_hole() {
+        let mut proof = Proof::new();
+        let size = (1920u32, 1080u32);
+        let mut rt = measure(AppState::demo_fixture("movies"), (1920.0, 1080.0), 1.0);
+        let elements = rt.elements();
+        let cover = elements
+            .iter()
+            .find(|e| e.key.as_deref() == Some("cat-card-movie-10-cover"))
+            .map(|e| e.rect)
+            .expect("the poster placeholder");
+        for c in flat_fill(&mut proof, &mut rt, cover, size) {
+            assert!(sum(c) > 30, "the poster placeholder is a hole: {c:?}");
+        }
+        assert!(
+            elements.iter().any(|e| e.role == "text"
+                && e.text.as_deref() == Some("The Cartographer's Wife")
+                && e.rect[0] >= cover[0]
+                && e.rect[0] + e.rect[2] <= cover[0] + cover[2] + 1.0
+                && e.rect[1] >= cover[1]
+                && e.rect[1] + e.rect[3] <= cover[1] + cover[3] + 1.0),
+            "the poster placeholder does not carry its title"
+        );
+
+        let mut rt = measure(AppState::demo_fixture("home"), (3840.0, 2160.0), 1.0);
+        let elements = rt.elements();
+        let tile = elements
+            .iter()
+            .find(|e| e.key.as_deref() == Some("shelf-continue-6"))
+            .map(|e| e.rect)
+            .expect("the wide placeholder");
+        let art = [
+            tile[0] + 4.0,
+            tile[1] + 4.0,
+            tile[2] - 8.0,
+            crate::shared_layout::wide_w(3840.0) * 9.0 / 16.0,
+        ];
+        for c in flat_fill(&mut proof, &mut rt, art, (3840, 2160)) {
+            assert!(sum(c) > 30, "the wide placeholder is a hole: {c:?}");
+        }
+        assert!(
+            elements.iter().any(|e| e.role == "text"
+                && e.text.as_deref() == Some("Field Notes from the Ice")
+                && e.rect[1] < art[1] + art[3]),
+            "the wide placeholder does not carry its title"
+        );
+    }
+
+    #[test]
+    fn the_player_dock_keeps_the_skip_pill_and_up_next_on_its_right_edge() {
+        for size in [
+            (640.0, 400.0),
+            (900.0, 1400.0),
+            (1280.0, 720.0),
+            (1920.0, 1080.0),
+            (2560.0, 1440.0),
+            (3840.0, 2160.0),
+        ] {
+            let rt = measure(AppState::demo_fixture("player"), size, 1.0);
+            let bar = rt.presented("player-osd-bar").expect("the dock bar").0;
+            let title = rt.presented("player-osd-title").expect("the dock title").0;
+            let pill = rt.presented("player-skip-pill").expect("the skip pill").0;
+            let edge = size.0 - crate::shared_layout::dock_right(size.0);
+            let dock = crate::shared_layout::dock_w(size.0);
+            assert!(
+                (bar[2] - dock).abs() <= 1.0,
+                "the dock bar is {} wide at {size:?}, wanted {dock}",
+                bar[2]
+            );
+            for (label, rect) in [("the dock bar", bar), ("the dock title", title)] {
+                assert!(
+                    (rect[0] + rect[2] - edge).abs() <= 1.0,
+                    "{label} ends at {} at {size:?}, the dock ends at {edge}",
+                    rect[0] + rect[2]
+                );
+            }
+            assert!(
+                (pill[0] + pill[2] - edge).abs() <= 1.0,
+                "the skip pill ends at {} at {size:?}, the dock ends at {edge}",
+                pill[0] + pill[2]
+            );
+            assert!(
+                pill[1] + pill[3] <= title[1],
+                "the skip pill sits on top of the dock at {size:?}"
+            );
+
+            let mut state = AppState::demo_fixture("player");
+            state.player.up_next_countdown = Some(8.0);
+            let rt = measure(state, size, 1.0);
+            let card = rt.presented("player-up-next").expect("the up next card").0;
+            assert!(
+                (card[0] + card[2] - edge).abs() <= 1.0,
+                "the up next card ends at {} at {size:?}, the dock ends at {edge}",
+                card[0] + card[2]
+            );
+        }
+    }
+
+    #[test]
+    fn fullscreen_leaves_the_picture_and_its_fading_controls_alone() {
+        let mut state = AppState::demo_fixture("player");
+        state.player.fullscreen = true;
+        state.window_focused = true;
+        state.top_bar.hidden = true;
+        let mut rt = measure(state, (1920.0, 1080.0), 1.0);
+        assert!(
+            rt.presented("top-bar").is_none(),
+            "the bar is drawn over a full screen picture"
+        );
+        assert!(rt.presented("player-osd-bar").is_some());
+        assert!(
+            rt.presented("top-bar-drag-strip").is_none(),
+            "a drag strip covers the top of a full screen picture"
+        );
+        rt.pointer_move(900.0, 500.0);
+        rt.frame(4.0 / 60.0);
+        assert!(
+            rt.presented("top-bar").is_none(),
+            "a pointer move brings the bar over a full screen picture"
+        );
+        assert!(
+            !rt.presented("player-osd-bar").is_none(),
+            "a pointer move must bring the player controls back"
+        );
+        let stage = rt.presented("player-video-stage").expect("the stage").0;
+        assert!(
+            stage[1] <= 1.0,
+            "the picture starts at {} instead of the top of a full screen window",
+            stage[1]
+        );
+    }
+
+    fn episode_card_at(elements: &[ElementInfo], index: usize) -> Option<[f32; 4]> {
+        let key = format!("detail-ep-{index}");
+        elements
+            .iter()
+            .find(|e| e.key.as_deref() == Some(key.as_str()))
+            .map(|e| e.rect)
+    }
+
+    #[test]
+    fn episode_cards_keep_a_capped_width_and_put_the_caption_under_the_still() {
+        for (size, per_row) in [
+            ((640.0, 400.0), 2),
+            ((900.0, 1400.0), 3),
+            ((1280.0, 720.0), 4),
+            ((1920.0, 1080.0), 5),
+            ((2560.0, 1440.0), 7),
+            ((3440.0, 1440.0), 9),
+            ((3840.0, 2160.0), 10),
+        ] {
+            let rt = measure(AppState::demo_fixture("detail"), size, 1.0);
+            let elements = rt.elements();
+            let Some(first) = episode_card_at(&elements, 0) else {
+                panic!("no episode card at {size:?}");
+            };
+            assert!(
+                first[2] <= crate::shared_layout::EPISODE_CARD_MAX + 1.0,
+                "an episode card is {} wide at {size:?}",
+                first[2]
+            );
+            let in_row = elements
+                .iter()
+                .filter(|e| {
+                    e.key
+                        .as_deref()
+                        .is_some_and(|k| k.starts_with("detail-ep-"))
+                })
+                .filter(|e| {
+                    let key = e.key.as_deref().unwrap_or_default();
+                    key.trim_start_matches("detail-ep-")
+                        .chars()
+                        .all(|c| c.is_ascii_digit())
+                })
+                .filter(|e| (e.rect[1] - first[1]).abs() < 1.0)
+                .count();
+            assert_eq!(
+                in_row, per_row,
+                "{in_row} episode cards in the first row at {size:?}, wanted {per_row}"
+            );
+            let Some(still) = elements
+                .iter()
+                .find(|e| e.key.as_deref() == Some("detail-ep-0-still"))
+            else {
+                panic!("no still at {size:?}");
+            };
+            let mut captions = 0;
+            for e in elements.iter().filter(|e| e.role == "text") {
+                let r = e.rect;
+                if r[0] >= first[0] - 0.5
+                    && r[0] + r[2] <= first[0] + first[2] + 0.5
+                    && r[1] >= still.rect[1] + still.rect[3] - 0.5
+                    && r[1] < first[1] + first[3]
+                    && e.text.as_deref().is_some_and(|t| !t.trim().is_empty())
+                {
+                    captions += 1;
+                }
+            }
+            assert!(
+                captions >= 2,
+                "only {captions} caption lines sit under the still at {size:?}"
+            );
+        }
+    }
+
     #[test]
     fn the_focused_tile_draws_its_ring() {
         exo_kit::set_text_scale(1.0);
@@ -599,6 +828,44 @@ mod tests {
                     "the sheet uses a large screen: {sheet:?} at {size:?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn search_is_one_press_away_from_the_bar_at_every_size() {
+        for (w, h, scale) in SIZES {
+            let size = (w, h);
+            let mut rt = measure(AppState::demo_fixture("home"), size, scale);
+            let capsule = rt
+                .elements()
+                .into_iter()
+                .find(|e| e.key.as_deref() == Some("search-capsule"))
+                .expect("the bar's search field");
+            assert_eq!(capsule.role, "button");
+            assert!(capsule.focusable, "the search field cannot be reached");
+            let rect = capsule.rect;
+            assert!(
+                rect[2] >= HIT_MIN - 0.5 && rect[3] >= HIT_MIN - 0.5,
+                "the search field is {}x{} at {size:?}",
+                rect[2],
+                rect[3]
+            );
+            rt.pointer_down(rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5);
+            rt.frame(2.0 / 60.0);
+            rt.settle_all();
+            assert!(
+                rt.state.search.open,
+                "pressing the bar's search field left the palette shut at {size:?}"
+            );
+            let sheet = rt.presented("command-palette").expect("the palette").0;
+            assert!(
+                sheet[0] >= -1.0 && sheet[0] + sheet[2] <= size.0 + 1.0,
+                "the palette escapes the width at {size:?}: {sheet:?}"
+            );
+            assert!(
+                sheet[1] >= -1.0 && sheet[1] + sheet[3] <= size.1 + 1.0,
+                "the palette escapes the height at {size:?}: {sheet:?}"
+            );
         }
     }
 

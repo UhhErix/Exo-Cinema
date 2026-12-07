@@ -1151,7 +1151,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     if let Some(stack) = notice::view() {
         root = root.child(stack);
     }
-    if !show_bar {
+    if !show_bar && !(is_player && state.player.fullscreen) {
         root = root.child(
             el().key("top-bar-drag-strip")
                 .pin(Some(0.0), Some(0.0), Some(0.0), None)
@@ -1502,6 +1502,13 @@ fn top_bar_pinned(state: &AppState) -> bool {
 }
 
 pub fn top_bar_hidden(state: &AppState) -> bool {
+    if state.route == Route::Player
+        && state.player.active
+        && state.player.fullscreen
+        && !top_bar_pinned(state)
+    {
+        return true;
+    }
     state.top_bar.hidden && top_bar_over_video(state) && !top_bar_pinned(state)
 }
 
