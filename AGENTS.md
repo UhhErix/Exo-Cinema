@@ -8,7 +8,7 @@ Exo Cinema plays the films and shows on your Jellyfin server in Exo's look, on W
 - Every place Exo Cinema connects goes through `src/ExoCinema/Net/ExoHttp.cs` (`ExoHttp.Create` / `ExoHttp.CreateInvoker`) and `src/ExoCinema/Net/Egress.cs`; raw `new HttpClient(...)` and `Process.Kill` are build errors via `BannedSymbols.txt`. Each fixed destination is named in `PRIVACY.md` (`EgressTests` checks). A new host needs both.
 - No secrets, tokens, server addresses or user names in commits. Test data stays synthetic (`SECURITY-SCRUB.md`).
 - No new prose comments in code: new/cleaned files allow 0 prose comments and legacy files follow the shrinking ratchet enforced by `node tools/check-comments.mjs` (`tools/comments-ratchet.json`).
-- The look follows [`docs/DESIGN.md`](docs/DESIGN.md) (AMOLED Obsidian Void palette, adaptive liquid glass, motion, and typography/iconography). Words in the app are plain and short; no hint lines under controls.
+- The look is Exo Launcher's: `native-ui/crates/exo-kit/` is the Launcher's kit, and `docs/DESIGN.md` says where the rules live and what Cinema adds. Words in the app are plain and short; no hint lines under controls.
 - `libmpv-2.dll` is not in the repository; `lib/mpv/SOURCE.txt` names the build and its hash.
 
 ## Build and test

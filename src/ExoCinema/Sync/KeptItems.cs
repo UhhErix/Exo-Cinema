@@ -6,9 +6,8 @@ namespace ExoCinema.Sync;
 
 /// <summary>
 /// A sync sub-key's items kept on this PC (SyncedItems): one file in Exo Cinema's data, sealed with Windows' data
-/// protection for this Windows user (as the sign-ins are) until the Exo identity's app state key takes over. Read the
-/// first time they're wanted, written a moment after each change, off the UI thread, and kept whole: a new file
-/// replaces the old only once it is written.
+/// protection for this Windows user, as the sign-ins are. Read the first time they're wanted, written a moment after
+/// each change, off the UI thread, and kept whole: a new file replaces the old only once it is written.
 /// </summary>
 internal sealed class KeptItems(string app, string file, string purpose)
 {
