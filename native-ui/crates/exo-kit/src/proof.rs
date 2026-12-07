@@ -1,4 +1,5 @@
-use crate::tokens::{FONT_FAMILIES, FONTS, install_embedded_fonts};
+use crate::material::EXO_GLASS_POLICY;
+use crate::tokens::{EXO_MAX_BACKDROP_BLURS, FONT_FAMILIES, FONTS};
 use rune::color::srgb_encode;
 use rune::render::{Gpu, KIND_GLYPH, KIND_RECT, OFFSCREEN_FORMAT, Offscreen, Renderer, write_png};
 use rune::{Color, Cx, El, Env, Runtime};
@@ -41,7 +42,6 @@ impl Proof {
         size: (f32, f32),
         scale: f32,
     ) -> Runtime<S> {
-        install_embedded_fonts();
         let text = rune::text::TextSystem::for_window(FONTS, FONT_FAMILIES);
         let mut rt = Runtime::with_text(state, view, size, Env::new(true, scale), text);
         as_window(&mut rt);
@@ -49,25 +49,6 @@ impl Proof {
     }
 
     pub fn render<S: 'static>(&mut self, rt: &mut Runtime<S>, (w, h): (u32, u32)) -> Vec<u8> {
-        let target = self.render_target(w, h);
-        let mut enc = self.gpu.device.create_command_encoder(&Default::default());
-        self.encode(rt, (w, h), &target, &mut enc);
-        target.copy(&mut enc);
-        self.gpu.queue.submit([enc.finish()]);
-        target.read(&self.gpu.device)
-    }
-
-    pub fn render_target(&self, w: u32, h: u32) -> Offscreen {
-        Offscreen::with_format(&self.gpu.device, w, h, self.renderer.format())
-    }
-
-    pub fn encode<S: 'static>(
-        &mut self,
-        rt: &mut Runtime<S>,
-        (w, h): (u32, u32),
-        target: &Offscreen,
-        enc: &mut rune::wgpu::CommandEncoder,
-    ) {
         assert!(
             rt.srgb_blend(),
             "a proof runtime must blend in sRGB like the window: call exo_kit::proof::as_window before its first frame"
@@ -75,6 +56,8 @@ impl Proof {
         let r = &mut self.renderer;
         r.set_srgb_blend(true);
         r.set_fade_stops(rt.fade_stops());
+        r.set_max_backdrop_blurs(rt.max_backdrop_blurs());
+        r.set_liquid_glass(rt.liquid_glass_frame());
         r.upload_images(&self.gpu.device, &self.gpu.queue, &mut rt.images);
         r.prepare_surfaces(&self.gpu.device, &self.gpu.queue, &rt.surfaces, (w, h));
         r.prepare(
@@ -84,7 +67,12 @@ impl Proof {
             &rt.instances,
             (w, h),
         );
-        r.draw(enc, &target.view, rt.clear_color());
+        let target = Offscreen::with_format(&self.gpu.device, w, h, r.format());
+        let mut enc = self.gpu.device.create_command_encoder(&Default::default());
+        r.draw(&mut enc, &target.view, rt.clear_color());
+        target.copy(&mut enc);
+        self.gpu.queue.submit([enc.finish()]);
+        target.read(&self.gpu.device)
     }
 
     pub fn text_contrasts<S: 'static>(
@@ -169,7 +157,7 @@ impl Proof {
         rt.instances = whole
             .iter()
             .filter(|i| {
-                let small = i.rect[2] <= rw * 1.15 + 2.0 && i.rect[3] <= rh * 1.15 + 2.0;
+                let small = i.rect[2] <= rw + 2.0 && i.rect[3] <= rh + 2.0;
                 let touches = i.rect[0] < x + rw
                     && i.rect[0] + i.rect[2] > x
                     && i.rect[1] < y + rh
@@ -192,6 +180,10 @@ impl Proof {
                 (contrast(srgb_over(ink, alpha, under), under), under)
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
+    }
+
+    pub fn glass_stats(&self) -> rune::render::LiquidGlassStats {
+        self.renderer.liquid_glass_stats()
     }
 
     pub fn save<S: 'static>(
@@ -225,14 +217,8 @@ pub fn window_renderer(gpu: &Gpu) -> Renderer {
 
 pub fn as_window<S: 'static>(rt: &mut Runtime<S>) {
     rt.set_srgb_blend(true);
-}
-
-pub fn backdrop_blurs<S: 'static>(
-    rt: &Runtime<S>,
-) -> impl Iterator<Item = &rune::render::Instance> {
-    rt.instances
-        .iter()
-        .filter(|i| i.params[1] == rune::render::KIND_BACKDROP_BLUR)
+    rt.set_max_backdrop_blurs(EXO_MAX_BACKDROP_BLURS);
+    rt.set_glass_policy(EXO_GLASS_POLICY);
 }
 
 pub fn settle<S: 'static>(rt: &mut Runtime<S>) {
@@ -276,4 +262,240 @@ pub fn srgb_over(fg: [u8; 3], alpha: f32, bg: [u8; 3]) -> [u8; 3] {
     std::array::from_fn(|c| {
         (alpha * f32::from(fg[c]) + (1.0 - alpha) * f32::from(bg[c])).round() as u8
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tokens::{BG, FG, hex};
+    use rune::{el, row};
+
+    const VOID: [u8; 3] = [7, 7, 7];
+    const PATCHES: [(Color, [u8; 3], f32, [u8; 3]); 6] = [
+        (FG, [255, 255, 255], 0.07, VOID),
+        (FG, [255, 255, 255], 0.025, VOID),
+        (FG, [255, 255, 255], 0.10, VOID),
+        (FG, [255, 255, 255], 0.12, VOID),
+        (Color::BLACK, [0, 0, 0], 0.32, [128, 128, 128]),
+        (Color::BLACK, [0, 0, 0], 0.60, [200, 80, 40]),
+    ];
+
+    fn patch_view(_: &(), _: &mut Cx<()>) -> El {
+        row()
+            .w_full()
+            .h_full()
+            .fill(BG)
+            .children(PATCHES.iter().map(|&(fg, _, alpha, under)| {
+                el().size(40.0, 40.0)
+                    .fill(hex(
+                        (u32::from(under[0]) << 16)
+                            | (u32::from(under[1]) << 8)
+                            | u32::from(under[2]),
+                        1.0,
+                    ))
+                    .child(el().size(40.0, 40.0).fill(fg.alpha(alpha)))
+            }))
+    }
+
+    fn smoke_view(_: &(), _: &mut Cx<()>) -> El {
+        row()
+            .w_full()
+            .h_full()
+            .fill(BG)
+            .child(el().size(40.0, 40.0).fill(hex(0x1e1e1e, 0.70)))
+            .child(el().size(40.0, 40.0).fill(FG.alpha(0.025)))
+    }
+
+    fn render_patches(proof: &mut Proof, linear: bool) -> Vec<u8> {
+        let mut rt = Proof::runtime((), patch_view, (240.0, 40.0), 1.0);
+        if linear {
+            rt.set_srgb_blend(false);
+        }
+        settle(&mut rt);
+        if linear {
+            let mut r = Renderer::new(&proof.gpu.device, OFFSCREEN_FORMAT);
+            r.set_srgb_blend(false);
+            r.prepare(
+                &proof.gpu.device,
+                &proof.gpu.queue,
+                &mut rt.text.atlas,
+                &rt.instances,
+                (240, 40),
+            );
+            let target = Offscreen::with_format(&proof.gpu.device, 240, 40, r.format());
+            let mut enc = proof.gpu.device.create_command_encoder(&Default::default());
+            r.draw(&mut enc, &target.view, rt.clear_color());
+            target.copy(&mut enc);
+            proof.gpu.queue.submit([enc.finish()]);
+            target.read(&proof.gpu.device)
+        } else {
+            proof.render(&mut rt, (240, 40))
+        }
+    }
+
+    #[test]
+    fn translucent_fills_come_out_at_the_srgb_blend_the_window_draws() {
+        let mut proof = Proof::new();
+        let pixels = render_patches(&mut proof, false);
+        for (i, &(_, fg, alpha, under)) in PATCHES.iter().enumerate() {
+            let got = pixel(&pixels, 240, i as u32 * 40 + 20, 20);
+            let want = srgb_over(fg, alpha, under);
+            for c in 0..3 {
+                assert!(
+                    got[c].abs_diff(want[c]) <= 1,
+                    "patch {i}: {alpha} over {under:?} drew {got:?}, the window draws {want:?}"
+                );
+            }
+            assert_eq!(got[3], 255);
+        }
+        let white_7 = pixel(&pixels, 240, 20, 20);
+        assert!(
+            (23..=25).contains(&white_7[0]),
+            "white 7% over #070707 is 24.4 in sRGB, drew {white_7:?}"
+        );
+    }
+
+    #[test]
+    fn the_old_linear_path_would_fail_the_same_check() {
+        let mut proof = Proof::new();
+        let pixels = render_patches(&mut proof, true);
+        let got = pixel(&pixels, 240, 20, 20);
+        assert!(
+            got[0] > 60,
+            "linear-light proofs drew white 7% over Void at {got:?}; the check must tell the paths apart"
+        );
+    }
+
+    #[test]
+    fn proof_pixels_match_a_real_window_capture() {
+        let fixture =
+            rune::Pixels::from_png(include_bytes!("../tests/fixtures/window-void-and-card.png"))
+                .expect("fixture decodes");
+        let (fw, fh) = fixture.size();
+        let real = fixture.rgba();
+        let real_void = pixel(&real, fw, fw / 4, fh / 2);
+        let real_card = pixel(&real, fw, fw * 3 / 4, fh / 2);
+        assert_eq!(&real_void[..3], &VOID);
+
+        let mut proof = Proof::new();
+        let mut rt = Proof::runtime((), smoke_view, (80.0, 40.0), 1.0);
+        settle(&mut rt);
+        let pixels = proof.render(&mut rt, (80, 40));
+        let card = pixel(&pixels, 80, 60, 20);
+        for c in 0..3 {
+            assert!(
+                card[c].abs_diff(real_card[c]) <= 1,
+                "white 2.5% over Void: proof {card:?}, real window {real_card:?}"
+            );
+        }
+        let smoke = pixel(&pixels, 80, 20, 20);
+        let want = srgb_over([30, 30, 30], 0.70, VOID);
+        assert!(
+            (0..3).all(|c| smoke[c].abs_diff(want[c]) <= 1),
+            "Smoke tint over Void drew {smoke:?}, CSS draws {want:?}"
+        );
+    }
+
+    fn fixture(bytes: &[u8]) -> (Vec<u8>, u32) {
+        let px = rune::Pixels::from_png(bytes).expect("fixture decodes");
+        (px.rgba().to_vec(), px.size().0)
+    }
+
+    fn mean(px: &[u8], w: u32, xs: std::ops::Range<u32>, ys: &[std::ops::Range<u32>]) -> [u8; 3] {
+        let mut sum = [0u32; 3];
+        let mut n = 0;
+        for y in ys.iter().flat_map(|r| r.clone()) {
+            for x in xs.clone() {
+                let p = pixel(px, w, x, y);
+                (0..3).for_each(|c| sum[c] += u32::from(p[c]));
+                n += 1;
+            }
+        }
+        sum.map(|s| (s as f32 / n as f32).round() as u8)
+    }
+
+    fn captured_bar_glass() -> rune::LiquidGlass {
+        crate::material::quiet_glass(
+            30.0,
+            1.4,
+            1.0,
+            crate::tokens::bar_fill(),
+            crate::tokens::bar_still(),
+        )
+    }
+
+    fn glass_over_view(under: &[u8; 3], _: &mut Cx<[u8; 3]>) -> El {
+        el().w_full()
+            .h_full()
+            .fill(crate::tokens::srgb(under[0], under[1], under[2], 1.0))
+            .child(
+                el().absolute(20.0, 20.0)
+                    .size(140.0, 36.0)
+                    .radius(18.0)
+                    .liquid_glass(captured_bar_glass()),
+            )
+    }
+
+    #[test]
+    fn proof_glass_matches_a_real_window_capture_of_a_bar_over_art() {
+        let (real, w) = fixture(include_bytes!("../tests/fixtures/window-bar-over-art.png"));
+        let backdrop = mean(&real, w, 40..60, &[2..9, 47..69]);
+        let capsule = pixel(&real, w, 50, 28);
+        let mut proof = Proof::new();
+        let mut rt = Proof::runtime(backdrop, glass_over_view, (180.0, 76.0), 1.0);
+        rt.set_glass_policy(crate::material::EXO_GLASS_POLICY);
+        settle(&mut rt);
+        let pixels = proof.render(&mut rt, (180, 76));
+        let drawn = pixel(&pixels, 180, 90, 38);
+        for c in 0..3 {
+            assert!(
+                drawn[c].abs_diff(capsule[c]) <= 2,
+                "bar glass over {backdrop:?}: proof {drawn:?}, real window {capsule:?}"
+            );
+        }
+        assert!(
+            capsule[0] > backdrop[0] + 12,
+            "the capture's capsule reads above the art: {capsule:?} over {backdrop:?}"
+        );
+    }
+
+    fn sheet_view(_: &(), _: &mut Cx<()>) -> El {
+        el().w_full()
+            .h_full()
+            .fill(BG)
+            .child(
+                el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                    .fill(crate::tokens::scrim_fill()),
+            )
+            .child(crate::material::material(
+                el().absolute(0.0, 0.0).size(50.0, 57.0),
+                crate::material::Material::Raised,
+                crate::material::Ground::Void,
+            ))
+    }
+
+    #[test]
+    fn proof_raised_sheet_and_dimmed_room_match_a_real_window_capture() {
+        let (real, w) = fixture(include_bytes!(
+            "../tests/fixtures/window-sheet-over-dimmed-room.png"
+        ));
+        let real_sheet = pixel(&real, w, 20, 20);
+        let real_dim = pixel(&real, w, 80, 80);
+        let mut proof = Proof::new();
+        let mut rt = Proof::runtime((), sheet_view, (100.0, 100.0), 1.0);
+        settle(&mut rt);
+        let pixels = proof.render(&mut rt, (100, 100));
+        let sheet = pixel(&pixels, 100, 20, 20);
+        let dim = pixel(&pixels, 100, 80, 80);
+        for c in 0..3 {
+            assert!(
+                sheet[c].abs_diff(real_sheet[c]) <= 1,
+                "raised sheet: proof {sheet:?}, real window {real_sheet:?}"
+            );
+            assert!(
+                dim[c].abs_diff(real_dim[c]) <= 1,
+                "Void under the scrim: proof {dim:?}, real window {real_dim:?}"
+            );
+        }
+    }
 }

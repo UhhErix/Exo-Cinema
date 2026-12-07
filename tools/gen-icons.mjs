@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { loadCanvasKit, solidPath } from './icons/geometry.mjs';
 import { GAP_ALLOWLIST, compare, lintSmall, tightGaps } from './icons/verify.mjs';
 
-const USAGE = `node tools/gen-icons.mjs [--check | --verify]   (run from the repository root; npm ci --prefix tools first)
+const USAGE = `node tools/gen-icons.mjs [--check | --verify]   (run from apps/launcher/; npm ci --prefix tools first)
   (no flag)  write generated.rs and sources.rs from the SVG sources
   --check    fail when the checked-in Rust differs from what the sources generate
   --verify   rasterise every source and every checked-in glyph at 8x, fail when they differ or a 16 px
