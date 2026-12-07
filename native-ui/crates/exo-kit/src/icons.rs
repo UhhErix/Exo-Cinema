@@ -40,7 +40,7 @@ pub fn weighted(glyph: &'static Icon, size: f32) -> &'static Icon {
     })
 }
 
-fn exo_mark_paths() -> [Vec<[f32; 2]>; 3] {
+pub fn exo_mark(size: f32, color: Color) -> El {
     let slant = 1.75;
     let bar = |x: f32, y: f32, w: f32, h: f32| -> Vec<[f32; 2]> {
         vec![
@@ -50,29 +50,12 @@ fn exo_mark_paths() -> [Vec<[f32; 2]>; 3] {
             [x, y + h],
         ]
     };
-    [
-        bar(16.8, 13.0, 36.0, 9.0),
-        bar(14.0, 27.5, 24.0, 9.0),
-        bar(11.2, 42.0, 36.0, 9.0),
-    ]
-}
-
-pub fn exo_mark(size: f32, color: Color) -> El {
-    let shape = exo_mark_paths()
-        .into_iter()
-        .fold(Shape::new().view_box(64.0, 64.0), |shape, bar| {
-            shape.fill(bar, color)
-        });
+    let shape = Shape::new()
+        .view_box(64.0, 64.0)
+        .fill(bar(16.8, 13.0, 36.0, 9.0), color)
+        .fill(bar(14.0, 27.5, 24.0, 9.0), color)
+        .fill(bar(11.2, 42.0, 36.0, 9.0), color);
     canvas(shape).size(size, size)
-}
-
-pub fn exo_mark_bars(size: f32, color: Color, style: impl Fn(usize, El) -> El) -> El {
-    rune::el()
-        .size(size, size)
-        .children(exo_mark_paths().into_iter().enumerate().map(|(i, bar)| {
-            let shape = Shape::new().view_box(64.0, 64.0).fill(bar, color);
-            style(i, canvas(shape).size(size, size).absolute(0.0, 0.0))
-        }))
 }
 
 pub fn exo_app_icon(size: f32) -> El {
@@ -110,63 +93,8 @@ mod generated;
 #[rustfmt::skip]
 mod sources;
 
-pub use generated::*;
-
-pub const PLAY_ICON_CENTER_NUDGE: f32 = 0.06;
-
-pub fn round_play_icon(size: f32, color: Color) -> El {
-    icon_play(size, color).ml(size * PLAY_ICON_CENTER_NUDGE)
-}
-
 pub use crate::brand::*;
-
-pub fn icon_fullscreen_enter(size: f32, color: Color) -> El {
-    icon_fullscreen(size, color)
-}
-
-pub fn icon_subtitles(size: f32, color: Color) -> El {
-    icon_list(size, color)
-}
-
-pub fn icon_download_duotone(size: f32, color: Color) -> El {
-    icon_download(size, color)
-}
-
-pub fn icon_gallery_duotone(size: f32, color: Color) -> El {
-    icon_gallery(size, color)
-}
-
-pub fn icon_gamepad_duotone(size: f32, color: Color) -> El {
-    icon_gamepad(size, color)
-}
-
-pub fn icon_hard_drive_duotone(size: f32, color: Color) -> El {
-    icon_hard_drive(size, color)
-}
-
-pub fn icon_headphones_duotone(size: f32, color: Color) -> El {
-    icon_headphones(size, color)
-}
-
-pub fn icon_keyboard_duotone(size: f32, color: Color) -> El {
-    icon_keyboard(size, color)
-}
-
-pub fn icon_microphone_duotone(size: f32, color: Color) -> El {
-    icon_microphone(size, color)
-}
-
-pub fn icon_mouse_duotone(size: f32, color: Color) -> El {
-    icon_mouse(size, color)
-}
-
-pub fn icon_shield_duotone(size: f32, color: Color) -> El {
-    icon_shield(size, color)
-}
-
-pub fn icon_sparkles_duotone(size: f32, color: Color) -> El {
-    icon_sparkles(size, color)
-}
+pub use generated::*;
 
 #[cfg(test)]
 mod tests {

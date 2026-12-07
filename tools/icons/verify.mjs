@@ -285,7 +285,7 @@ function inside(point, shapes) {
   });
 }
 
-export function tightGaps(svg, width = STROKE_16) {
+export function tightGaps(svg) {
   const drawn = svg.replace(/<mask[\s\S]*?<\/mask>/g, '');
   const strokes = [];
   const filled = [];
@@ -298,7 +298,7 @@ export function tightGaps(svg, width = STROKE_16) {
       const solid = a.fill === 'currentColor' || (grouped && a.fill !== 'none');
       if (solid) filled.push(lines);
       if (a.stroke === 'none') continue;
-      if (tag === 'circle' && !solid && 2 * Number(a.r) - width < MIN_GAP) found.push(`a counter under ${MIN_GAP} px in the circle at ${a.cx} ${a.cy}`);
+      if (tag === 'circle' && !solid && 2 * Number(a.r) - STROKE_16 < MIN_GAP) found.push(`a counter under ${MIN_GAP} px in the circle at ${a.cx} ${a.cy}`);
       for (const line of lines) strokes.push({ ...walkStroke(line.points), closed: line.closed });
     }
   }
@@ -321,7 +321,7 @@ export function tightGaps(svg, width = STROKE_16) {
       let run = [];
       for (let i = 0; i <= a.samples.length; i++) {
         const n = nearest[i];
-        const tight = n && n.d < width + MIN_GAP - 0.005
+        const tight = n && n.d < STROKE_16 + MIN_GAP - 0.005
           && !meetings.some((m) => apart(a, i, m) <= JOINT_REACH)
           && !inside([(a.samples[i].p[0] + n.q[0]) / 2, (a.samples[i].p[1] + n.q[1]) / 2], filled);
         if (tight) {
@@ -333,7 +333,7 @@ export function tightGaps(svg, width = STROKE_16) {
           const across = Math.max(...run.map((r) => Math.hypot(r.q[0] - run[0].q[0], r.q[1] - run[0].q[1])));
           if (along > MAX_RUN && across > MAX_RUN) {
             const middle = run[run.length >> 1];
-            const gap = Math.min(...run.map((r) => r.d)) - width;
+            const gap = Math.min(...run.map((r) => r.d)) - STROKE_16;
             found.push(`strokes ${gap.toFixed(2)} px apart for ${along.toFixed(1)} px near ${middle.p.map((v) => v.toFixed(1)).join(' ')}`);
           }
         }

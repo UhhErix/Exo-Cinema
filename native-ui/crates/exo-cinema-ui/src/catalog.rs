@@ -2,9 +2,9 @@ use crate::shell::{effective_catalog, effective_rows, poster_card};
 use crate::state::{AppState, Route};
 use cinema_rpc::CatalogCard;
 use exo_kit::{
-    BG, Btn, Chip, EmptyTone, ExoScrollBar, FG, PAGE_GUTTER, RADIUS_PILL, chip_row, empty_state,
-    fg_muted, icon_film, icon_tv, page_scroll_fade, spinner, type_body, type_label, type_page,
-    type_small,
+    BG, Btn, Chip, EmptyTone, ExoScrollBar, FG, PAGE_X, RADIUS_PILL, chip_row, empty_state,
+    fg_secondary, icon_film, icon_tv, page_scroll_fade, spinner, type_body, type_label,
+    type_page_title,
 };
 use rune::{Cx, El, ScrollSpec, col, el, row, text};
 use std::cell::RefCell;
@@ -181,9 +181,9 @@ fn catalog_view(
     };
 
     let heading_icon = if is_movies {
-        icon_film(20.0, fg_muted())
+        icon_film(20.0, fg_secondary())
     } else {
-        icon_tv(20.0, fg_muted())
+        icon_tv(20.0, fg_secondary())
     };
 
     let sort_chips = chip_row(CatalogSort::ALL.into_iter().map(|opt| {
@@ -215,14 +215,14 @@ fn catalog_view(
                 .gap(10.0)
                 .center_y()
                 .child(heading_icon)
-                .child(text(title).font(type_page()).color(FG))
+                .child(text(title).font(type_page_title()).color(FG))
                 .child(
                     el().h(24.0)
                         .px(9.0)
                         .radius(RADIUS_PILL)
                         .center()
                         .fill(BG)
-                        .child(text(count_text).font(type_label()).color(fg_muted())),
+                        .child(text(count_text).font(type_label()).color(fg_secondary())),
                 ),
         )
         .child(sort_chips);
@@ -305,7 +305,7 @@ fn catalog_view(
                 .child(
                     text(format!("Loading {title}..."))
                         .font(type_body())
-                        .color(fg_muted()),
+                        .color(fg_secondary()),
                 ),
         );
     } else if items.is_empty() {
@@ -338,7 +338,7 @@ fn catalog_view(
                 },
                 "Titles added to your Jellyfin library will appear here automatically.",
                 vec![
-                    Btn::secondary(format!("cat-back-home-{kind}"), "Back to Home")
+                    Btn::quiet(format!("cat-back-home-{kind}"), "Back to Home")
                         .on_press(|s: &mut AppState| s.navigate(Route::Home)),
                 ],
             )
@@ -368,7 +368,7 @@ fn catalog_view(
     }
 
     if let Some(ref err) = state.library.error {
-        inner = inner.child(text(err.clone()).font(type_small()).color(exo_kit::bad()));
+        inner = inner.child(text(err.clone()).font(type_label()).color(exo_kit::bad()));
     }
 
     col()
@@ -381,15 +381,8 @@ fn catalog_view(
             stick_bottom: false,
         })
         .scroll_fade(page_scroll_fade())
-        .child(
-            col()
-                .w_full()
-                .px(PAGE_GUTTER)
-                .pt(20.0)
-                .pb(48.0)
-                .child(inner),
-        )
-        .amoled_page_scroll_bar()
+        .child(col().w_full().px(PAGE_X).pt(20.0).pb(48.0).child(inner))
+        .exo_page_scroll_bar()
 }
 
 fn sort_cards(items: &mut [CatalogCard], sort: CatalogSort) {

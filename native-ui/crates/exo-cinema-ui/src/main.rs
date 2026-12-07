@@ -71,7 +71,6 @@ fn parse_cli_args() -> CliArgs {
 }
 
 fn setup_state(s: &mut AppState, waker: Waker) {
-    exo_kit::set_theme_id(&s.prefs.theme);
     exo_kit::set_motion_reduced(s.prefs.reduced_motion);
     s.install_waker(waker);
 }
@@ -184,8 +183,6 @@ fn main() {
             .passthrough
             .iter()
             .any(|a| a == "--snap" || a == "--tree" || a == "--script" || a == "--headless");
-
-    exo_kit::install_embedded_fonts();
     let mut spec = AppSpec::new(
         "Exo Cinema",
         (1280.0, 800.0),

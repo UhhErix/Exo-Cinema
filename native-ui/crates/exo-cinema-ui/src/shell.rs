@@ -8,13 +8,11 @@ use cinema_rpc::{
     WatchPosition,
 };
 use exo_kit::{
-    BG, Btn, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn, PRIMARY_FG, RADIUS_CARD,
-    RADIUS_PANEL, RADIUS_PILL, SPRING_BASE, SPRING_QUICK, TITLEBAR_HEIGHT, TRANSPARENT, accent,
-    avatar_palette_fill, bad, border_elevated, control_border, fg_faint, fg_muted, fg_secondary,
-    focus_ring_color, good, hex, hover_fill, icon_alert, icon_back, icon_bookmark,
-    icon_bookmark_filled, icon_check, icon_close, icon_film, icon_home, icon_play, icon_search,
-    icon_settings, icon_sparkles, icon_tv, nav_tab, pressed_fill, progress_bar_fill, type_control,
-    type_label, type_small, warn,
+    BG, Btn, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, Ground, IconBtn, MOTION_IN, MOTION_OUT,
+    Material, RADIUS_FLOAT, RADIUS_PILL, RADIUS_RAISED, Shape, TOP_BAR_H, TRANSPARENT, avatar_fill,
+    bad, fg_secondary, fg_tertiary, focus_ring_color, good, hex, hover_fill, icon_alert, icon_back,
+    icon_check, icon_close, icon_film, icon_play, icon_search, icon_settings, icon_sparkles,
+    icon_tv, material, pressed_fill, progress_bar_fill, top_tab, type_control, type_label, warn,
 };
 use rune::{
     Color, Cursor, Cx, El, Image, Key, KeyEvent, SurfaceFit, TextEdit, TextStyle, col, el, row,
@@ -255,7 +253,7 @@ where
         spec.value.to_string()
     };
     let ink = if spec.value.is_empty() {
-        fg_faint()
+        fg_tertiary()
     } else {
         FG
     };
@@ -1123,9 +1121,9 @@ pub(crate) fn art_placeholder_box(
     } else if w < 72.0 {
         let tint = title_accent_tint(title);
         let glyph = if kind == "series" {
-            icon_tv(15.0, fg_muted())
+            icon_tv(15.0, fg_secondary())
         } else {
-            icon_film(15.0, fg_muted())
+            icon_film(15.0, fg_secondary())
         };
         frame = frame
             .child(
@@ -1186,7 +1184,7 @@ pub(crate) fn poster_card(
         height * 1.25,
         scale,
     );
-    let art = art_placeholder_box(&card.name, &card.kind, width, height, RADIUS_CARD, img);
+    let art = art_placeholder_box(&card.name, &card.kind, width, height, RADIUS_FLOAT, img);
     let _rating = &card.imdb_rating;
     let _runtime = &card.runtime;
     let tooltip = match card.year.as_deref() {
@@ -1200,18 +1198,18 @@ pub(crate) fn poster_card(
         .label(card.name.clone())
         .help(tooltip)
         .w(width)
-        .radius(RADIUS_CARD + 3.0)
+        .radius(RADIUS_FLOAT + 3.0)
         .continuous_corners()
         .hover(hover_fill())
         .press(pressed_fill())
-        .hover_motion(SPRING_QUICK, SPRING_BASE)
+        .hover_motion(MOTION_OUT, MOTION_IN)
         .hit()
         .focusable(true)
         .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
         .cursor(Cursor::Pointer)
         .press_on_down()
         .press_scale(0.985)
-        .motion(SPRING_QUICK)
+        .motion(MOTION_OUT)
         .on_press(move |s: &mut AppState| open_detail(s, open_id.clone(), None))
         .child(art)
 }
@@ -1233,7 +1231,7 @@ pub(crate) fn wide_watch_card(
     let img = resolve_art(state, art_url, ArtRoom::Browse, width * 1.25, scale);
     let (show_name, ep_tail) = split_episode_title(&entry.title);
     let kind = entry.kind.as_deref().unwrap_or("movie");
-    let mut art = art_placeholder_box(show_name, kind, width, height, RADIUS_CARD, img);
+    let mut art = art_placeholder_box(show_name, kind, width, height, RADIUS_FLOAT, img);
 
     if let Some(ref pos) = entry.position {
         let frac = progress_fraction(pos);
@@ -1268,11 +1266,7 @@ pub(crate) fn wide_watch_card(
                     .center_y()
                     .radius(RADIUS_PILL)
                     .fill(BG.alpha(0.86))
-                    .child(
-                        text(air_parts.join(" · "))
-                            .font(type_label())
-                            .color(accent()),
-                    ),
+                    .child(text(air_parts.join(" · ")).font(type_label()).color(FG)),
             );
         }
     } else if entry.position.is_some() {
@@ -1342,19 +1336,19 @@ pub(crate) fn wide_watch_card(
         .w(width)
         .gap(8.0)
         .padding(4.0)
-        .radius(RADIUS_CARD + 3.0)
+        .radius(RADIUS_FLOAT + 3.0)
         .continuous_corners()
         .fill(BG)
         .hover(hover_fill())
         .press(pressed_fill())
-        .hover_motion(SPRING_QUICK, SPRING_BASE)
+        .hover_motion(MOTION_OUT, MOTION_IN)
         .hit()
         .focusable(true)
         .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
         .cursor(Cursor::Pointer)
         .press_on_down()
         .press_scale(0.985)
-        .motion(SPRING_QUICK)
+        .motion(MOTION_OUT)
         .on_press(move |s: &mut AppState| {
             if is_continue {
                 play_item(
@@ -1384,8 +1378,8 @@ pub(crate) fn wide_watch_card(
                 )
                 .child(
                     text(subtitle)
-                        .font(type_small())
-                        .color(fg_muted())
+                        .font(type_label())
+                        .color(fg_secondary())
                         .w_full()
                         .truncate(),
                 ),
@@ -1417,6 +1411,13 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         .w_full()
         .h_full()
         .fill(root_fill)
+        .on_layout_tx(|s: &mut AppState, rect, tx| {
+            if rect[2] > 0.0 && (s.window_width - rect[2]).abs() > 0.5 {
+                s.window_width = rect[2];
+            } else {
+                tx.live_only();
+            }
+        })
         .child(
             col()
                 .w_full()
@@ -1463,7 +1464,7 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
         let mut left_row = row().gap(8.0).center_y();
         if matches!(state.route, Route::Settings) {
             left_row = left_row.child(
-                IconBtn::secondary("nav-back", "Back", icon_back(15.0, FG))
+                IconBtn::quiet("nav-back", "Back", icon_back(15.0, FG))
                     .size_px(36.0)
                     .on_press(|s: &mut AppState| {
                         s.go_back();
@@ -1473,7 +1474,7 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
         let search_btn = IconBtn::quiet(
             "nav-search",
             "Search library",
-            icon_search(17.0, fg_muted()),
+            icon_search(17.0, fg_secondary()),
         )
         .size_px(36.0)
         .on_press(|s: &mut AppState| {
@@ -1501,44 +1502,20 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
             .role("tablist")
             .focus_group()
             .child(
-                nav_tab(
-                    "nav-home",
-                    "Home",
-                    is_home,
-                    icon_home(15.0, if is_home { PRIMARY_FG } else { fg_muted() }),
-                )
-                .on_press(|s: &mut AppState| s.navigate(Route::Home)),
+                top_tab("nav-home", "Home", is_home)
+                    .on_press(|s: &mut AppState| s.navigate(Route::Home)),
             )
             .child(
-                nav_tab(
-                    "nav-movies",
-                    "Movies",
-                    is_movies,
-                    icon_film(15.0, if is_movies { PRIMARY_FG } else { fg_muted() }),
-                )
-                .on_press(|s: &mut AppState| s.navigate(Route::Movies)),
+                top_tab("nav-movies", "Movies", is_movies)
+                    .on_press(|s: &mut AppState| s.navigate(Route::Movies)),
             )
             .child(
-                nav_tab(
-                    "nav-shows",
-                    "Shows",
-                    is_shows,
-                    icon_tv(15.0, if is_shows { PRIMARY_FG } else { fg_muted() }),
-                )
-                .on_press(|s: &mut AppState| s.navigate(Route::Shows)),
+                top_tab("nav-shows", "Shows", is_shows)
+                    .on_press(|s: &mut AppState| s.navigate(Route::Shows)),
             )
             .child(
-                nav_tab(
-                    "nav-watch",
-                    "Watch",
-                    is_watch,
-                    if is_watch {
-                        icon_bookmark_filled(15.0, PRIMARY_FG)
-                    } else {
-                        icon_bookmark(15.0, fg_muted())
-                    },
-                )
-                .on_press(|s: &mut AppState| s.navigate(Route::Watch)),
+                top_tab("nav-watch", "Watch", is_watch)
+                    .on_press(|s: &mut AppState| s.navigate(Route::Watch)),
             );
 
         row().grow(1.0).justify_center().center_y().child(rooms)
@@ -1579,7 +1556,7 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
     if !minimal {
         if has_update {
             tools = tools.child(
-                IconBtn::quiet("nav-updates", "What's New", icon_sparkles(15.0, accent()))
+                IconBtn::quiet("nav-updates", "What's New", icon_sparkles(15.0, FG))
                     .size_px(30.0)
                     .on_press(|s: &mut AppState| {
                         s.updates.sheet_open = true;
@@ -1591,7 +1568,7 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
                 IconBtn::quiet(
                     "nav-settings",
                     "Settings",
-                    icon_settings(15.0, if is_settings { FG } else { fg_muted() }),
+                    icon_settings(15.0, if is_settings { FG } else { fg_secondary() }),
                 )
                 .size_px(30.0)
                 .checked(is_settings)
@@ -1604,15 +1581,14 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
                     .size(28.0, 28.0)
                     .radius(RADIUS_PILL)
                     .center()
-                    .fill(avatar_palette_fill(profile_name))
-                    .border(1.0, control_border())
+                    .fill(avatar_fill(profile_name))
                     .hit()
                     .focusable(true)
                     .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
                     .cursor(Cursor::Pointer)
                     .press_on_down()
                     .press_scale(0.95)
-                    .motion(SPRING_QUICK)
+                    .motion(MOTION_OUT)
                     .on_press(|s: &mut AppState| s.navigate(Route::Settings))
                     .child(text(initials).font(TextStyle::new(11.0, 650.0)).color(FG)),
             );
@@ -1621,7 +1597,7 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
     row()
         .key("cinema-titlebar")
         .w_full()
-        .h(TITLEBAR_HEIGHT)
+        .h(TOP_BAR_H)
         .pl(leading_pad)
         .pr(trailing_pad)
         .gap(12.0)
@@ -1670,7 +1646,7 @@ fn update_banner(state: &AppState) -> Option<El> {
     Some(
         row()
             .key("cinema-update-banner")
-            .pin(None, Some(TITLEBAR_HEIGHT + 10.0), Some(20.0), None)
+            .pin(None, Some(TOP_BAR_H + 10.0), Some(20.0), None)
             .h(40.0)
             .pl(14.0)
             .pr(8.0)
@@ -1678,8 +1654,7 @@ fn update_banner(state: &AppState) -> Option<El> {
             .center_y()
             .radius(RADIUS_PILL)
             .fill(BG)
-            .border(1.0, border_elevated())
-            .child(icon_sparkles(15.0, accent()))
+            .child(icon_sparkles(15.0, FG))
             .child(
                 text(format!("Exo Cinema {latest} is ready"))
                     .font(type_control())
@@ -1696,7 +1671,7 @@ fn update_banner(state: &AppState) -> Option<El> {
                 IconBtn::quiet(
                     "update-banner-dismiss",
                     "Dismiss update notice",
-                    icon_close(12.0, fg_muted()),
+                    icon_close(12.0, fg_secondary()),
                 )
                 .compact()
                 .on_press(|_: &mut AppState| {
@@ -1715,11 +1690,6 @@ fn toast_overlay() -> Option<El> {
     } else {
         icon_check(15.0, good())
     };
-    let rim = if notice.is_error {
-        bad().alpha(0.45)
-    } else {
-        border_elevated()
-    };
     Some(
         row()
             .key("cinema-toast")
@@ -1734,9 +1704,8 @@ fn toast_overlay() -> Option<El> {
                     .py(6.0)
                     .gap(10.0)
                     .center_y()
-                    .radius(RADIUS_PANEL)
+                    .radius(RADIUS_RAISED)
                     .fill(BG)
-                    .border(1.0, rim)
                     .child(tone_icon)
                     .child(
                         text(notice.message)
@@ -1754,7 +1723,7 @@ fn toast_overlay() -> Option<El> {
                         IconBtn::quiet(
                             "cinema-toast-close",
                             "Dismiss",
-                            icon_close(12.0, fg_muted()),
+                            icon_close(12.0, fg_secondary()),
                         )
                         .compact()
                         .on_press(|_: &mut AppState| clear_toast()),
@@ -1769,15 +1738,15 @@ pub(crate) fn adaptive_hero_button(
     icon: El,
     active: bool,
 ) -> El {
-    let mut b = Btn::secondary(key, label)
-        .icon(icon)
-        .glass(true)
-        .checked(active)
-        .build();
-    if active {
-        b = b.border(1.0, accent().alpha(0.55));
-    }
-    b
+    Btn::quiet(key, label).icon(icon).checked(active).build()
+}
+
+pub(crate) fn card(radius: f32) -> El {
+    material(
+        col(),
+        Material::Raised.shaped(Shape::Radius(radius)),
+        Ground::Void,
+    )
 }
 
 pub(crate) fn hero_badge_pill(label: impl Into<String>, tint: Color) -> El {

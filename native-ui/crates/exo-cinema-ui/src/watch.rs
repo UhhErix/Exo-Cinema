@@ -7,12 +7,11 @@ use crate::shell::{
 use crate::state::{AppState, Route};
 use cinema_rpc::{CatalogCard, WatchEntry};
 use exo_kit::{
-    BG, BadgeTone, Btn, Chip, EmptyTone, ExoScrollBar, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH,
-    IconBtn, PAGE_GUTTER, RADIUS_CARD, RADIUS_PANEL, RADIUS_PILL, RADIUS_SMALL, SPRING_BASE,
-    SPRING_QUICK, card_border, chip_row, divider, empty_state, fg_faint, fg_muted,
-    focus_ring_color, hairline, hover_fill, icon_bookmark, icon_clock, icon_close, icon_search,
-    page_scroll_fade, pressed_fill, status_badge, type_control, type_label, type_mono, type_page,
-    type_section, type_small, type_title,
+    BG, Btn, Chip, EmptyTone, ExoScrollBar, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn,
+    MOTION_IN, MOTION_OUT, PAGE_X, RADIUS_FLOAT, RADIUS_PILL, RADIUS_RAISED, RADIUS_SMALL, Tone,
+    chip_row, divider, empty_state, fg_secondary, fg_tertiary, focus_ring_color, hover_fill,
+    icon_bookmark, icon_clock, icon_close, icon_search, page_scroll_fade, pressed_fill,
+    status_text, type_control, type_label, type_mono, type_page_title, type_section, type_title,
 };
 use rune::{Cursor, Cx, El, ScrollSpec, col, el, row, text};
 use std::cell::RefCell;
@@ -65,8 +64,8 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             row()
                 .gap(10.0)
                 .center_y()
-                .child(icon_bookmark(20.0, fg_muted()))
-                .child(text("Watch").font(type_page()).color(FG)),
+                .child(icon_bookmark(20.0, fg_secondary()))
+                .child(text("Watch").font(type_page_title()).color(FG)),
         )
         .child(tabs);
 
@@ -98,7 +97,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                         .scroll_x()
                         .scroll_edge_fade(24.0)
                         .children(cards)
-                        .amoled_scroll_bar_horizontal(),
+                        .exo_scroll_bar_horizontal(),
                 ),
         );
     }
@@ -121,15 +120,8 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             stick_bottom: false,
         })
         .scroll_fade(page_scroll_fade())
-        .child(
-            col()
-                .w_full()
-                .px(PAGE_GUTTER)
-                .pt(20.0)
-                .pb(48.0)
-                .child(inner),
-        )
-        .amoled_page_scroll_bar()
+        .child(col().w_full().px(PAGE_X).pt(20.0).pb(48.0).child(inner))
+        .exo_page_scroll_bar()
 }
 
 fn section_title(title: &str, count: usize) -> El {
@@ -144,8 +136,11 @@ fn section_title(title: &str, count: usize) -> El {
                 .radius(RADIUS_PILL)
                 .center()
                 .fill(BG)
-                .border(1.0, hairline())
-                .child(text(count.to_string()).font(type_label()).color(fg_muted())),
+                .child(
+                    text(count.to_string())
+                        .font(type_label())
+                        .color(fg_secondary()),
+                ),
         )
 }
 
@@ -162,23 +157,18 @@ fn watchlist_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
         .child(section_title("Watchlist", items.len()));
 
     if items.is_empty() {
-        return section.child(
-            el().w_full()
-                .py(28.0)
-                .radius(RADIUS_PANEL)
-                .fill(BG)
-                .border(1.0, hairline())
-                .child(empty_state(
-                    "Your watchlist is empty",
-                    Some("Save movies and shows from any title page to keep them ready to watch."),
-                    None,
-                    EmptyTone::Neutral,
-                    vec![
-                        Btn::secondary("watch-empty-browse", "Explore Home")
+        return section.child(el().w_full().py(28.0).radius(RADIUS_RAISED).fill(BG).child(
+            empty_state(
+                "Your watchlist is empty",
+                Some("Save movies and shows from any title page to keep them ready to watch."),
+                None,
+                EmptyTone::Neutral,
+                vec![
+                        Btn::quiet("watch-empty-browse", "Explore Home")
                             .on_press(|s: &mut AppState| s.navigate(Route::Home)),
                     ],
-                )),
-        );
+            ),
+        ));
     }
 
     let mut cards: Vec<El> = Vec::with_capacity(items.len());
@@ -214,10 +204,10 @@ fn watchlist_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
                 ))
                 .child(
                     el().pin(Some(10.0), Some(10.0), None, None).child(
-                        IconBtn::secondary(
+                        IconBtn::quiet(
                             format!("watch-remove-{i}"),
                             "Remove from watchlist",
-                            icon_close(11.0, fg_muted()),
+                            icon_close(11.0, fg_secondary()),
                         )
                         .size_px(24.0)
                         .on_press(move |s: &mut AppState| {
@@ -251,19 +241,18 @@ fn legacy_saved_card(entry: &WatchEntry, idx: usize) -> El {
         .padding(14.0)
         .gap(10.0)
         .justify_between()
-        .radius(RADIUS_CARD)
+        .radius(RADIUS_FLOAT)
         .continuous_corners()
         .fill(BG)
-        .border(1.0, card_border())
         .hover(hover_fill())
         .press(pressed_fill())
-        .hover_motion(SPRING_QUICK, SPRING_BASE)
+        .hover_motion(MOTION_OUT, MOTION_IN)
         .hit()
         .focusable(true)
         .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut AppState| open_search_with_query(s, query.clone()))
-        .child(status_badge("Exo Watch".into(), BadgeTone::Neutral))
+        .child(status_text("Exo Watch".into(), Tone::Neutral))
         .child(
             col()
                 .w_full()
@@ -280,8 +269,12 @@ fn legacy_saved_card(entry: &WatchEntry, idx: usize) -> El {
                     row()
                         .gap(5.0)
                         .center_y()
-                        .child(icon_search(12.0, fg_muted()))
-                        .child(text("Find on server").font(type_small()).color(fg_muted())),
+                        .child(icon_search(12.0, fg_secondary()))
+                        .child(
+                            text("Find on server")
+                                .font(type_label())
+                                .color(fg_secondary()),
+                        ),
                 ),
         )
 }
@@ -294,29 +287,23 @@ fn history_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
         .child(section_title("History", items.len()));
 
     if items.is_empty() {
-        return section.child(
-            el().w_full()
-                .py(28.0)
-                .radius(RADIUS_PANEL)
-                .fill(BG)
-                .border(1.0, hairline())
-                .child(empty_state(
-                    "No watch history yet",
-                    Some("Movies and episodes you finish will be logged here."),
-                    None,
-                    EmptyTone::Neutral,
-                    Vec::new(),
-                )),
-        );
+        return section.child(el().w_full().py(28.0).radius(RADIUS_RAISED).fill(BG).child(
+            empty_state(
+                "No watch history yet",
+                Some("Movies and episodes you finish will be logged here."),
+                None,
+                EmptyTone::Neutral,
+                Vec::new(),
+            ),
+        ));
     }
 
     let mut card = col()
         .w_full()
-        .radius(RADIUS_PANEL)
+        .radius(RADIUS_RAISED)
         .continuous_corners()
-        .clip_rounded(RADIUS_PANEL)
-        .fill(BG)
-        .border(1.0, card_border());
+        .clip_rounded(RADIUS_RAISED)
+        .fill(BG);
 
     for (idx, entry) in items.iter().enumerate() {
         if idx > 0 {
@@ -377,7 +364,7 @@ fn history_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
                 .fill(BG)
                 .hover(hover_fill())
                 .press(pressed_fill())
-                .hover_motion(SPRING_QUICK, SPRING_BASE)
+                .hover_motion(MOTION_OUT, MOTION_IN)
                 .hit()
                 .focusable(true)
                 .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
@@ -404,8 +391,8 @@ fn history_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
                         )
                         .child(
                             text(meta_parts.join(" · "))
-                                .font(type_small())
-                                .color(fg_muted())
+                                .font(type_label())
+                                .color(fg_secondary())
                                 .w_full()
                                 .truncate(),
                         ),
@@ -414,13 +401,13 @@ fn history_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
                     row()
                         .gap(10.0)
                         .center_y()
-                        .child(status_badge(source_label.into(), BadgeTone::Neutral))
+                        .child(status_text(source_label.into(), Tone::Neutral))
                         .child(
                             row()
                                 .gap(5.0)
                                 .center_y()
-                                .child(icon_clock(12.0, fg_faint()))
-                                .child(text(when).font(type_mono()).color(fg_faint())),
+                                .child(icon_clock(12.0, fg_tertiary()))
+                                .child(text(when).font(type_mono()).color(fg_tertiary())),
                         ),
                 ),
         );

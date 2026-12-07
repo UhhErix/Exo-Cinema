@@ -1,14 +1,12 @@
 use crate::components::popover_transition_from;
-use crate::glass::{ExoGlass, GlassBackdrop, apply_glass, apply_glass_over};
 use crate::icons::{icon_check, icon_chevron_down};
 use crate::layout::compact_scroll_fade;
+use crate::material::{Ground, Material, material};
 use crate::scrollbar::ExoScrollBar;
 use crate::tokens::{
-    BTN_GAP, BTN_H, DISABLED_ALPHA, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, MENU_ROW_GAP,
-    MENU_ROW_MIN_H, MENU_ROW_PAD_X, MENU_SURFACE_GAP, MENU_SURFACE_PAD, PRESS_SCALE, RADIUS_CARD,
-    RADIUS_PILL, RADIUS_SMALL, ROW_PRESS_SCALE, SPRING_BASE, SPRING_QUICK, TRANSPARENT,
-    control_border, fg_muted, focus_ring_color, glass_still_control_fill, hover_fill, pressed_fill,
-    scaled, selected_fill, type_control,
+    CONTROL_H, DISABLED_ALPHA, FG, FOCUS_RING_OFFSET, MENU_PAD, MENU_ROW_GAP, MENU_ROW_H,
+    MENU_ROW_PAD_X, MOTION_IN, MOTION_OUT, PRESS_SCALE, RADIUS_MENU_ROW, RADIUS_PILL,
+    ROW_PRESS_SCALE, TRANSPARENT, hover_fill, pressed_fill, scaled, type_control, type_menu,
 };
 use rune::{Align, Cursor, El, Key, ScrollSpec, Side, Tx, Vec2, col, el, row, text};
 use std::rc::Rc;
@@ -52,7 +50,7 @@ pub struct SelectTrigger {
     pub open: bool,
     pub disabled: bool,
     pub gamepad_focus: bool,
-    pub flat: bool,
+    pub ground: Ground,
 }
 
 impl SelectTrigger {
@@ -69,7 +67,7 @@ impl SelectTrigger {
             open: false,
             disabled: false,
             gamepad_focus: false,
-            flat: true,
+            ground: Ground::current(),
         }
     }
 
@@ -93,14 +91,13 @@ impl SelectTrigger {
         self
     }
 
-    pub fn flat(mut self, flat: bool) -> Self {
-        self.flat = flat;
+    pub fn ground(mut self, ground: Ground) -> Self {
+        self.ground = ground;
         self
     }
 
-    pub fn glass(mut self, glass: bool) -> Self {
-        self.flat = !glass;
-        self
+    pub fn on_art(self, over_art: bool) -> Self {
+        self.ground(Ground::from_media(over_art))
     }
 }
 
@@ -116,19 +113,18 @@ pub fn select_trigger<S: 'static>(
         open,
         disabled,
         gamepad_focus,
-        flat,
+        ground,
     } = spec;
     let mut trigger = row()
         .key(key)
         .role("combobox")
         .label(aria_label)
         .expanded(open)
-        .h(BTN_H)
-        .max_w(scaled(220.0))
-        .px(12.0)
-        .gap(BTN_GAP)
+        .h(CONTROL_H)
+        .pl(15.0)
+        .pr(10.0)
+        .gap(6.0)
         .center_y()
-        .radius(RADIUS_PILL)
         .hit()
         .disabled(disabled)
         .focusable(!disabled)
@@ -137,21 +133,8 @@ pub fn select_trigger<S: 'static>(
         } else {
             Cursor::Pointer
         })
-        .motion(SPRING_QUICK);
-    if flat {
-        trigger = trigger
-            .fill(if open {
-                selected_fill()
-            } else {
-                glass_still_control_fill()
-            })
-            .border(1.0, control_border());
-    } else {
-        if open {
-            trigger = trigger.fill(selected_fill());
-        }
-        trigger = apply_glass(trigger, ExoGlass::Control);
-    }
+        .motion(MOTION_OUT);
+    trigger = material(trigger, Material::Control, ground);
 
     if !disabled {
         let toggle_press = on_toggle.clone();
@@ -159,22 +142,13 @@ pub fn select_trigger<S: 'static>(
         trigger = trigger
             .press_on_down()
             .press_scale(PRESS_SCALE)
-            .hover(hover_fill())
-            .press(pressed_fill())
-            .hover_motion(SPRING_QUICK, SPRING_BASE)
-            .focus_ring(
-                if gamepad_focus { 2.0 } else { FOCUS_RING_WIDTH },
-                if gamepad_focus {
-                    3.0
-                } else {
-                    FOCUS_RING_OFFSET
-                },
-                if gamepad_focus {
-                    FG
-                } else {
-                    focus_ring_color()
-                },
-            )
+            .hover(if open {
+                ground.control_pressed()
+            } else {
+                ground.control_hover()
+            })
+            .press(ground.control_pressed())
+            .hover_motion(MOTION_IN, MOTION_OUT)
             .on_press_tx(move |s: &mut S, tx| toggle_press(s, tx))
             .on_key(move |s: &mut S, ev, tx| {
                 let is_space = matches!(&ev.key, Key::Text(t) if t == " ");
@@ -184,6 +158,15 @@ pub fn select_trigger<S: 'static>(
                 }
                 false
             });
+        trigger = crate::focus::focus_rings_at(
+            trigger,
+            RADIUS_PILL,
+            if gamepad_focus {
+                3.0
+            } else {
+                FOCUS_RING_OFFSET
+            },
+        );
     } else {
         trigger = trigger.opacity(DISABLED_ALPHA).on_hover(|_: &mut S| {});
     }
@@ -200,7 +183,7 @@ pub fn select_trigger<S: 'static>(
                 .min_w(0.0)
                 .truncate(),
         )
-        .child(icon_chevron_down(12.0, fg_muted()))
+        .child(icon_chevron_down(16.0, ground.muted_ink()))
 }
 
 pub struct SelectMenuSpec<S: 'static> {
@@ -216,13 +199,6 @@ pub struct SelectMenuSpec<S: 'static> {
 }
 
 pub fn select_menu_layers<S: 'static>(spec: SelectMenuSpec<S>) -> Vec<El> {
-    select_menu_layers_over(spec, GlassBackdrop::Black)
-}
-
-pub fn select_menu_layers_over<S: 'static>(
-    spec: SelectMenuSpec<S>,
-    backdrop: GlassBackdrop,
-) -> Vec<El> {
     let SelectMenuSpec {
         id,
         trigger_key,
@@ -255,12 +231,11 @@ pub fn select_menu_layers_over<S: 'static>(
                 .checked(is_selected)
                 .focus_selected(is_selected)
                 .w_full()
-                .min_h(MENU_ROW_MIN_H)
+                .min_h(MENU_ROW_H)
                 .px(MENU_ROW_PAD_X)
                 .gap(MENU_ROW_GAP)
                 .center_y()
-                .radius(RADIUS_SMALL)
-                .continuous_corners()
+                .radius(RADIUS_MENU_ROW)
                 .hit()
                 .disabled(opt.disabled)
                 .focusable(!opt.disabled)
@@ -269,12 +244,8 @@ pub fn select_menu_layers_over<S: 'static>(
                 } else {
                     Cursor::Pointer
                 })
-                .fill(if is_selected {
-                    selected_fill()
-                } else {
-                    TRANSPARENT
-                })
-                .motion(SPRING_QUICK);
+                .fill(TRANSPARENT)
+                .motion(MOTION_OUT);
 
             if !opt.disabled {
                 let select_cb = Rc::clone(&on_select);
@@ -284,25 +255,21 @@ pub fn select_menu_layers_over<S: 'static>(
                     .press_scale(ROW_PRESS_SCALE)
                     .hover(hover_fill())
                     .press(pressed_fill())
-                    .hover_motion(SPRING_QUICK, SPRING_BASE)
-                    .focus_fill(selected_fill())
-                    .focus_ring(
-                        if gamepad_focus { 2.0 } else { FOCUS_RING_WIDTH },
-                        if gamepad_focus {
-                            3.0
-                        } else {
-                            FOCUS_RING_OFFSET
-                        },
-                        if gamepad_focus {
-                            FG
-                        } else {
-                            focus_ring_color()
-                        },
-                    )
+                    .hover_motion(MOTION_IN, MOTION_OUT)
+                    .focus_fill(hover_fill())
                     .on_press_tx(move |s: &mut S, tx| {
                         select_cb(s, &value, tx);
                         dismiss_cb(s, tx);
                     });
+                item = crate::focus::focus_rings_at(
+                    item,
+                    RADIUS_MENU_ROW,
+                    if gamepad_focus {
+                        3.0
+                    } else {
+                        FOCUS_RING_OFFSET
+                    },
+                );
             } else {
                 item = item.opacity(DISABLED_ALPHA).on_hover(|_: &mut S| {});
             }
@@ -317,7 +284,7 @@ pub fn select_menu_layers_over<S: 'static>(
 
             item = item.child(
                 text(opt.label)
-                    .font(type_control())
+                    .font(type_menu())
                     .color(FG)
                     .grow(1.0)
                     .min_w(0.0)
@@ -325,36 +292,30 @@ pub fn select_menu_layers_over<S: 'static>(
             );
 
             if is_selected {
-                item = item.child(icon_check(14.0, FG));
+                item = item.child(icon_check(16.0, FG));
             }
             item
         })
         .collect();
 
     let dismiss_modal = Rc::clone(&on_dismiss);
-    let panel_radius = RADIUS_CARD + 2.0;
     let scroll_list = col()
         .key(format!("{id}-scroll"))
         .w_full()
         .max_h(scaled(380.0))
-        .px(MENU_SURFACE_PAD)
-        .py(MENU_SURFACE_PAD)
-        .gap(MENU_SURFACE_GAP)
+        .padding(MENU_PAD)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
         .scroll_fade(compact_scroll_fade())
         .children(rows)
-        .amoled_scroll_bar();
-    let panel = apply_glass_over(
+        .exo_scroll_bar();
+    let panel = material(
         col()
             .key(format!("{id}-menu"))
             .role("listbox")
             .focus_group()
             .min_w(width)
-            .radius(panel_radius)
-            .continuous_corners()
-            .clip_rounded(panel_radius)
             .hit()
             .cursor(Cursor::Default)
             .anchored_fit(trigger_key.clone(), Side::Bottom, align, 4.0)
@@ -363,9 +324,10 @@ pub fn select_menu_layers_over<S: 'static>(
             .modal_live(["top-bar", trigger_key.as_str()])
             .focus_return(trigger_key)
             .child(scroll_list),
-        ExoGlass::Menu,
-        backdrop,
-    );
+        Material::Smoke,
+        Ground::Void,
+    )
+    .raise();
 
     vec![panel]
 }

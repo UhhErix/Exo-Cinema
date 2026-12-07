@@ -5,7 +5,7 @@ use exo_cinema_setup::host::{self, Paths};
 use exo_cinema_setup::model::{Job, Setup, UNPACK_FAIL};
 use exo_cinema_setup::protocol::{Flags, Mode, Plan, Trailer, plan, should_relaunch_uninstall};
 use exo_cinema_setup::view::{WINDOW_H, WINDOW_W, view};
-use rune::{App, AppSpec, CloseResponse, ColorScheme, Key, WindowOptions};
+use rune::{App, AppSpec, Key, WindowOptions};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
@@ -117,7 +117,6 @@ fn main() {
     spec.setup = Some(install_waker);
     spec.poll = Some(poll);
     spec.on_key = Some(on_key);
-    exo_kit::install_embedded_fonts();
     let options = WindowOptions {
         transparent: true,
         borderless: true,
@@ -130,8 +129,8 @@ fn main() {
         .args(Vec::<String>::new())
         .init(move || setup)
         .window_options(options)
-        .color_scheme(ColorScheme::Dark)
-        .on_close_request(close_request);
+        .keep_running()
+        .on_close(close_request);
     let started = app.try_run();
     host::cleanup_temp(&paths);
     if uninstall && from_temp {
@@ -151,11 +150,10 @@ fn install_waker(setup: &mut Setup, waker: rune::Waker) {
     setup.bus.set_waker(waker);
 }
 
-fn close_request(setup: &mut Setup, _tx: &mut rune::Tx) -> CloseResponse {
+fn close_request(setup: &mut Setup, tx: &mut rune::Tx) {
+    setup.request_close();
     if setup.can_close() {
-        CloseResponse::Close
-    } else {
-        CloseResponse::Defer
+        tx.quit();
     }
 }
 

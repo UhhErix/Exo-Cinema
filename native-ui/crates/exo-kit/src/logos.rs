@@ -1,5 +1,5 @@
 use crate::icons::icon_store;
-use crate::tokens::{BG, FG, fg_muted, hex};
+use crate::tokens::{BG, FG, fg_secondary, hex};
 use rune::{Color, El, Icon, el, icon};
 
 pub static LOGO_STEAM: Icon = Icon {
@@ -263,7 +263,7 @@ pub fn store_logo(id: &str, size: f32) -> Option<El> {
 }
 
 pub fn store_logo_or_fallback(id: &str, size: f32) -> El {
-    store_logo(id, size).unwrap_or_else(|| icon_store(size, fg_muted()))
+    store_logo(id, size).unwrap_or_else(|| icon_store(size, fg_secondary()))
 }
 
 #[cfg(test)]

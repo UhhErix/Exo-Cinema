@@ -1,15 +1,15 @@
 use crate::form_field::{FieldSpec, apply_field_edit, interactive_field};
-use crate::state::{AppState, MaterialMode, OnboardingStep, Route, SettingsTab, SourcePickMode};
+use crate::state::{AppState, OnboardingStep, Route, SettingsTab, SourcePickMode};
 use cinema_rpc::SyncItem;
 use exo_kit::{
-    BG, BadgeTone, Btn, Chip, ExoScrollBar, FG, ListRow, RADIUS_PANEL, RADIUS_PILL, RADIUS_SMALL,
-    SETTINGS_COLUMN_MAX_W, SETTINGS_SIDEBAR_W, SETTINGS_SLIDER_W, SPRING_BASE, SPRING_QUICK,
-    Switch, TRANSPARENT, bad, controls, exo_cinema_app_icon, fg_faint,
-    fg_muted, good, hairline, hover_fill, icon_back, icon_check, icon_copy, icon_external,
-    icon_info, icon_play, icon_refresh, icon_server, icon_sliders, icon_sparkles, icon_trash,
-    list_card, page_card, pressed_fill, progress_bar_fill, selected_fill,
-    slider_control, slider_drag_fraction, slider_range, slider_track, status_badge, type_control,
-    type_label, type_mono, type_page, type_section, type_small, warn,
+    BG, Btn, Chip, ExoScrollBar, FG, ListRow, MOTION_IN, MOTION_OUT, RADIUS_RAISED, RADIUS_SMALL,
+    SECTION_GAP, SETTINGS_COLUMN_MAX_W, SETTINGS_SIDEBAR_W, SETTINGS_SLIDER_W, Switch, TRANSPARENT,
+    Tone, bad, controls, exo_cinema_app_icon, fg_secondary, fg_tertiary, good, hairline,
+    hover_fill, icon_back, icon_copy, icon_external, icon_info, icon_play, icon_refresh,
+    icon_server, icon_sliders, icon_sparkles, icon_trash, list_section, pressed_fill,
+    progress_bar_fill, section, selected_fill, slider_control, slider_drag_fraction, slider_range,
+    slider_track, status_text, type_control, type_label, type_mono, type_page_title, type_section,
+    warn,
 };
 use rune::{Cursor, Cx, El, Phase, ScrollSpec, col, el, row, text};
 use std::cell::RefCell;
@@ -148,7 +148,7 @@ fn nav_item(
             hover_fill()
         })
         .press(pressed_fill())
-        .hover_motion(SPRING_QUICK, SPRING_BASE)
+        .hover_motion(MOTION_OUT, MOTION_IN)
         .hit()
         .focusable(true)
         .cursor(Cursor::Pointer)
@@ -159,93 +159,21 @@ fn nav_item(
         .child(
             text(label)
                 .font(type_control())
-                .color(if active { FG } else { fg_muted() }),
+                .color(if active { FG } else { fg_secondary() }),
         )
 }
 
 fn general_tab(state: &AppState) -> El {
-    let active_theme = state.prefs.theme.clone();
-    let mut theme_rows: Vec<El> = Vec::new();
-    let mut theme_row = row().gap(8.0).center_y();
-    for (idx, theme) in exo_kit::Theme::ALL.iter().enumerate() {
-        let theme_id = theme.id();
-        let is_active = active_theme.eq_ignore_ascii_case(theme_id);
-        let mut swatch = el()
-            .key(format!("theme-swatch-{theme_id}"))
-            .role("button")
-            .label(theme.name().to_string())
-            .help(theme.name().to_string())
-            .checked(is_active)
-            .size(28.0, 28.0)
-            .radius(RADIUS_PILL)
-            .center()
-            .fill(exo_kit::swatch(*theme))
-            .border(
-                if is_active { 2.0 } else { 0.0 },
-                if is_active { FG } else { TRANSPARENT },
-            )
-            .hit()
-            .focusable(true)
-            .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| {
-                s.prefs.theme = theme_id.to_string();
-                exo_kit::set_theme(*theme);
-                send_setting_sync(s, "theme", theme_id);
-            });
-        if is_active {
-            swatch = swatch.child(icon_check(14.0, exo_kit::hex(theme.spec().on_accent, 1.0)));
-        }
-        theme_row = theme_row.child(swatch);
-        if idx % 6 == 5 || idx == 10 {
-            theme_rows.push(theme_row);
-            theme_row = row().gap(8.0).center_y();
-        }
-    }
-    let theme_control = col().gap(8.0).children(theme_rows);
-    let material_detail = if state.game_running {
-        "Backdrop blur paused while a game is running; Solid uses pure black pills"
-    } else {
-        "Adaptive Glass blurs live video and media; Solid uses pure black pills"
-    };
-    let mat = state.prefs.material_mode();
     let src = state.prefs.source_pick_mode();
     let (cache_busy, cache_note) = SETTINGS_UI.with(|c| {
         let l = c.borrow();
         (l.cache_busy, l.cache_note.clone())
     });
 
-    let appearance_card = list_card(
+    let appearance_card = list_section(
         Some("Appearance"),
         None,
         vec![
-            ListRow::new("Theme")
-                .detail(Some(
-                    "AMOLED accent theme applied instantly across Exo Cinema",
-                ))
-                .control(theme_control)
-                .build(),
-            ListRow::new("Material mode")
-                .detail(Some(material_detail))
-                .control(controls(vec![
-                    Chip::new(
-                        "set-mat-glass",
-                        "Adaptive Glass",
-                        mat == MaterialMode::Glass,
-                    )
-                    .on_press_tx(|s: &mut AppState, _tx| {
-                        s.prefs.material = Some(MaterialMode::Glass);
-                        send_setting_sync(s, "material", "glass");
-                        crate::player::refresh_glass_rects(s);
-                    }),
-                    Chip::new("set-mat-solid", "Solid", mat == MaterialMode::Solid).on_press_tx(
-                        |s: &mut AppState, _tx| {
-                            s.prefs.material = Some(MaterialMode::Solid);
-                            send_setting_sync(s, "material", "solid");
-                            crate::player::refresh_glass_rects(s);
-                        },
-                    ),
-                ]))
-                .build(),
             ListRow::new("Reduce motion")
                 .detail(Some("Minimize spring transitions and reveal animations"))
                 .control(
@@ -268,7 +196,7 @@ fn general_tab(state: &AppState) -> El {
         ],
     );
 
-    let library_card = list_card(
+    let library_card = list_section(
         Some("Library & Setup"),
         None,
         vec![
@@ -294,7 +222,7 @@ fn general_tab(state: &AppState) -> El {
             ListRow::new("First-run onboarding")
                 .detail(Some("Replay the setup wizard for your Jellyfin server"))
                 .control(
-                    Btn::secondary("set-replay-onboarding", "Replay wizard")
+                    Btn::quiet("set-replay-onboarding", "Replay wizard")
                         .compact()
                         .on_press(|s: &mut AppState| {
                             s.onboarding.visible = true;
@@ -307,7 +235,7 @@ fn general_tab(state: &AppState) -> El {
     );
 
     let cache_text = cache_note.unwrap_or_else(|| format_bytes(state.library.cache_bytes));
-    let storage_card = list_card(
+    let storage_card = list_section(
         Some("Storage"),
         None,
         vec![
@@ -316,8 +244,8 @@ fn general_tab(state: &AppState) -> El {
                     "Cached posters, backdrops, and seek preview frames on this PC",
                 ))
                 .control(controls(vec![
-                    text(cache_text).font(type_mono()).color(fg_muted()),
-                    Btn::secondary("set-cache-refresh", "Refresh")
+                    text(cache_text).font(type_mono()).color(fg_secondary()),
+                    Btn::quiet("set-cache-refresh", "Refresh")
                         .compact()
                         .icon(icon_refresh(13.0, FG))
                         .busy(cache_busy)
@@ -346,7 +274,7 @@ fn general_tab(state: &AppState) -> El {
                                 });
                             }
                         }),
-                    Btn::danger("set-cache-clear", "Clear cache")
+                    Btn::destructive("set-cache-clear", "Clear cache")
                         .compact()
                         .icon(icon_trash(13.0, bad()))
                         .busy(cache_busy)
@@ -405,7 +333,7 @@ fn playback_tab(state: &AppState) -> El {
     let vol_frac = (vol / 100.0) as f32;
     let vol_dragging = SETTINGS_UI.with(|c| c.borrow().volume_dragging);
 
-    let hardware_card = list_card(
+    let hardware_card = list_section(
         Some("Video Pipeline & Enhancements"),
         None,
         vec![
@@ -414,17 +342,17 @@ fn playback_tab(state: &AppState) -> El {
                     "DirectX 11 hardware decode with automatic HDR10 / Dolby Vision tone mapping",
                 ))
                 .control(controls(vec![
-                    status_badge(hwdec, BadgeTone::Good),
-                    status_badge(
+                    status_text(hwdec, Tone::Good),
+                    status_text(
                         if state.player.hdr {
                             "HDR10 Active".into()
                         } else {
                             "Auto HDR".into()
                         },
                         if state.player.hdr {
-                            BadgeTone::Good
+                            Tone::Good
                         } else {
-                            BadgeTone::Neutral
+                            Tone::Neutral
                         },
                     ),
                 ]))
@@ -434,28 +362,28 @@ fn playback_tab(state: &AppState) -> El {
                     "Live RTX Video Super Resolution & RTX Video HDR status",
                 ))
                 .control(controls(vec![
-                    status_badge(
+                    status_text(
                         if state.player.rtx_vsr {
                             "RTX VSR On".into()
                         } else {
                             "RTX VSR Ready".into()
                         },
                         if state.player.rtx_vsr {
-                            BadgeTone::Good
+                            Tone::Good
                         } else {
-                            BadgeTone::Neutral
+                            Tone::Neutral
                         },
                     ),
-                    status_badge(
+                    status_text(
                         if state.player.rtx_hdr {
                             "RTX HDR On".into()
                         } else {
                             "RTX HDR Ready".into()
                         },
                         if state.player.rtx_hdr {
-                            BadgeTone::Good
+                            Tone::Good
                         } else {
-                            BadgeTone::Neutral
+                            Tone::Neutral
                         },
                     ),
                 ]))
@@ -528,7 +456,7 @@ fn playback_tab(state: &AppState) -> El {
         }
     });
 
-    let behavior_card = list_card(
+    let behavior_card = list_section(
         Some("Playback & Audio"),
         None,
         vec![
@@ -643,7 +571,7 @@ pub fn jellyfin_connect_card(state: &AppState, title: &'static str) -> El {
         }
     };
 
-    let mut card = page_card(Some(title), None)
+    let mut card = section(Some(title), None)
         .child(interactive_field(
             FieldSpec::plain(
                 "jf-server-url",
@@ -685,10 +613,10 @@ pub fn jellyfin_connect_card(state: &AppState, title: &'static str) -> El {
         ));
 
     if let Some(err) = state.signin.error.as_ref().or(local_err.as_ref()) {
-        card = card.child(text(err.clone()).font(type_small()).color(bad()).wrap());
+        card = card.child(text(err.clone()).font(type_label()).color(bad()).wrap());
     }
     if let Some(n) = note {
-        card = card.child(text(n).font(type_small()).color(good()).wrap());
+        card = card.child(text(n).font(type_label()).color(good()).wrap());
     }
 
     card.child(
@@ -699,7 +627,7 @@ pub fn jellyfin_connect_card(state: &AppState, title: &'static str) -> El {
             .child(
                 Btn::quiet("jf-signup-link", "Create an account")
                     .compact()
-                    .icon(icon_external(13.0, fg_muted()))
+                    .icon(icon_external(13.0, fg_secondary()))
                     .on_press(|s: &mut AppState| {
                         if let Some(client) = s.rpc.clone() {
                             std::thread::spawn(move || {
@@ -725,22 +653,22 @@ fn server_tab(state: &AppState) -> El {
 
     if let Some(ref jf) = state.jellyfin {
         let (status_label, tone) = if jf.expired {
-            ("Session expired", BadgeTone::Bad)
+            ("Session expired", Tone::Bad)
         } else if jf.offline {
-            ("Offline", BadgeTone::Warn)
+            ("Offline", Tone::Warn)
         } else if jf.encrypted {
-            ("Connected · HTTPS", BadgeTone::Good)
+            ("Connected · HTTPS", Tone::Good)
         } else {
-            ("Connected · HTTP", BadgeTone::Warn)
+            ("Connected · HTTP", Tone::Warn)
         };
 
         let mut stack = col()
             .key("settings-tab-server")
             .w_full()
             .gap(16.0)
-            .child(list_card(
+            .child(list_section(
                 Some("Jellyfin Server"),
-                Some(status_badge(status_label.into(), tone)),
+                Some(status_text(status_label.into(), tone)),
                 vec![
                     ListRow::new("Server")
                         .detail(Some(jf.server.clone()))
@@ -753,7 +681,7 @@ fn server_tab(state: &AppState) -> El {
                     ListRow::new("Connection")
                         .detail(Some("Verify server reachability or switch Jellyfin server"))
                         .control(controls(vec![
-                            Btn::secondary("set-jf-reconnect", "Reconnect")
+                            Btn::quiet("set-jf-reconnect", "Reconnect")
                                 .compact()
                                 .icon(icon_refresh(13.0, FG))
                                 .busy(busy)
@@ -791,7 +719,7 @@ fn server_tab(state: &AppState) -> El {
                                         });
                                     }
                                 }),
-                            Btn::danger("set-jf-signout", "Sign out")
+                            Btn::destructive("set-jf-signout", "Sign out")
                                 .compact()
                                 .on_press(|s: &mut AppState| {
                                     s.jellyfin = None;
@@ -813,10 +741,10 @@ fn server_tab(state: &AppState) -> El {
             ));
 
         if let Some(e) = err {
-            stack = stack.child(text(e).font(type_small()).color(bad()).wrap());
+            stack = stack.child(text(e).font(type_label()).color(bad()).wrap());
         }
         if let Some(n) = note {
-            stack = stack.child(text(n).font(type_small()).color(good()).wrap());
+            stack = stack.child(text(n).font(type_label()).color(good()).wrap());
         }
         stack
     } else {
@@ -864,8 +792,8 @@ fn about_tab(state: &AppState) -> El {
                         } else {
                             format!("Downloading update · {pct}%")
                         })
-                        .font(type_small())
-                        .color(fg_muted()),
+                        .font(type_label())
+                        .color(fg_secondary()),
                     )
                     .child(progress_bar_fill(pct as f32 / 100.0)),
             )
@@ -874,7 +802,7 @@ fn about_tab(state: &AppState) -> El {
         }
     });
 
-    let hero_card = page_card(None, None).child(
+    let hero_card = col().w_full().gap(SECTION_GAP).child(
         row()
             .w_full()
             .gap(16.0)
@@ -890,23 +818,23 @@ fn about_tab(state: &AppState) -> El {
                             .gap(10.0)
                             .center_y()
                             .child(text("Exo Cinema").font(type_section()).color(FG))
-                            .child(status_badge(
+                            .child(status_text(
                                 format!("v{}", state.app_info.version),
-                                BadgeTone::Neutral,
+                                Tone::Neutral,
                             ))
-                            .child(status_badge("Native Rust Rune".into(), BadgeTone::Good)),
+                            .child(status_text("Native Rust Rune".into(), Tone::Good)),
                     )
                     .child(
                         text("Zero WebView2 · True #000000 AMOLED Obsidian Void · DirectX 12 over libmpv HDR & RTX")
-                            .font(type_small())
-                            .color(fg_muted())
+                            .font(type_label())
+                            .color(fg_secondary())
                             .wrap(),
                     ),
             ),
     );
 
     let mut update_actions = vec![
-        Btn::secondary("about-whats-new", "What's New")
+        Btn::quiet("about-whats-new", "What's New")
             .compact()
             .icon(icon_sparkles(13.0, FG))
             .on_press(|s: &mut AppState| {
@@ -941,7 +869,7 @@ fn about_tab(state: &AppState) -> El {
         );
     } else {
         update_actions.push(
-            Btn::secondary("about-check-update", "Check for updates")
+            Btn::quiet("about-check-update", "Check for updates")
                 .compact()
                 .busy(state.updates.checking)
                 .on_press(|s: &mut AppState| {
@@ -989,9 +917,9 @@ fn about_tab(state: &AppState) -> El {
         update_rows.push(p);
     }
 
-    let updates_card = list_card(Some("Software Update"), None, update_rows);
+    let updates_card = list_section(Some("Software Update"), None, update_rows);
 
-    let diagnostics_card = list_card(
+    let diagnostics_card = list_section(
         Some("Diagnostics"),
         None,
         vec![
@@ -1018,7 +946,7 @@ fn about_tab(state: &AppState) -> El {
                 .build(),
         ],
     );
-    let links_card = list_card(
+    let links_card = list_section(
         Some("Diagnostics & Links"),
         None,
         vec![
@@ -1027,7 +955,7 @@ fn about_tab(state: &AppState) -> El {
                     "Sanitized app.log with no URLs, keys, or library titles",
                 ))
                 .control(
-                    Btn::secondary(
+                    Btn::quiet(
                         "about-copy-logs",
                         if logs_copied {
                             "Copied"
@@ -1057,21 +985,21 @@ fn about_tab(state: &AppState) -> El {
             ListRow::new("Resources")
                 .detail(Some("Allowlisted Exo Cinema links"))
                 .control(controls(vec![
-                    Btn::secondary("about-link-source", "Source")
+                    Btn::quiet("about-link-source", "Source")
                         .compact()
-                        .icon(icon_external(12.0, fg_muted()))
+                        .icon(icon_external(12.0, fg_secondary()))
                         .on_press(|s: &mut AppState| open_allowlisted_link(s, "source")),
-                    Btn::secondary("about-link-help", "Help")
+                    Btn::quiet("about-link-help", "Help")
                         .compact()
-                        .icon(icon_external(12.0, fg_muted()))
+                        .icon(icon_external(12.0, fg_secondary()))
                         .on_press(|s: &mut AppState| open_allowlisted_link(s, "issues")),
-                    Btn::secondary("about-link-privacy", "Privacy")
+                    Btn::quiet("about-link-privacy", "Privacy")
                         .compact()
-                        .icon(icon_external(12.0, fg_muted()))
+                        .icon(icon_external(12.0, fg_secondary()))
                         .on_press(|s: &mut AppState| open_allowlisted_link(s, "privacy")),
-                    Btn::secondary("about-link-notices", "Notices")
+                    Btn::quiet("about-link-notices", "Notices")
                         .compact()
-                        .icon(icon_external(12.0, fg_muted()))
+                        .icon(icon_external(12.0, fg_secondary()))
                         .on_press(|s: &mut AppState| open_allowlisted_link(s, "notices")),
                 ]))
                 .build(),
@@ -1091,7 +1019,7 @@ fn about_tab(state: &AppState) -> El {
         && p.state == "failed"
         && let Some(ref msg) = p.message
     {
-        stack = stack.child(text(msg.clone()).font(type_small()).color(warn()).wrap());
+        stack = stack.child(text(msg.clone()).font(type_label()).color(warn()).wrap());
     }
 
     stack
@@ -1136,7 +1064,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         .child(
             el().px(10.0)
                 .pb(6.0)
-                .child(text("SETTINGS").font(type_label()).color(fg_faint())),
+                .child(text("SETTINGS").font(type_label()).color(fg_tertiary())),
         )
         .child(nav_item(
             "settings-nav-general",
@@ -1148,7 +1076,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                 if tab == SettingsTab::General {
                     FG
                 } else {
-                    fg_muted()
+                    fg_secondary()
                 },
             ),
         ))
@@ -1162,7 +1090,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                 if tab == SettingsTab::Playback {
                     FG
                 } else {
-                    fg_muted()
+                    fg_secondary()
                 },
             ),
         ))
@@ -1176,7 +1104,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                 if tab == SettingsTab::Server {
                     FG
                 } else {
-                    fg_muted()
+                    fg_secondary()
                 },
             ),
         ))
@@ -1190,7 +1118,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                 if tab == SettingsTab::About {
                     FG
                 } else {
-                    fg_muted()
+                    fg_secondary()
                 },
             ),
         ))
@@ -1217,16 +1145,16 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                         .w_full()
                         .justify_between()
                         .center_y()
-                        .child(text(tab_title).font(type_page()).color(FG))
+                        .child(text(tab_title).font(type_page_title()).color(FG))
                         .child(
                             text(format!("Exo Cinema {}", state.app_info.version))
                                 .font(type_mono())
-                                .color(fg_faint()),
+                                .color(fg_tertiary()),
                         ),
                 )
                 .child(tab_body),
         )
-        .amoled_scroll_bar();
+        .exo_scroll_bar();
 
     el().key("cinema-settings")
         .w_full()
@@ -1245,5 +1173,5 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
 
 #[allow(dead_code)]
 fn _settings_sheet_radius_ref() -> f32 {
-    RADIUS_PANEL
+    RADIUS_RAISED
 }

@@ -3,9 +3,9 @@
 use crate::image_cache::CinemaImageCache;
 use crate::video_sync::{ViewportBridge, install_window_hook};
 use cinema_rpc::{
-    AppInfoReply, CatalogCard, CinemaRpcClient, EpisodeItem, GlassRect, HostMessage, JellyfinAccount,
-    MediaChapter, MediaTrack, MediaVersion, NextEpisode, RowDef, SyncItem, TitleDetail,
-    UpdateProgressPayload, UpdateState, WatchData, WatchEntry, WatchPosition,
+    AppInfoReply, CatalogCard, CinemaRpcClient, EpisodeItem, GlassRect, HostMessage,
+    JellyfinAccount, MediaChapter, MediaTrack, MediaVersion, NextEpisode, RowDef, SyncItem,
+    TitleDetail, UpdateProgressPayload, UpdateState, WatchData, WatchEntry, WatchPosition,
 };
 use rune::Waker;
 use serde::{Deserialize, Serialize};
@@ -35,12 +35,6 @@ pub enum SettingsTab {
     Playback,
     Server,
     About,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MaterialMode {
-    Glass,
-    Solid,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,8 +113,6 @@ impl Default for OnboardingState {
 
 #[derive(Clone, Debug, Default)]
 pub struct SyncPreferences {
-    pub theme: String,
-    pub material: Option<MaterialMode>,
     pub reduced_motion: bool,
     pub source_mode: Option<SourcePickMode>,
     pub autoplay_next: bool,
@@ -129,10 +121,6 @@ pub struct SyncPreferences {
 }
 
 impl SyncPreferences {
-    pub fn material_mode(&self) -> MaterialMode {
-        self.material.unwrap_or(MaterialMode::Glass)
-    }
-
     pub fn source_pick_mode(&self) -> SourcePickMode {
         self.source_mode.unwrap_or(SourcePickMode::Best)
     }
@@ -304,6 +292,7 @@ pub struct AppState {
     pub window_visible: bool,
     pub window_focused: bool,
     pub window_minimized: bool,
+    pub window_width: f32,
     pub game_running: bool,
     pub host_connected: bool,
     pub host_notice: Option<String>,
@@ -333,8 +322,6 @@ impl Default for AppState {
             jellyfin: None,
             signin: SignInFormState::default(),
             prefs: SyncPreferences {
-                theme: "black".to_string(),
-                material: Some(MaterialMode::Glass),
                 reduced_motion: false,
                 source_mode: Some(SourcePickMode::Best),
                 autoplay_next: true,
@@ -356,6 +343,7 @@ impl Default for AppState {
             window_visible: true,
             window_focused: true,
             window_minimized: false,
+            window_width: 1280.0,
             game_running: false,
             host_connected: false,
             host_notice: None,
@@ -726,12 +714,6 @@ impl AppState {
         }
         let val = item.body.as_ref().and_then(Value::as_str);
         match (item.id.as_str(), val) {
-            ("material", Some("solid")) => self.prefs.material = Some(MaterialMode::Solid),
-            ("material", Some("glass")) => self.prefs.material = Some(MaterialMode::Glass),
-            ("theme", Some(val)) => {
-                self.prefs.theme = val.to_string();
-                exo_kit::set_theme_id(val);
-            }
             ("motion", Some("on")) => {
                 self.prefs.reduced_motion = true;
                 exo_kit::set_motion_reduced(true);
@@ -1236,24 +1218,6 @@ mod tests {
         });
         assert!(s.player.anime);
         assert!(s.player.rtx_hdr);
-        s.apply_host_message(HostMessage::Synced {
-            items: vec![SyncItem {
-                kind: "setting".into(),
-                id: "material".into(),
-                body: Some(serde_json::json!("solid")),
-            }],
-        });
-        assert_eq!(s.prefs.material_mode(), MaterialMode::Solid);
-        s.apply_host_message(HostMessage::Synced {
-            items: vec![SyncItem {
-                kind: "setting".into(),
-                id: "theme".into(),
-                body: Some(serde_json::json!("ember")),
-            }],
-        });
-        assert_eq!(s.prefs.theme, "ember");
-        assert_eq!(exo_kit::theme().id(), "ember");
-        exo_kit::set_theme_id("black");
     }
 
     #[test]

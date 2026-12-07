@@ -1,16 +1,15 @@
 use crate::image_cache::ArtRoom;
-use crate::state::{AppState, MaterialMode, PlayerState};
+use crate::state::{AppState, PlayerState};
 use crate::{player_stats, player_tracks};
 use cinema_rpc::GlassRect;
 use exo_kit::{
-    BG, BadgeTone, Btn, FG, FG_PURE, IconBtn, PRIMARY_FG, RADIUS_CARD, RADIUS_PANEL, RADIUS_PILL,
-    RADIUS_SMALL, SPRING_BASE, SPRING_QUICK, TRANSPARENT, bad, border_elevated, control_border,
-    fg_faint, fg_muted, hover_fill, icon_back, icon_close, icon_fullscreen_enter,
-    icon_fullscreen_exit, icon_info, icon_pause, icon_play, icon_skip_forward, icon_sliders,
-    icon_volume, icon_volume_low, icon_volume_off, pressed_fill, primary_hover_fill,
-    primary_press_fill, progress_bar_fill, selected_fill, slider_drag_fraction, slider_range,
-    slider_track, spinner, status_badge, track_fill, type_control, type_label, type_mono,
-    type_section, type_small, warn,
+    BG, Btn, FG, IconBtn, MOTION_IN, MOTION_OUT, PRIMARY_FG, RADIUS_FLOAT, RADIUS_PILL,
+    RADIUS_RAISED, RADIUS_SMALL, TRANSPARENT, Tone, bad, fg_secondary, fg_tertiary, hover_fill,
+    icon_back, icon_close, icon_fullscreen, icon_fullscreen_exit, icon_info, icon_pause, icon_play,
+    icon_skip_forward, icon_sliders, icon_volume, icon_volume_low, icon_volume_off, pressed_fill,
+    primary_hover_fill, primary_press_fill, progress_bar_fill, selected_fill, slider_drag_fraction,
+    slider_range, slider_track, spinner, status_text, track_fill, type_control, type_label,
+    type_mono, type_section, warn,
 };
 use rune::{Color, Cursor, Cx, El, Image, Key, Phase, SurfaceFit, Tx, col, el, row, text};
 use std::cell::RefCell;
@@ -213,9 +212,7 @@ pub fn sync_glass_rects(state: &mut AppState, scale: f64, window_h: f64) {
         }
         return;
     }
-    let solid = state.game_running
-        || state.prefs.material_mode() == MaterialMode::Solid
-        || !state.player.stats.video_glass_ok;
+    let solid = state.game_running || !state.player.stats.video_glass_ok;
     let (entries, controls_top) = PLAYER_UI.with(|cell| {
         let local = cell.borrow();
         let mut list = Vec::with_capacity(local.glass_slots.len());
@@ -286,32 +283,13 @@ pub fn refresh_glass_rects(state: &mut AppState) {
 }
 
 pub fn player_surface_fill(state: &AppState, kind: GlassSurfaceKind) -> Color {
-    let solid = state.game_running
-        || state.prefs.material_mode() == MaterialMode::Solid
-        || !state.player.stats.video_glass_ok;
+    let solid = state.game_running || !state.player.stats.video_glass_ok;
     if solid {
         BG
     } else {
         match kind {
             GlassSurfaceKind::Pill => BG.alpha(0.58),
             GlassSurfaceKind::Panel => BG.alpha(0.76),
-        }
-    }
-}
-
-pub fn player_surface_border(state: &AppState, kind: GlassSurfaceKind) -> Color {
-    let solid = state.game_running
-        || state.prefs.material_mode() == MaterialMode::Solid
-        || !state.player.stats.video_glass_ok;
-    if solid {
-        match kind {
-            GlassSurfaceKind::Pill => control_border(),
-            GlassSurfaceKind::Panel => border_elevated(),
-        }
-    } else {
-        match kind {
-            GlassSurfaceKind::Pill => TRANSPARENT,
-            GlassSurfaceKind::Panel => border_elevated(),
         }
     }
 }
@@ -515,7 +493,7 @@ fn osd_icon_button(key: &'static str, label: &'static str, active: bool, icon: E
         .fill(if active { selected_fill() } else { TRANSPARENT })
         .hover(hover_fill())
         .press(pressed_fill())
-        .hover_motion(SPRING_QUICK, SPRING_BASE)
+        .hover_motion(MOTION_OUT, MOTION_IN)
         .hit()
         .focusable(true)
         .cursor(Cursor::Pointer)
@@ -526,7 +504,6 @@ fn osd_icon_button(key: &'static str, label: &'static str, active: bool, icon: E
 
 fn top_bar(state: &AppState) -> El {
     let pill_bg = player_surface_fill(state, GlassSurfaceKind::Pill);
-    let pill_border = player_surface_border(state, GlassSurfaceKind::Pill);
 
     let mut title_row = row().gap(8.0).center_y().min_w(0.0).shrink().child(
         text(if state.player.title.is_empty() {
@@ -540,11 +517,11 @@ fn top_bar(state: &AppState) -> El {
     );
     if !state.player.subtitle.is_empty() {
         title_row = title_row
-            .child(text("·").font(type_small()).color(fg_faint()))
+            .child(text("·").font(type_label()).color(fg_tertiary()))
             .child(
                 text(state.player.subtitle.clone())
-                    .font(type_small())
-                    .color(fg_muted())
+                    .font(type_label())
+                    .color(fg_secondary())
                     .truncate(),
             );
     }
@@ -559,7 +536,6 @@ fn top_bar(state: &AppState) -> El {
         .center_y()
         .radius(RADIUS_PILL)
         .fill(pill_bg)
-        .border(1.0, pill_border)
         .hit()
         .on_layout_tx(|s: &mut AppState, rect, tx| {
             report_glass_slot(s, "top-left", GlassSurfaceKind::Pill, rect, 19.0);
@@ -572,15 +548,15 @@ fn top_bar(state: &AppState) -> El {
         .child(title_row);
 
     if state.player.hdr {
-        left_capsule = left_capsule.child(status_badge("HDR10".into(), BadgeTone::Good));
+        left_capsule = left_capsule.child(status_text("HDR10".into(), Tone::Good));
     }
     if state.player.rtx_hdr {
-        left_capsule = left_capsule.child(status_badge("RTX HDR".into(), BadgeTone::Good));
+        left_capsule = left_capsule.child(status_text("RTX HDR".into(), Tone::Good));
     } else if state.player.rtx_vsr {
-        left_capsule = left_capsule.child(status_badge("RTX VSR".into(), BadgeTone::Good));
+        left_capsule = left_capsule.child(status_text("RTX VSR".into(), Tone::Good));
     }
     if state.player.anime {
-        left_capsule = left_capsule.child(status_badge("ArtCNN".into(), BadgeTone::Neutral));
+        left_capsule = left_capsule.child(status_text("ArtCNN".into(), Tone::Neutral));
     }
 
     let right_capsule = row()
@@ -591,7 +567,6 @@ fn top_bar(state: &AppState) -> El {
         .center_y()
         .radius(RADIUS_PILL)
         .fill(pill_bg)
-        .border(1.0, pill_border)
         .hit()
         .on_layout_tx(|s: &mut AppState, rect, tx| {
             report_glass_slot(s, "top-right", GlassSurfaceKind::Pill, rect, 19.0);
@@ -644,7 +619,7 @@ fn top_bar(state: &AppState) -> El {
                 if state.player.fullscreen {
                     icon_fullscreen_exit(16.0, FG)
                 } else {
-                    icon_fullscreen_enter(16.0, FG)
+                    icon_fullscreen(16.0, FG)
                 },
             )
             .on_press_tx(toggle_fullscreen),
@@ -723,7 +698,7 @@ fn scrub_bar(state: &AppState) -> El {
                 .pin(Some(0.0), Some(0.0), None, Some(0.0))
                 .w_frac(buffered_frac)
                 .radius(RADIUS_PILL)
-                .fill(FG_PURE.alpha(0.24)),
+                .fill(FG.alpha(0.24)),
         )
         .child(
             el().key("player-scrub-played")
@@ -740,9 +715,8 @@ fn scrub_bar(state: &AppState) -> El {
         .size(14.0, 14.0)
         .radius(RADIUS_PILL)
         .fill(FG)
-        .border(1.0, BG.alpha(0.45))
         .group_opacity(if dragging { 1.0 } else { 0.0 }, 1.0)
-        .motion(SPRING_QUICK)
+        .motion(MOTION_OUT)
         .a11y_hidden();
 
     let mut scrub = el()
@@ -761,7 +735,7 @@ fn scrub_bar(state: &AppState) -> El {
             Cursor::NotAllowed
         })
         .hover_group()
-        .hover_motion(SPRING_QUICK, SPRING_BASE)
+        .hover_motion(MOTION_OUT, MOTION_IN)
         .on_layout_tx(|_: &mut AppState, rect, tx| {
             PLAYER_UI.with(|c| {
                 c.borrow_mut().scrub_width = rect[2].max(120.0);
@@ -843,10 +817,9 @@ fn scrub_bar(state: &AppState) -> El {
             .padding(5.0)
             .gap(4.0)
             .items_center()
-            .radius(RADIUS_CARD)
+            .radius(RADIUS_FLOAT)
             .continuous_corners()
-            .fill(BG.alpha(0.88))
-            .border(1.0, border_elevated());
+            .fill(BG.alpha(0.88));
 
         if let Some(img) = peek_img {
             pop = pop.child(
@@ -863,7 +836,7 @@ fn scrub_bar(state: &AppState) -> El {
             pop = pop.child(
                 text(ch_title.to_string())
                     .font(type_label())
-                    .color(fg_muted())
+                    .color(fg_secondary())
                     .truncate(),
             );
         }
@@ -880,8 +853,8 @@ fn volume_controls(state: &AppState) -> El {
             .key("player-volume-passthrough")
             .gap(6.0)
             .center_y()
-            .child(icon_volume(15.0, fg_muted()))
-            .child(status_badge("Passthrough".into(), BadgeTone::Neutral));
+            .child(icon_volume(15.0, fg_secondary()))
+            .child(status_text("Passthrough".into(), Tone::Neutral));
     }
 
     let vol = if state.player.muted {
@@ -893,7 +866,7 @@ fn volume_controls(state: &AppState) -> El {
     let vol_dragging = PLAYER_UI.with(|c| c.borrow().volume_dragging);
 
     let vol_icon = if state.player.muted || vol <= 0.5 {
-        icon_volume_off(16.0, fg_muted())
+        icon_volume_off(16.0, fg_secondary())
     } else if vol < 45.0 {
         icon_volume_low(16.0, FG)
     } else {
@@ -942,7 +915,6 @@ fn volume_controls(state: &AppState) -> El {
 
 fn bottom_controls(state: &AppState) -> El {
     let pill_bg = player_surface_fill(state, GlassSurfaceKind::Pill);
-    let pill_border = player_surface_border(state, GlassSurfaceKind::Pill);
 
     let play_btn = el()
         .key("player-btn-play")
@@ -954,7 +926,7 @@ fn bottom_controls(state: &AppState) -> El {
         .fill(FG)
         .hover(primary_hover_fill())
         .press(primary_press_fill())
-        .hover_motion(SPRING_QUICK, SPRING_BASE)
+        .hover_motion(MOTION_OUT, MOTION_IN)
         .hit()
         .focusable(true)
         .cursor(Cursor::Pointer)
@@ -978,7 +950,6 @@ fn bottom_controls(state: &AppState) -> El {
         .center_y()
         .radius(RADIUS_PILL)
         .fill(pill_bg)
-        .border(1.0, pill_border)
         .hit()
         .on_layout_tx(|s: &mut AppState, rect, tx| {
             report_glass_slot(s, "controls", GlassSurfaceKind::Pill, rect, 29.0);
@@ -997,7 +968,7 @@ fn bottom_controls(state: &AppState) -> El {
             text(format_time(state.player.duration))
                 .key("player-time-dur")
                 .font(type_mono())
-                .color(fg_muted())
+                .color(fg_secondary())
                 .min_w(54.0),
         )
         .child(volume_controls(state));
@@ -1031,10 +1002,9 @@ fn skip_pill(state: &AppState) -> Option<El> {
         .center_y()
         .radius(RADIUS_PILL)
         .fill(player_surface_fill(state, GlassSurfaceKind::Pill))
-        .border(1.0, player_surface_border(state, GlassSurfaceKind::Pill))
         .hover(hover_fill())
         .press(pressed_fill())
-        .hover_motion(SPRING_QUICK, SPRING_BASE)
+        .hover_motion(MOTION_OUT, MOTION_IN)
         .hit()
         .focusable(true)
         .cursor(Cursor::Pointer)
@@ -1076,13 +1046,12 @@ fn up_next_card(state: &AppState) -> Option<El> {
         .w(320.0)
         .padding(16.0)
         .gap(10.0)
-        .radius(RADIUS_PANEL)
+        .radius(RADIUS_RAISED)
         .continuous_corners()
         .fill(player_surface_fill(state, GlassSurfaceKind::Panel))
-        .border(1.0, player_surface_border(state, GlassSurfaceKind::Panel))
         .hit()
         .on_layout_tx(|s: &mut AppState, rect, tx| {
-            report_glass_slot(s, "up-next", GlassSurfaceKind::Panel, rect, RADIUS_PANEL);
+            report_glass_slot(s, "up-next", GlassSurfaceKind::Panel, rect, RADIUS_RAISED);
             tx.live_only();
         })
         .child(
@@ -1090,11 +1059,11 @@ fn up_next_card(state: &AppState) -> Option<El> {
                 .w_full()
                 .justify_between()
                 .center_y()
-                .child(text("Up Next").font(type_label()).color(fg_muted()))
+                .child(text("Up Next").font(type_label()).color(fg_secondary()))
                 .child(
                     text(format!("Playing in {:.0}s", countdown.ceil().max(0.0)))
                         .font(type_mono())
-                        .color(fg_muted()),
+                        .color(fg_secondary()),
                 ),
         )
         .child(
@@ -1103,8 +1072,8 @@ fn up_next_card(state: &AppState) -> Option<El> {
                 .child(text(ep_title).font(type_section()).color(FG).truncate())
                 .child(
                     text(show_line)
-                        .font(type_small())
-                        .color(fg_muted())
+                        .font(type_label())
+                        .color(fg_secondary())
                         .truncate(),
                 ),
         )
@@ -1135,7 +1104,7 @@ fn up_next_card(state: &AppState) -> Option<El> {
                     IconBtn::quiet(
                         "player-up-next-dismiss",
                         "Not now",
-                        icon_close(14.0, fg_muted()),
+                        icon_close(14.0, fg_secondary()),
                     )
                     .compact()
                     .on_press(|s: &mut AppState| {
@@ -1167,12 +1136,11 @@ fn buffering_overlay(state: &AppState) -> Option<El> {
         .py(14.0)
         .gap(10.0)
         .items_center()
-        .radius(RADIUS_PANEL)
+        .radius(RADIUS_RAISED)
         .continuous_corners()
         .fill(player_surface_fill(state, GlassSurfaceKind::Panel))
-        .border(1.0, player_surface_border(state, GlassSurfaceKind::Panel))
         .on_layout_tx(|s: &mut AppState, rect, tx| {
-            report_glass_slot(s, "buffering", GlassSurfaceKind::Panel, rect, RADIUS_PANEL);
+            report_glass_slot(s, "buffering", GlassSurfaceKind::Panel, rect, RADIUS_RAISED);
             tx.live_only();
         })
         .child(
@@ -1197,7 +1165,7 @@ fn buffering_overlay(state: &AppState) -> Option<El> {
     if stats.buffer_slow {
         card = card.child(
             text("Your connection or source is slower than this video")
-                .font(type_small())
+                .font(type_label())
                 .color(warn())
                 .wrap(),
         );
@@ -1217,15 +1185,14 @@ fn error_overlay(state: &AppState) -> Option<El> {
         .w(380.0)
         .padding(20.0)
         .gap(12.0)
-        .radius(RADIUS_PANEL)
+        .radius(RADIUS_RAISED)
         .continuous_corners()
         .fill(BG)
-        .border(1.0, border_elevated())
         .child(text("Playback error").font(type_section()).color(bad()))
         .child(
             text(err.to_string())
-                .font(type_small())
-                .color(fg_muted())
+                .font(type_label())
+                .color(fg_secondary())
                 .wrap(),
         )
         .child(

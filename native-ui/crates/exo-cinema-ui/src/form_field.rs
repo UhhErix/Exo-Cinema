@@ -1,7 +1,7 @@
 use crate::state::AppState;
 use exo_kit::{
-    BG, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn, RADIUS_SMALL, control_border, fg_faint,
-    fg_muted, focus_ring_color, icon_eye, icon_eye_off, type_body, type_label, type_mono,
+    BG, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn, RADIUS_SMALL, fg_secondary, fg_tertiary,
+    focus_ring_color, icon_eye, icon_eye_off, type_body, type_label, type_mono,
 };
 use rune::{Cursor, El, Key, Tx, col, row, text};
 
@@ -89,7 +89,7 @@ pub fn interactive_field(
     } else {
         value.to_string()
     };
-    let text_color = if value.is_empty() { fg_faint() } else { FG };
+    let text_color = if value.is_empty() { fg_tertiary() } else { FG };
 
     let on_change = std::rc::Rc::new(on_change);
     let on_key_change = std::rc::Rc::clone(&on_change);
@@ -107,7 +107,6 @@ pub fn interactive_field(
         .radius(RADIUS_SMALL)
         .continuous_corners()
         .fill(BG)
-        .border(1.0, control_border())
         .hit()
         .focusable(true)
         .cursor(Cursor::Text)
@@ -166,9 +165,9 @@ pub fn interactive_field(
                     "Show password"
                 },
                 if revealed {
-                    icon_eye_off(14.0, fg_muted())
+                    icon_eye_off(14.0, fg_secondary())
                 } else {
-                    icon_eye(14.0, fg_muted())
+                    icon_eye(14.0, fg_secondary())
                 },
             )
             .compact()
@@ -179,7 +178,7 @@ pub fn interactive_field(
     col()
         .w_full()
         .gap(5.0)
-        .child(text(label).font(type_label()).color(fg_muted()))
+        .child(text(label).font(type_label()).color(fg_secondary()))
         .child(box_row)
 }
 

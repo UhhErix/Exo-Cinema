@@ -17,8 +17,3 @@ dna:
   detail: low
   minGap: 2                   # v2: 4 units between centrelines keeps ~1.5px gaps at 16px
   badge: { position: bottom-right, size: 7, gap: 1.5 }
-
-cinema:
-  tv: antenna television with stand
-  fullscreen-exit: inward corner arrows
-  volume-off: speaker with slash

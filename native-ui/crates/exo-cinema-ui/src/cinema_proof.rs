@@ -10,6 +10,7 @@ mod tests {
     use crate::state::{
         AppState, OnboardingStep, PlayerState, Route, SettingsTab, load_whats_new_releases,
     };
+    use exo_kit::BG;
     use rune::render::KIND_RECT;
     use rune::{Env, Runtime};
 
@@ -87,8 +88,18 @@ mod tests {
         );
     }
 
+    fn assert_void_sheet(fills: &[[f32; 4]], what: &str) {
+        let void = [BG.r, BG.g, BG.b, BG.a];
+        assert!(
+            fills
+                .iter()
+                .any(|f| (0..4).all(|i| (f[i] - void[i]).abs() < 1.0e-4)),
+            "{what} must fill with the kit's opaque void black {void:?}: {fills:?}"
+        );
+    }
+
     #[test]
-    fn amoled_obsidian_void_invariant_holds_across_sheets() {
+    fn void_fill_is_opaque_across_sheets() {
         let checks = [
             ("settings", "cinema-settings"),
             ("onboarding", "cinema-onboarding"),
@@ -98,24 +109,14 @@ mod tests {
             let rt = render_screen(AppState::demo_fixture(screen));
             assert!(rt.presented(key).is_some(), "missing {key} on {screen}");
             let fills = rect_fills_for_key(&rt, key);
-            assert!(
-                fills
-                    .iter()
-                    .any(|f| f[0] == 0.0 && f[1] == 0.0 && f[2] == 0.0 && f[3] == 1.0),
-                "{screen}/{key} must fill with pure #000000 AMOLED black: {fills:?}"
-            );
+            assert_void_sheet(&fills, &format!("{screen}/{key}"));
         }
 
         let mut upd_state = AppState::demo_fixture("home");
         upd_state.updates.sheet_open = true;
         let rt = render_screen(upd_state);
         let fills = rect_fills_for_key(&rt, "update-offer-dialog");
-        assert!(
-            fills
-                .iter()
-                .any(|f| f[0] == 0.0 && f[1] == 0.0 && f[2] == 0.0 && f[3] == 1.0),
-            "update-offer-dialog must fill with pure #000000 AMOLED black: {fills:?}"
-        );
+        assert_void_sheet(&fills, "update-offer-dialog");
     }
 
     #[test]

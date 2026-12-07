@@ -1,13 +1,12 @@
 use crate::player::{
-    GlassSurfaceKind, clear_glass_slot, format_time, player_surface_border, player_surface_fill,
-    report_glass_slot,
+    GlassSurfaceKind, clear_glass_slot, format_time, player_surface_fill, report_glass_slot,
 };
 use crate::state::AppState;
 use cinema_rpc::{MediaTrack, SyncItem};
 use exo_kit::{
-    Chip, ExoScrollBar, FG, IconBtn, RADIUS_PANEL, RADIUS_SMALL, SPRING_BASE, SPRING_QUICK, Switch,
-    TRANSPARENT, divider, fg_faint, fg_muted, hover_fill, icon_check, icon_close, pressed_fill,
-    selected_fill, type_control, type_label, type_mono, type_section, type_small,
+    Chip, ExoScrollBar, FG, IconBtn, MOTION_IN, MOTION_OUT, RADIUS_RAISED, RADIUS_SMALL, Switch,
+    TRANSPARENT, divider, fg_secondary, fg_tertiary, hover_fill, icon_check, icon_close,
+    pressed_fill, selected_fill, type_control, type_label, type_mono, type_section,
 };
 use rune::{Cursor, Cx, El, ScrollSpec, col, el, row, text};
 use std::cell::Cell;
@@ -89,7 +88,7 @@ fn section_label(label: &'static str) -> El {
         .px(10.0)
         .pt(8.0)
         .pb(4.0)
-        .child(text(label).font(type_label()).color(fg_faint()))
+        .child(text(label).font(type_label()).color(fg_tertiary()))
 }
 
 fn selectable_row(key: String, label: String, selected: bool, detail: Option<String>) -> El {
@@ -113,7 +112,7 @@ fn selectable_row(key: String, label: String, selected: bool, detail: Option<Str
         })
         .hover(hover_fill())
         .press(pressed_fill())
-        .hover_motion(SPRING_QUICK, SPRING_BASE)
+        .hover_motion(MOTION_OUT, MOTION_IN)
         .hit()
         .focusable(true)
         .cursor(Cursor::Pointer)
@@ -125,13 +124,13 @@ fn selectable_row(key: String, label: String, selected: bool, detail: Option<Str
         .child(
             text(label)
                 .font(type_control())
-                .color(if selected { FG } else { fg_muted() })
+                .color(if selected { FG } else { fg_secondary() })
                 .grow(1.0)
                 .min_w(0.0)
                 .truncate(),
         );
     if let Some(d) = detail {
-        r = r.child(text(d).font(type_mono()).color(fg_faint()));
+        r = r.child(text(d).font(type_mono()).color(fg_tertiary()));
     }
     r
 }
@@ -296,8 +295,8 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                         .child(text("Anime / ArtCNN").font(type_control()).color(FG))
                         .child(
                             text("Sharper lines and texture on 1080p anime")
-                                .font(type_small())
-                                .color(fg_muted()),
+                                .font(type_label())
+                                .color(fg_secondary()),
                         ),
                 )
                 .child(
@@ -324,8 +323,8 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                         .child(text("Smooth Motion").font(type_control()).color(FG))
                         .child(
                             text("Sync frame cadence to display refresh")
-                                .font(type_small())
-                                .color(fg_muted()),
+                                .font(type_label())
+                                .color(fg_secondary()),
                         ),
                 )
                 .child(
@@ -362,8 +361,8 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                         .child(text("Dialogue Enhancement").font(type_control()).color(FG))
                         .child(
                             text("Lift vocal clarity in wide dynamic mixes")
-                                .font(type_small())
-                                .color(fg_muted()),
+                                .font(type_label())
+                                .color(fg_secondary()),
                         ),
                 )
                 .child(
@@ -425,14 +424,13 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         .key("player-tracks-panel")
         .w(396.0)
         .max_h(560.0)
-        .radius(RADIUS_PANEL)
+        .radius(RADIUS_RAISED)
         .continuous_corners()
-        .clip_rounded(RADIUS_PANEL)
+        .clip_rounded(RADIUS_RAISED)
         .fill(player_surface_fill(state, GlassSurfaceKind::Panel))
-        .border(1.0, player_surface_border(state, GlassSurfaceKind::Panel))
         .hit()
         .on_layout_tx(|s: &mut AppState, rect, tx| {
-            report_glass_slot(s, "tracks", GlassSurfaceKind::Panel, rect, RADIUS_PANEL);
+            report_glass_slot(s, "tracks", GlassSurfaceKind::Panel, rect, RADIUS_RAISED);
             tx.live_only();
         })
         .child(
@@ -447,7 +445,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                     IconBtn::quiet(
                         "player-tracks-close",
                         "Close tracks menu",
-                        icon_close(14.0, fg_muted()),
+                        icon_close(14.0, fg_secondary()),
                     )
                     .compact()
                     .on_press(|s: &mut AppState| {
@@ -467,7 +465,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                     stick_bottom: false,
                 })
                 .child(el().w_full().padding(8.0).child(content))
-                .amoled_scroll_bar(),
+                .exo_scroll_bar(),
         );
 
     el().pin(None, Some(58.0), Some(14.0), None).child(panel)

@@ -15,28 +15,13 @@ pub fn exo_cinema_mark(size: f32, color: Color) -> El {
 }
 
 pub fn exo_cinema_app_icon(size: f32) -> El {
-    let r = size * 0.3;
-    let full = || rune::el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
     rune::el()
         .size(size, size)
-        .radius(r)
+        .radius(size * 0.3)
         .continuous_corners()
-        .clip_rounded(r)
-        .linear_gradient(
-            std::f32::consts::PI,
-            [
-                (0.0, crate::app_icon_top()),
-                (0.45, crate::app_icon_mid()),
-                (1.0, crate::app_icon_bottom()),
-            ],
-        )
-        .border_gradient(1.0, Color::WHITE.alpha(0.47), Color::WHITE.alpha(0.16))
-        .child(full().radial_gradient(
-            [0.5, -0.1],
-            size * 0.75,
-            [(0.0, Color::WHITE.alpha(0.12)), (1.0, Color::TRANSPARENT)],
-        ))
-        .child(full().center().child(exo_cinema_mark(size, Color::WHITE)))
+        .fill(crate::tokens::app_icon_fill())
+        .center()
+        .child(exo_cinema_mark(size, Color::WHITE))
 }
 
 #[cfg(test)]
