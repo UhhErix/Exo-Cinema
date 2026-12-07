@@ -1,33 +1,34 @@
 use crate::image_cache::{ArtRoom, CinemaImageCache};
-use crate::state::{AppState, Route};
-use crate::{
-    catalog, detail, home, onboarding, player, search_palette, settings, signin, updates, watch,
-};
+use crate::notice::{self, NoticeTone};
+use crate::state::{AppState, Route, SettingsTab};
+use crate::{catalog, detail, home, onboarding, palette, player, settings, signin, updates, watch};
 use cinema_rpc::{
-    CatalogCard, JellyfinAccount, MediaVersion, RowDef, TitleDetail, WatchData, WatchEntry,
-    WatchPosition,
+    CatalogCard, JellyfinAccount, MediaVersion, RowDef, TitleDetail, UpdateState, WatchData,
+    WatchEntry, WatchPosition,
 };
 use exo_kit::{
-    BG, Btn, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, Ground, IconBtn, MOTION_IN, MOTION_OUT,
-    Material, RADIUS_FLOAT, RADIUS_PILL, RADIUS_RAISED, Shape, TOP_BAR_H, TRANSPARENT, avatar_fill,
-    bad, fg_secondary, fg_tertiary, focus_ring_color, good, hex, hover_fill, icon_alert, icon_back,
-    icon_check, icon_close, icon_film, icon_play, icon_search, icon_settings, icon_sparkles,
-    icon_tv, material, pressed_fill, progress_bar_fill, top_tab, type_control, type_label, warn,
+    BG, Btn, CAPTION_BUTTON_GAP, CAPTION_BUTTON_HEIGHT, CAPTION_BUTTON_WIDTH, CAPTION_CAPSULE_PAD,
+    CAPTION_TRAILING_INSET, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, Ground, GroundScope, IconBtn,
+    MOTION_IN, MOTION_OUT, Material, PRESS_SCALE, PRIMARY_FG, RADIUS_FLOAT, RADIUS_PILL,
+    RADIUS_RAISED, SETTINGS_SHEET_BOTTOM, SETTINGS_SHEET_H, SETTINGS_SHEET_SIDE,
+    SETTINGS_SHEET_TOP, SETTINGS_SHEET_W, Shape, TOP_BAR_CAPSULE_H, TOP_BAR_CAPSULE_Y, TOP_BAR_H,
+    TOP_BAR_X, TRANSPARENT, avatar_fill, bar_capsule, fg_quiet, fg_secondary, fg_tertiary,
+    focus_contrast, focus_ring_color, hex, hover_fill, icon_close, icon_film, icon_minimize,
+    icon_play, icon_settings, icon_settings_filled, icon_sparkles, icon_tv, icon_win_maximize,
+    icon_win_restore, material, modal_card_transition, modal_scrim_transition, pressed_fill,
+    primary_hover_fill, primary_press_fill, progress_bar_fill, scrim_fill, top_tab, type_control,
+    type_label, window_glyph_ink,
 };
 use rune::{
-    Color, Cursor, Cx, El, Image, Key, KeyEvent, SurfaceFit, TextEdit, TextStyle, col, el, row,
-    text,
+    Color, Cursor, Cx, El, Image, Key, KeyEvent, SpringPair, SurfaceFit, TextEdit, TextStyle,
+    Transition, Tx, col, el, row, text,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-#[derive(Clone, Debug, Default)]
-pub(crate) struct ToastNotice {
-    pub message: String,
-    pub is_error: bool,
-}
+pub const TOP_BAR_IDLE_HIDE_S: f64 = 2.5;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LiveStore {
@@ -49,8 +50,8 @@ pub(crate) struct LiveStore {
     pub signin_connecting: bool,
     pub signin_error: Option<String>,
     pub signin_succeeded: bool,
-    pub update_banner_dismissed: bool,
-    pub toast: Option<ToastNotice>,
+    pub notices: crate::notice::NoticeQueue,
+    pub update_check: Option<Result<UpdateState, String>>,
 }
 
 static LIVE_STORE: OnceLock<Mutex<LiveStore>> = OnceLock::new();
@@ -412,19 +413,8 @@ pub(crate) fn effective_signin_status(state: &AppState) -> (bool, Option<String>
     (state.signin.connecting, state.signin.error.clone())
 }
 
-pub(crate) fn push_toast(message: impl Into<String>, is_error: bool) {
-    if let Ok(mut guard) = live_store().lock() {
-        guard.toast = Some(ToastNotice {
-            message: message.into(),
-            is_error,
-        });
-    }
-}
-
-pub(crate) fn clear_toast() {
-    if let Ok(mut guard) = live_store().lock() {
-        guard.toast = None;
-    }
+pub(crate) fn push_error(message: impl Into<String>) {
+    notice::push(message, NoticeTone::Bad);
 }
 
 pub(crate) fn find_catalog_card(state: &AppState, id: &str) -> Option<CatalogCard> {
@@ -600,11 +590,8 @@ pub(crate) fn open_detail(state: &mut AppState, id: String, season: Option<i32>)
                             && g.detail_id.as_deref() == Some(meta_id.as_str())
                         {
                             g.detail_loading = false;
-                            g.toast = Some(ToastNotice {
-                                message: format!("Could not load title: {err}"),
-                                is_error: true,
-                            });
                         }
+                        push_error(format!("Could not load title: {err}"));
                     }
                 }
                 if let Ok(sources) = client.jf_sources(&meta_id, Duration::from_secs(10))
@@ -641,7 +628,7 @@ pub(crate) fn play_item(
             .name("cinema-play".into())
             .spawn(move || {
                 if let Err(err) = client.jf_play(&id, resume, source, Duration::from_secs(15)) {
-                    push_toast(format!("Playback failed: {err}"), true);
+                    push_error(format!("Playback failed: {err}"));
                     if let Some(ref w) = waker {
                         w();
                     }
@@ -684,7 +671,7 @@ pub(crate) fn toggle_watched(state: &mut AppState, id: String, next_on: bool) {
             .name("cinema-watched".into())
             .spawn(move || {
                 if let Err(err) = client.jf_watched(&id, next_on, Duration::from_secs(10)) {
-                    push_toast(format!("Could not update watched state: {err}"), true);
+                    push_error(format!("Could not update watched state: {err}"));
                 }
                 if let Some(ref w) = waker {
                     w();
@@ -780,7 +767,7 @@ pub(crate) fn toggle_favorite(
             .name("cinema-favorite".into())
             .spawn(move || {
                 if let Err(err) = client.jf_favorite(&id, next_on, Duration::from_secs(10)) {
-                    push_toast(format!("Could not update watchlist: {err}"), true);
+                    push_error(format!("Could not update watchlist: {err}"));
                 }
                 if let Some(ref w) = waker {
                     w();
@@ -1390,9 +1377,11 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     cx.foreground(FG);
     cx.focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color());
     ensure_live_library_loaded(state);
+    notice::sync_derived(state);
 
     let is_player = state.route == Route::Player;
     let root_fill = if is_player { TRANSPARENT } else { BG };
+    let show_bar = !top_bar_hidden(state);
 
     let content = match &state.route {
         Route::Home => home::view(state, cx),
@@ -1401,7 +1390,6 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         Route::Watch => watch::view(state, cx),
         Route::Detail(id) => detail::view(state, id, cx),
         Route::Player => player::view(state, cx),
-        Route::Settings => settings::view(state, cx),
         Route::SignIn => signin::view(state, cx),
         Route::Onboarding => onboarding::view(state, cx),
     };
@@ -1412,172 +1400,254 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         .h_full()
         .fill(root_fill)
         .on_layout_tx(|s: &mut AppState, rect, tx| {
+            let mut changed = false;
             if rect[2] > 0.0 && (s.window_width - rect[2]).abs() > 0.5 {
                 s.window_width = rect[2];
-            } else {
+                changed = true;
+            }
+            if rect[3] > 0.0 && (s.window_height - rect[3]).abs() > 0.5 {
+                s.window_height = rect[3];
+                changed = true;
+            }
+            if !changed {
                 tx.live_only();
             }
+        })
+        .on_pointer_move_local(|s: &mut AppState, p, tx| {
+            note_top_bar_pointer_move(s, p.window_y, tx);
+        })
+        .on_key(|s: &mut AppState, _, _| {
+            wake_top_bar_from_input(s);
+            false
         })
         .child(
             col()
                 .w_full()
                 .h_full()
-                .children((!is_player).then(|| top_bar(state, cx)))
+                .children(show_bar.then(|| top_bar(state, cx)))
                 .child(el().w_full().grow(1.0).min_h(0.0).child(content)),
         );
 
-    if !is_player && let Some(banner) = update_banner(state) {
-        root = root.child(banner);
+    if state.settings_open {
+        root = root.child(settings_sheet(state, cx));
     }
-
-    if !is_player && let Some(notice) = host_notice_bar(state) {
-        root = root.child(notice);
-    }
-
-    if !is_player && let Some(toast_el) = toast_overlay() {
-        root = root.child(toast_el);
-    }
-
     if state.search.open {
-        root = root.child(search_palette::view(state, cx));
+        root = root.child(palette::view(state, cx));
     }
     if state.updates.whats_new_open || state.updates.sheet_open {
         root = root.child(updates::view(state, cx));
     }
+    if let Some(stack) = notice::view() {
+        root = root.child(stack);
+    }
+    if !show_bar {
+        root = root.child(
+            el().key("top-bar-drag-strip")
+                .pin(Some(0.0), Some(0.0), Some(0.0), None)
+                .h(TOP_BAR_H)
+                .hit()
+                .window_drag()
+                .on_hover(|s: &mut AppState| wake_top_bar_from_input(s))
+                .on_pointer_move_local(|s: &mut AppState, p, tx| {
+                    note_top_bar_pointer_move(s, p.window_y, tx);
+                }),
+        );
+    }
     root
+}
+
+fn settings_sheet(state: &AppState, cx: &mut Cx<AppState>) -> El {
+    let _ground = GroundScope::enter(Ground::Raised);
+    let width = if state.window_width > 0.0 {
+        SETTINGS_SHEET_W.min((state.window_width - 2.0 * SETTINGS_SHEET_SIDE).max(360.0))
+    } else {
+        SETTINGS_SHEET_W
+    };
+    let height = if state.window_height > 0.0 {
+        SETTINGS_SHEET_H
+            .min((state.window_height - SETTINGS_SHEET_TOP - SETTINGS_SHEET_BOTTOM).max(320.0))
+    } else {
+        SETTINGS_SHEET_H
+    };
+    let card = material(
+        col()
+            .key("settings-modal")
+            .role("dialog")
+            .label("Settings")
+            .w(width)
+            .h(height)
+            .hit()
+            .cursor(Cursor::Default)
+            .motion(MOTION_IN)
+            .transition(modal_card_transition())
+            .modal_tx(true, |s: &mut AppState, _| s.close_settings())
+            .modal_live(["top-bar"])
+            .modal_scrim(scrim_fill())
+            .child(settings::view(state, cx)),
+        Material::Raised.shaped(Shape::Radius(RADIUS_RAISED)),
+        Ground::Void,
+    );
+    col()
+        .key("settings-host")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .pt(SETTINGS_SHEET_TOP)
+        .items_center()
+        .transition(modal_scrim_transition())
+        .child(card)
 }
 
 fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
     let insets = cx.chrome_insets();
-    let leading_pad = (insets.leading + 12.0).max(16.0);
-    let trailing_pad = if insets.trailing > 0.0 {
-        insets.trailing + 10.0
-    } else {
-        16.0
-    };
-
     let minimal = matches!(state.route, Route::SignIn | Route::Onboarding);
 
-    let left = if minimal {
-        row().center_y()
-    } else {
-        let mut left_row = row().gap(8.0).center_y();
-        if matches!(state.route, Route::Settings) {
-            left_row = left_row.child(
-                IconBtn::quiet("nav-back", "Back", icon_back(15.0, FG))
-                    .size_px(36.0)
-                    .on_press(|s: &mut AppState| {
-                        s.go_back();
-                    }),
-            );
-        }
-        let search_btn = IconBtn::quiet(
-            "nav-search",
-            "Search library",
-            icon_search(17.0, fg_secondary()),
-        )
-        .size_px(36.0)
-        .on_press(|s: &mut AppState| {
-            s.search.open = !s.search.open;
-            s.search.needs_focus = s.search.open;
-        });
-        left_row.child(search_btn)
-    };
-
-    let center = if minimal {
-        el().grow(1.0)
-    } else {
-        let is_home = state.route == Route::Home;
-        let is_movies = state.route == Route::Movies;
-        let is_shows = state.route == Route::Shows;
-        let is_watch = state.route == Route::Watch;
-
-        let rooms = row()
-            .key("nav-rooms")
-            .h(36.0)
-            .px(3.0)
-            .gap(2.0)
+    let search = material(
+        row()
+            .key("search-capsule")
+            .role("button")
+            .label("Search")
+            .expanded(state.search.open)
+            .focusable(true)
+            .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
+            .child(focus_contrast(RADIUS_PILL, FOCUS_RING_OFFSET))
+            .hit()
+            .cursor(Cursor::Pointer)
+            .press_on_down()
+            .press_scale(PRESS_SCALE)
+            .w(200.0)
+            .h(TOP_BAR_CAPSULE_H)
+            .pl(17.0)
+            .pr(13.0)
             .center_y()
-            .radius(RADIUS_PILL)
-            .role("tablist")
-            .focus_group()
+            .hover(hover_fill())
+            .press(pressed_fill())
+            .hover_motion(MOTION_IN, MOTION_OUT)
+            .motion(MOTION_OUT)
+            .on_press(|s: &mut AppState| {
+                if s.search.open {
+                    s.search.open = false;
+                } else {
+                    s.search.open = true;
+                    s.search.needs_focus = true;
+                    s.search.selected_index = 0;
+                    trigger_search(s, String::new());
+                }
+            })
             .child(
-                top_tab("nav-home", "Home", is_home)
-                    .on_press(|s: &mut AppState| s.navigate(Route::Home)),
-            )
-            .child(
-                top_tab("nav-movies", "Movies", is_movies)
-                    .on_press(|s: &mut AppState| s.navigate(Route::Movies)),
-            )
-            .child(
-                top_tab("nav-shows", "Shows", is_shows)
-                    .on_press(|s: &mut AppState| s.navigate(Route::Shows)),
-            )
-            .child(
-                top_tab("nav-watch", "Watch", is_watch)
-                    .on_press(|s: &mut AppState| s.navigate(Route::Watch)),
-            );
+                text("Search")
+                    .font(TextStyle {
+                        weight: 500.0,
+                        ..type_control()
+                    })
+                    .color(fg_quiet()),
+            ),
+        Material::Bar,
+        Ground::Void,
+    );
 
-        row().grow(1.0).justify_center().center_y().child(rooms)
-    };
+    let rooms = bar_capsule("nav-capsule", Ground::Void)
+        .role("tablist")
+        .focus_group()
+        .children(
+            [
+                ("nav-home", "Home", Route::Home),
+                ("nav-movies", "Movies", Route::Movies),
+                ("nav-shows", "Shows", Route::Shows),
+                ("nav-watch", "Watch", Route::Watch),
+            ]
+            .map(|(key, label, route)| {
+                let active = state.route == route;
+                top_tab(key, label, active)
+                    .on_press(move |s: &mut AppState| s.navigate(route.clone()))
+            }),
+        );
 
-    let profile_name = state
-        .jellyfin
-        .as_ref()
-        .map(|j| j.user_name.as_str())
-        .unwrap_or("E");
-    let initials: String = profile_name
-        .split_whitespace()
-        .take(2)
-        .filter_map(|w| w.chars().next())
-        .collect::<String>()
-        .to_uppercase();
-    let initials = if initials.is_empty() {
-        "E".to_string()
-    } else {
-        initials
-    };
-
-    let is_settings = state.route == Route::Settings;
+    let is_settings = state.settings_open;
     let has_update = state
         .updates
         .state
         .as_ref()
         .and_then(|u| u.latest.as_deref())
         .is_some();
-
-    let mut tools = row()
-        .key("nav-tools")
-        .h(36.0)
-        .px(3.0)
-        .gap(2.0)
-        .center_y()
-        .radius(RADIUS_PILL);
+    let mut tools = material(
+        row()
+            .key("titlebar-tools")
+            .h(TOP_BAR_CAPSULE_H)
+            .pl(CAPTION_CAPSULE_PAD)
+            .pr(CAPTION_CAPSULE_PAD)
+            .gap(CAPTION_BUTTON_GAP)
+            .center_y(),
+        Material::Bar,
+        Ground::Void,
+    );
     if !minimal {
         if has_update {
             tools = tools.child(
-                IconBtn::quiet("nav-updates", "What's New", icon_sparkles(15.0, FG))
-                    .size_px(30.0)
-                    .on_press(|s: &mut AppState| {
-                        s.updates.sheet_open = true;
-                    }),
+                IconBtn::quiet(
+                    "nav-updates",
+                    "What's new",
+                    icon_sparkles(16.0, fg_secondary()),
+                )
+                .size_px(28.0)
+                .on_press(|s: &mut AppState| {
+                    s.updates.sheet_open = true;
+                }),
             );
         }
+        let profile_name = state
+            .jellyfin
+            .as_ref()
+            .map(|j| j.user_name.as_str())
+            .unwrap_or("Exo");
+        let initials: String = profile_name
+            .split_whitespace()
+            .take(2)
+            .filter_map(|w| w.chars().next())
+            .collect::<String>()
+            .to_uppercase();
+        let initials = if initials.is_empty() {
+            "E".to_string()
+        } else {
+            initials
+        };
         tools = tools
             .child(
-                IconBtn::quiet(
-                    "nav-settings",
-                    "Settings",
-                    icon_settings(15.0, if is_settings { FG } else { fg_secondary() }),
-                )
-                .size_px(30.0)
-                .checked(is_settings)
-                .on_press(|s: &mut AppState| s.navigate(Route::Settings)),
+                el().key("nav-settings")
+                    .role("button")
+                    .label("Settings")
+                    .focusable(true)
+                    .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
+                    .child(focus_contrast(RADIUS_PILL, FOCUS_RING_OFFSET))
+                    .hit()
+                    .cursor(Cursor::Pointer)
+                    .press_on_down()
+                    .press_scale(PRESS_SCALE)
+                    .size(CAPTION_BUTTON_WIDTH, CAPTION_BUTTON_HEIGHT)
+                    .center()
+                    .radius(RADIUS_PILL)
+                    .fill(if is_settings { FG } else { TRANSPARENT })
+                    .hover(if is_settings {
+                        primary_hover_fill()
+                    } else {
+                        hover_fill()
+                    })
+                    .press(if is_settings {
+                        primary_press_fill()
+                    } else {
+                        pressed_fill()
+                    })
+                    .hover_motion(MOTION_IN, MOTION_OUT)
+                    .motion(MOTION_OUT)
+                    .on_press(|s: &mut AppState| s.toggle_settings())
+                    .child(if is_settings {
+                        icon_settings_filled(16.0, PRIMARY_FG)
+                    } else {
+                        icon_settings(16.0, fg_secondary())
+                    }),
             )
             .child(
                 el().key("nav-profile")
                     .role("button")
-                    .label("Settings for your server")
+                    .label(format!("Settings for {profile_name}"))
                     .size(28.0, 28.0)
                     .radius(RADIUS_PILL)
                     .center()
@@ -1589,147 +1659,272 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
                     .press_on_down()
                     .press_scale(0.95)
                     .motion(MOTION_OUT)
-                    .on_press(|s: &mut AppState| s.navigate(Route::Settings))
+                    .on_press(|s: &mut AppState| s.open_settings(SettingsTab::Server))
                     .child(text(initials).font(TextStyle::new(11.0, 650.0)).color(FG)),
             );
     }
 
-    row()
-        .key("cinema-titlebar")
+    if insets.trailing > 0.0 {
+        tools = tools.child(el().size(
+            (insets.trailing - CAPTION_TRAILING_INSET).max(0.0),
+            CAPTION_BUTTON_HEIGHT,
+        ));
+    } else {
+        let caption_button = |key: &'static str, label: &'static str, glyph: El| {
+            el().key(key)
+                .role("button")
+                .label(label)
+                .focusable(true)
+                .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
+                .child(focus_contrast(RADIUS_PILL, FOCUS_RING_OFFSET))
+                .hit()
+                .cursor(Cursor::Pointer)
+                .press_on_down()
+                .press_scale(PRESS_SCALE)
+                .size(CAPTION_BUTTON_WIDTH, CAPTION_BUTTON_HEIGHT)
+                .center()
+                .radius(RADIUS_PILL)
+                .fill(TRANSPARENT)
+                .hover(hover_fill())
+                .press(pressed_fill())
+                .hover_motion(MOTION_IN, MOTION_OUT)
+                .motion(MOTION_OUT)
+                .child(glyph)
+        };
+        tools = tools
+            .child(
+                caption_button(
+                    "win-min",
+                    "Minimize window",
+                    icon_minimize(16.0, window_glyph_ink()),
+                )
+                .on_press_tx(|_: &mut AppState, tx| tx.minimize()),
+            )
+            .child(
+                caption_button(
+                    "win-max",
+                    if state.window_maximized {
+                        "Restore window"
+                    } else {
+                        "Maximize window"
+                    },
+                    if state.window_maximized {
+                        icon_win_restore(16.0, window_glyph_ink())
+                    } else {
+                        icon_win_maximize(16.0, window_glyph_ink())
+                    },
+                )
+                .on_press_tx(|s: &mut AppState, tx| {
+                    s.window_maximized = !s.window_maximized;
+                    tx.toggle_maximized();
+                }),
+            )
+            .child(
+                caption_button(
+                    "win-close",
+                    "Close Exo Cinema",
+                    icon_close(16.0, window_glyph_ink()),
+                )
+                .on_press_tx(|_: &mut AppState, tx| tx.close_window()),
+            );
+    }
+
+    el().key("top-bar")
         .w_full()
         .h(TOP_BAR_H)
-        .pl(leading_pad)
-        .pr(trailing_pad)
-        .gap(12.0)
-        .center_y()
-        .fill(BG)
         .window_drag()
-        .child(left)
-        .child(center)
-        .children((!minimal).then_some(tools))
+        .transition(top_bar_transition(state.prefs.reduced_motion))
+        .on_hover_change(|s: &mut AppState, inside, tx| {
+            note_top_bar_top_edge_hover(s, inside, tx);
+        })
+        .children((!minimal).then(|| {
+            row()
+                .pin(Some(TOP_BAR_X), Some(TOP_BAR_CAPSULE_Y), None, None)
+                .h(TOP_BAR_CAPSULE_H)
+                .center_y()
+                .child(search)
+        }))
+        .children((!minimal).then(|| {
+            row()
+                .pin(Some(0.0), Some(TOP_BAR_CAPSULE_Y), Some(0.0), None)
+                .h(TOP_BAR_CAPSULE_H)
+                .justify_center()
+                .center_y()
+                .child(rooms)
+        }))
+        .child(
+            row()
+                .pin(None, Some(TOP_BAR_CAPSULE_Y), Some(TOP_BAR_X), None)
+                .h(TOP_BAR_CAPSULE_H)
+                .center_y()
+                .child(tools),
+        )
 }
 
-fn host_notice_bar(state: &AppState) -> Option<El> {
-    let message = state.host_notice.as_ref()?;
-    Some(
-        row()
-            .key("host-notice")
-            .pin(Some(24.0), None, None, Some(20.0))
-            .h(36.0)
-            .px(14.0)
-            .gap(8.0)
-            .center_y()
-            .radius(RADIUS_PILL)
-            .fill(BG)
-            .child(icon_alert(14.0, warn()))
-            .child(
-                text(message.clone())
-                    .font(type_control())
-                    .color(fg_secondary()),
-            ),
-    )
-}
-
-fn update_banner(state: &AppState) -> Option<El> {
-    let latest = state
-        .updates
-        .state
-        .as_ref()
-        .and_then(|u| u.latest.as_deref())?;
-    let dismissed = live_store()
-        .lock()
-        .map(|g| g.update_banner_dismissed)
-        .unwrap_or(false);
-    if dismissed || state.updates.sheet_open || state.updates.whats_new_open {
-        return None;
-    }
-    Some(
-        row()
-            .key("cinema-update-banner")
-            .pin(None, Some(TOP_BAR_H + 10.0), Some(20.0), None)
-            .h(40.0)
-            .pl(14.0)
-            .pr(8.0)
-            .gap(10.0)
-            .center_y()
-            .radius(RADIUS_PILL)
-            .fill(BG)
-            .child(icon_sparkles(15.0, FG))
-            .child(
-                text(format!("Exo Cinema {latest} is ready"))
-                    .font(type_control())
-                    .color(FG),
-            )
-            .child(
-                Btn::primary("update-banner-open", "View")
-                    .compact()
-                    .on_press(|s: &mut AppState| {
-                        s.updates.sheet_open = true;
-                    }),
-            )
-            .child(
-                IconBtn::quiet(
-                    "update-banner-dismiss",
-                    "Dismiss update notice",
-                    icon_close(12.0, fg_secondary()),
-                )
-                .compact()
-                .on_press(|_: &mut AppState| {
-                    if let Ok(mut g) = live_store().lock() {
-                        g.update_banner_dismissed = true;
-                    }
-                }),
-            ),
-    )
-}
-
-fn toast_overlay() -> Option<El> {
-    let notice = live_store().lock().ok()?.toast.clone()?;
-    let tone_icon = if notice.is_error {
-        icon_alert(15.0, bad())
+fn top_bar_transition(reduced: bool) -> Transition {
+    let transition = if reduced {
+        Transition::opacity()
     } else {
-        icon_check(15.0, good())
+        Transition::offset(0.0, -56.0).combined(Transition::opacity())
     };
-    Some(
-        row()
-            .key("cinema-toast")
-            .pin(Some(24.0), None, Some(24.0), Some(20.0))
-            .justify_center()
-            .child(
-                row()
-                    .max_w(520.0)
-                    .min_h(40.0)
-                    .pl(14.0)
-                    .pr(8.0)
-                    .py(6.0)
-                    .gap(10.0)
-                    .center_y()
-                    .radius(RADIUS_RAISED)
-                    .fill(BG)
-                    .child(tone_icon)
-                    .child(
-                        text(notice.message)
-                            .font(type_control())
-                            .color(if notice.is_error {
-                                bad()
-                            } else {
-                                fg_secondary()
-                            })
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .wrap(),
-                    )
-                    .child(
-                        IconBtn::quiet(
-                            "cinema-toast-close",
-                            "Dismiss",
-                            icon_close(12.0, fg_secondary()),
-                        )
-                        .compact()
-                        .on_press(|_: &mut AppState| clear_toast()),
-                    ),
-            ),
-    )
+    transition.springs(SpringPair::new(MOTION_IN, MOTION_OUT))
+}
+
+pub fn top_bar_over_video(state: &AppState) -> bool {
+    state.route == Route::Player && state.player.active && !state.player.paused
+}
+
+fn top_bar_pinned(state: &AppState) -> bool {
+    !state.window_focused
+        || state.search.open
+        || state.settings_open
+        || state.updates.sheet_open
+        || state.updates.whats_new_open
+        || state.library.versions_sheet_open
+        || state.player.tracks_menu_open
+        || state.player.stats_open
+}
+
+pub fn top_bar_hidden(state: &AppState) -> bool {
+    state.top_bar.hidden && top_bar_over_video(state) && !top_bar_pinned(state)
+}
+
+pub fn note_top_bar_pointer_move(state: &mut AppState, window_y: f32, tx: &mut Tx) {
+    let now = state.last_now;
+    state.top_bar.pointer_in_top_edge = window_y <= TOP_BAR_H;
+    state.top_bar.last_input_s = now;
+    if state.top_bar.hidden {
+        state.top_bar.hidden = false;
+        tx.animated();
+    }
+    if top_bar_over_video(state) && !top_bar_pinned(state) && !state.top_bar.pointer_in_top_edge {
+        tx.wake_at(now + TOP_BAR_IDLE_HIDE_S);
+    }
+}
+
+fn note_top_bar_top_edge_hover(state: &mut AppState, inside: bool, tx: &mut Tx) {
+    let now = state.last_now;
+    state.top_bar.pointer_in_top_edge = inside;
+    state.top_bar.last_input_s = now;
+    if inside && state.top_bar.hidden {
+        state.top_bar.hidden = false;
+        tx.animated();
+        return;
+    }
+    if !inside && top_bar_over_video(state) && !top_bar_pinned(state) && !state.top_bar.hidden {
+        tx.wake_at(now + TOP_BAR_IDLE_HIDE_S);
+    }
+    tx.live_only();
+}
+
+pub fn wake_top_bar_from_input(state: &mut AppState) {
+    state.top_bar.last_input_s = state.last_now;
+    state.top_bar.hidden = false;
+}
+
+pub(crate) fn tick_top_bar(state: &mut AppState, now: f64, tx: &mut Tx) -> bool {
+    if !top_bar_over_video(state) {
+        state.top_bar.active_surface = false;
+        state.top_bar.pointer_in_top_edge = false;
+        if state.top_bar.hidden {
+            state.top_bar.hidden = false;
+            return true;
+        }
+        return false;
+    }
+    let just_opened = !state.top_bar.active_surface;
+    state.top_bar.active_surface = true;
+    if just_opened {
+        state.top_bar.last_input_s = now;
+        if state.top_bar.hidden {
+            state.top_bar.hidden = false;
+            return true;
+        }
+        if !top_bar_pinned(state) {
+            tx.wake_at(now + TOP_BAR_IDLE_HIDE_S);
+        }
+        return false;
+    }
+    if top_bar_pinned(state) || state.player.paused || state.top_bar.pointer_in_top_edge {
+        state.top_bar.last_input_s = now;
+        if state.top_bar.hidden {
+            state.top_bar.hidden = false;
+            return true;
+        }
+        return false;
+    }
+    if state.top_bar.hidden {
+        return false;
+    }
+    let due = state.top_bar.last_input_s + TOP_BAR_IDLE_HIDE_S;
+    if now >= due {
+        state.top_bar.hidden = true;
+        true
+    } else {
+        tx.wake_at(due);
+        false
+    }
+}
+
+pub(crate) fn check_for_updates(state: &mut AppState) {
+    if state.updates.checking {
+        return;
+    }
+    let Some(client) = state.rpc.clone() else {
+        notice::push(
+            "Sign in to your server to check for updates.",
+            NoticeTone::Neutral,
+        );
+        return;
+    };
+    state.updates.checking = true;
+    let waker = state.waker.clone();
+    std::thread::Builder::new()
+        .name("cinema-update-check".into())
+        .spawn(move || {
+            let res = client
+                .app_check_update(Duration::from_secs(12))
+                .map_err(|err| err.to_string());
+            if let Ok(mut guard) = live_store().lock() {
+                guard.update_check = Some(res);
+            }
+            if let Some(ref w) = waker {
+                w();
+            }
+        })
+        .ok();
+}
+
+pub(crate) fn drain_update_check(state: &mut AppState) -> bool {
+    let taken = live_store()
+        .lock()
+        .map(|mut guard| guard.update_check.take())
+        .unwrap_or(None);
+    let Some(res) = taken else {
+        return false;
+    };
+    state.updates.checking = false;
+    match res {
+        Ok(update) => {
+            let latest = update.latest.clone();
+            state.updates.state = Some(update);
+            match latest {
+                Some(version) => notice::push(
+                    format!("Exo Cinema {version} is ready"),
+                    NoticeTone::Neutral,
+                ),
+                None => notice::push(
+                    format!("Exo Cinema {} is up to date", state.app_info.version),
+                    NoticeTone::Good,
+                ),
+            }
+        }
+        Err(err) => notice::push(
+            format!("Could not check for updates: {err}"),
+            NoticeTone::Bad,
+        ),
+    }
+    true
 }
 
 pub(crate) fn adaptive_hero_button(

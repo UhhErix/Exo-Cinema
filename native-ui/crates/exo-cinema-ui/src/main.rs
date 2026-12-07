@@ -6,11 +6,12 @@ mod detail;
 mod form_field;
 mod home;
 mod image_cache;
+mod notice;
 mod onboarding;
+mod palette;
 mod player;
 mod player_stats;
 mod player_tracks;
-mod search_palette;
 mod settings;
 mod shell;
 mod signin;
@@ -88,13 +89,20 @@ fn poll_state(s: &mut AppState, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     if s.search.open && s.search.needs_focus {
         s.search.needs_focus = false;
-        tx.focus("search-palette-input", false);
+        tx.focus("palette-input", false);
         changed = true;
     }
     if crate::shell::execute_due_search(s, now) {
         changed = true;
     }
     if crate::shell::poll_unified_image_cache() {
+        changed = true;
+    }
+    if crate::shell::drain_update_check(s) {
+        changed = true;
+    }
+    crate::shell::tick_top_bar(s, now, tx);
+    if crate::notice::tick(now, tx) {
         changed = true;
     }
     if s.route == Route::Player && crate::player::hide_osd_if_idle(s, now) {
@@ -143,6 +151,10 @@ fn on_key(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
         return true;
     }
     if ev.key == Key::Escape {
+        if s.settings_open {
+            s.close_settings();
+            return true;
+        }
         if s.search.open {
             s.search.open = false;
             return true;
@@ -150,6 +162,9 @@ fn on_key(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
         if s.updates.whats_new_open || s.updates.sheet_open {
             s.updates.whats_new_open = false;
             s.updates.sheet_open = false;
+            return true;
+        }
+        if crate::notice::dismiss_newest() {
             return true;
         }
         if s.route == Route::Player {
