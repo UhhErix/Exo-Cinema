@@ -3,7 +3,8 @@ use crate::shell::{
 };
 use crate::state::{AppState, Route};
 use exo_kit::{
-    BG, Btn, FG, IconBtn, back_pill, bad, divider, exo_cinema_mark, fg_secondary, icon_alert,
+    BG, Btn, ExoScrollBar, FG, IconBtn, back_pill, bad, divider, exo_cinema_mark, fg_secondary,
+    icon_alert,
     icon_external, icon_eye, icon_eye_off, icon_lock, icon_server, icon_user, text_field,
     type_body, type_control, type_label, type_page_title,
 };
@@ -178,7 +179,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
     let mut card = col()
         .key("signin-card")
         .w_full()
-        .max_w(468.0)
+        .max_w(468.0_f32.min((state.window_width - 96.0).max(280.0)))
         .gap(24.0)
         .child(
             col()
@@ -209,10 +210,20 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         .key("cinema-signin")
         .w_full()
         .h_full()
+        .min_h(0.0)
         .fill(BG)
-        .center()
-        .padding(exo_kit::PAGE_X)
-        .child(card)
+        .scroll(rune::ScrollSpec {
+            stick_bottom: false,
+        })
+        .child(
+            col()
+                .w_full()
+                .items_center()
+                .px((state.window_width * 0.05).clamp(24.0, 96.0))
+                .py(32.0)
+                .child(card),
+        )
+        .exo_scroll_bar()
 }
 
 fn labeled_field(label: &'static str, leading_icon: El, input: El, trailing: Option<El>) -> El {

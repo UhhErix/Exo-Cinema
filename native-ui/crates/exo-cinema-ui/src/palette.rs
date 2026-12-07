@@ -5,6 +5,7 @@ use crate::shell::{
     trigger_search,
 };
 use crate::state::{AppState, Route, SettingsTab};
+use cinema_rpc::CatalogCard;
 use exo_kit::{
     ExoScrollBar, FG, IconBtn, MENU_PAD, MOTION_IN, MOTION_OUT, PALETTE_MAX_H, PALETTE_QUERY_H,
     PALETTE_TOP_GAP, PALETTE_W, TOP_BAR_H, fg_secondary, fg_tertiary, icon_clock, icon_close,
@@ -292,6 +293,13 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         .child(input)
         .children(clear.or_else(|| Some(menu_hint("Ctrl K").key("palette-shortcut"))));
 
+    let (sheet_w, sheet_h) = search_sheet_size(state.window_width, state.window_height);
+    let title_rows: Vec<(usize, &Row)> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.group == "Titles")
+        .collect();
+
     let body = if rows.is_empty() {
         el().key("command-palette-empty")
             .w_full()
@@ -306,6 +314,9 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         let mut list: Vec<El> = Vec::new();
         let mut last_group: Option<&'static str> = None;
         for (index, row_def) in rows.iter().enumerate() {
+            if row_def.group == "Titles" {
+                continue;
+            }
             if last_group != Some(row_def.group) {
                 list.push(
                     menu_section_label(row_def.group).key(format!("pal-group-{}", row_def.group)),
@@ -331,36 +342,67 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                 .on_press(move |s: &mut AppState| run_action(s, act.clone())),
             );
         }
-        let room = if state.window_height > 0.0 {
-            (state.window_height - TOP_BAR_H - 2.0 * PALETTE_TOP_GAP).max(160.0)
-        } else {
-            PALETTE_MAX_H
-        };
+
+        let mut column = col().w_full().children(list);
+        if !title_rows.is_empty() {
+            let (_, each) = crate::shared_layout::fitted_tile(
+                (sheet_w - 32.0).max(280.0),
+                132.0,
+                crate::shared_layout::GRID_GAP_X,
+                8,
+            );
+            let mut tiles: Vec<El> = Vec::new();
+            for (_, row_def) in title_rows.iter() {
+                let Act::Title(id) = &row_def.act else {
+                    continue;
+                };
+                let card = CatalogCard {
+                    id: id.clone(),
+                    kind: "movie".into(),
+                    name: row_def.label.clone(),
+                    poster: row_def.poster.clone(),
+                    year: row_def.detail.clone(),
+                    ..Default::default()
+                };
+                tiles.push(crate::shared_shelf::poster_tile(
+                    state,
+                    &card,
+                    row_def.key.clone(),
+                    each,
+                ));
+            }
+            column = column
+                .child(menu_section_label("Titles").key("pal-group-Titles"))
+                .child(crate::shared_layout::wrap_grid("pal-titles", tiles, 18.0));
+        }
+
+        let room = (sheet_h - PALETTE_QUERY_H - 16.0).max(160.0);
         col()
             .key("command-palette-list")
             .role("listbox")
             .label("Search results")
             .focus_group()
             .w_full()
-            .max_h(room.min(PALETTE_MAX_H) - PALETTE_QUERY_H - 1.0 - 2.0 * MENU_PAD)
+            .max_h(room)
             .min_h(0.0)
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
             .scroll_fade(ScrollFade::strength(12.0).with_end(ScrollFade::strength(28.0)))
-            .child(col().w_full().children(list))
+            .child(column)
             .exo_scroll_bar()
     };
 
+    let width = sheet_w;
     let transition = Transition::asymmetric(
         scale_enter(0.98, Vec2::new(0.5, 0.5)),
         Transition::scale(0.98),
     )
     .springs(SpringPair::new(MOTION_IN, MOTION_OUT));
 
-    let width = scaled(PALETTE_W).min((state.window_width - 64.0).max(320.0));
 
     let card = palette_sheet("command-palette", width, query_row, body)
+        .max_h(sheet_h)
         .label("Search")
         .continuous_corners()
         .motion(MOTION_IN)
@@ -379,6 +421,18 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         .items_center()
         .transition(Transition::none())
         .child(card)
+}
+
+pub fn search_sheet_size(w: f32, h: f32) -> (f32, f32) {
+    let w = w.max(1.0);
+    let h = h.max(1.0);
+    let width = (crate::shared_layout::content_w(w) * 0.78)
+        .clamp(520.0, 1120.0)
+        .min(w - 48.0);
+    let height = (h * 0.82)
+        .clamp(300.0, 860.0)
+        .min(h - TOP_BAR_H - 48.0);
+    (width, height)
 }
 
 fn icon_tile(glyph: fn(f32, Color) -> El) -> El {

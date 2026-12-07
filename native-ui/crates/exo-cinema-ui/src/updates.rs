@@ -180,13 +180,19 @@ fn whats_new_dialog(state: &AppState) -> El {
         )
         .child(controls(foot_buttons));
 
+    let (sheet_w, sheet_h) = crate::shared_layout::sheet_size(
+        state.window_width,
+        state.window_height,
+        580.0,
+        660.0,
+    );
     material(
         col()
             .key("whats-new-dialog")
             .role("dialog")
             .label("What's New")
-            .w(580.0)
-            .max_h(660.0)
+            .w(sheet_w)
+            .max_h(sheet_h)
             .hit()
             .child(header)
             .child(divider())
@@ -310,12 +316,13 @@ fn update_sheet_dialog(state: &AppState) -> El {
         }
     };
 
+    let offer_w = 480.0_f32.min((state.window_width - 32.0).max(280.0));
     material(
         col()
             .key("update-offer-dialog")
             .role("dialog")
             .label("Update available")
-            .w(480.0)
+            .w(offer_w)
             .padding(24.0)
             .gap(16.0)
             .hit()

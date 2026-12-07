@@ -280,6 +280,7 @@ pub struct TopBarAutoHide {
 
 pub struct AppState {
     pub route: Route,
+    pub demo_art: bool,
     pub history: Vec<Route>,
     pub settings_tab: SettingsTab,
     pub settings_query: TextEdit,
@@ -320,6 +321,7 @@ impl Default for AppState {
     fn default() -> Self {
         Self {
             route: Route::Home,
+            demo_art: false,
             history: Vec::new(),
             settings_tab: SettingsTab::General,
             settings_query: TextEdit::new(""),
@@ -779,6 +781,7 @@ impl AppState {
 
     pub fn demo_fixture(screen: &str) -> Self {
         let mut s = Self {
+            demo_art: true,
             host_connected: true,
             app_info: AppInfoReply {
                 version: "2.0.0".into(),
@@ -807,81 +810,8 @@ impl AppState {
             ..Default::default()
         };
 
-        let movies = vec![
-            CatalogCard {
-                id: "jf:movie-1".into(),
-                kind: "movie".into(),
-                name: "Solaris Drift".into(),
-                description: Some(
-                    "An orbital archivist intercepts a transmission from an uncharted deep-space observatory."
-                        .into(),
-                ),
-                year: Some("2025".into()),
-                runtime: Some("2 h 14 min".into()),
-                imdb_rating: Some("8.4".into()),
-                genres: vec!["Sci-Fi".into(), "Drama".into()],
-                ..Default::default()
-            },
-            CatalogCard {
-                id: "jf:movie-2".into(),
-                kind: "movie".into(),
-                name: "Nocturne Express".into(),
-                description: Some(
-                    "A sleeper train crosses a winter mountain pass carrying a sealed diplomatic case."
-                        .into(),
-                ),
-                year: Some("2024".into()),
-                runtime: Some("1 h 52 min".into()),
-                imdb_rating: Some("7.9".into()),
-                genres: vec!["Thriller".into(), "Mystery".into()],
-                ..Default::default()
-            },
-            CatalogCard {
-                id: "jf:movie-3".into(),
-                kind: "movie".into(),
-                name: "Glass Horizon".into(),
-                description: Some(
-                    "Architects racing to save a coastal city uncover an older blueprint beneath the bay."
-                        .into(),
-                ),
-                year: Some("2026".into()),
-                runtime: Some("2 h 03 min".into()),
-                imdb_rating: Some("8.1".into()),
-                genres: vec!["Drama".into()],
-                ..Default::default()
-            },
-        ];
-
-        let shows = vec![
-            CatalogCard {
-                id: "jf:show-1".into(),
-                kind: "series".into(),
-                name: "Meridian Station".into(),
-                description: Some(
-                    "Crew members aboard a polar relay station decode anomalous atmospheric echoes."
-                        .into(),
-                ),
-                year: Some("2025".into()),
-                runtime: Some("52 min".into()),
-                imdb_rating: Some("8.7".into()),
-                genres: vec!["Sci-Fi".into(), "Mystery".into()],
-                ..Default::default()
-            },
-            CatalogCard {
-                id: "jf:show-2".into(),
-                kind: "series".into(),
-                name: "Kyoto Rain".into(),
-                description: Some(
-                    "A young restorer inherits a century-old film archive hidden in a quiet neighborhood."
-                        .into(),
-                ),
-                year: Some("2026".into()),
-                runtime: Some("24 min".into()),
-                imdb_rating: Some("8.9".into()),
-                genres: vec!["Anime".into(), "Slice of Life".into()],
-                ..Default::default()
-            },
-        ];
+        let movies = crate::demo_data::movies();
+        let shows = crate::demo_data::shows();
 
         s.library.rows = vec![
             RowDef {
@@ -922,103 +852,9 @@ impl AppState {
             .catalogs
             .insert("library/shows".into(), shows.clone());
 
-        s.library.watch = WatchData {
-            continue_watching: vec![WatchEntry {
-                pid: "jf:movie-1".into(),
-                id: Some("jf:movie-1".into()),
-                title: "Solaris Drift".into(),
-                source: "jellyfin".into(),
-                kind: Some("movie".into()),
-                position: Some(WatchPosition {
-                    ms: 2_820_000,
-                    runtime: Some(8_040_000),
-                    at: Some(1_764_400_000_000),
-                }),
-                ..Default::default()
-            }],
-            next_up: vec![WatchEntry {
-                pid: "jf:ep-2".into(),
-                id: Some("jf:ep-2".into()),
-                show_id: Some("jf:show-1".into()),
-                title: "Meridian Station · S1:E2 Whiteout".into(),
-                source: "jellyfin".into(),
-                kind: Some("series".into()),
-                season: Some(1),
-                episode: Some(2),
-                ..Default::default()
-            }],
-            airing: vec![WatchEntry {
-                pid: "jf:ep-3".into(),
-                id: Some("jf:ep-3".into()),
-                show_id: Some("jf:show-1".into()),
-                title: "Meridian Station".into(),
-                source: "jellyfin".into(),
-                kind: Some("series".into()),
-                season: Some(1),
-                episode: Some(3),
-                air_day: Some("Tomorrow".into()),
-                air_time: Some("21:00".into()),
-                ..Default::default()
-            }],
-            watchlist: vec![WatchEntry {
-                pid: "jf:movie-2".into(),
-                id: Some("jf:movie-2".into()),
-                title: "Nocturne Express".into(),
-                source: "jellyfin".into(),
-                kind: Some("movie".into()),
-                ..Default::default()
-            }],
-            history: vec![WatchEntry {
-                pid: "jf:movie-3".into(),
-                id: Some("jf:movie-3".into()),
-                title: "Glass Horizon".into(),
-                source: "jellyfin".into(),
-                kind: Some("movie".into()),
-                at: 1_764_300_000_000,
-                ..Default::default()
-            }],
-            late: false,
-        };
+        s.library.watch = crate::demo_data::watch();
 
-        s.library.detail = Some(TitleDetail {
-            id: "jf:show-1".into(),
-            kind: "series".into(),
-            name: "Meridian Station".into(),
-            description: Some(
-                "Crew members aboard a polar relay station decode anomalous atmospheric echoes across the Arctic winter."
-                    .into(),
-            ),
-            year: Some("2025".into()),
-            runtime: Some("52 min".into()),
-            imdb_rating: Some("8.7".into()),
-            genres: vec!["Sci-Fi".into(), "Mystery".into()],
-            saved: true,
-            videos: vec![
-                EpisodeItem {
-                    id: "jf:ep-1".into(),
-                    season: 1,
-                    episode: 1,
-                    name: Some("Signal Loss".into()),
-                    overview: Some("The winter crew picks up an impossible telemetry burst.".into()),
-                    watched_at: Some(1_764_300_000_000),
-                    ..Default::default()
-                },
-                EpisodeItem {
-                    id: "jf:ep-2".into(),
-                    season: 1,
-                    episode: 2,
-                    name: Some("Whiteout".into()),
-                    overview: Some("A geomagnetic storm cuts off external links for 48 hours.".into()),
-                    position: Some(WatchPosition {
-                        ms: 1_140_000,
-                        runtime: Some(3_120_000),
-                        at: Some(1_764_400_000_000),
-                    }),
-                    ..Default::default()
-                },
-            ],
-            ..Default::default()
-        });
+        s.library.detail = Some(crate::demo_data::detail());
         s.library.selected_season = 1;
         s.library.versions = vec![
             MediaVersion {

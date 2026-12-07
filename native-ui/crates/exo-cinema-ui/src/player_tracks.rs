@@ -388,8 +388,8 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
 
     let panel = col()
         .key("player-tracks-panel")
-        .w(396.0)
-        .max_h(560.0)
+        .w(396.0_f32.min((state.window_width - 28.0).max(240.0)))
+        .max_h(560.0_f32.min((state.window_height - 134.0).max(180.0)))
         .radius(RADIUS_RAISED)
         .continuous_corners()
         .clip_rounded(RADIUS_RAISED)

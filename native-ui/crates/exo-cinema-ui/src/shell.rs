@@ -15,7 +15,7 @@ use exo_kit::{
     TOP_BAR_CAPSULE_H, TOP_BAR_CAPSULE_Y, TOP_BAR_H, TOP_BAR_X, TRANSPARENT, art_image,
     art_placeholder, avatar_fill, bar_capsule, fg_quiet, fg_secondary, fg_tertiary, focus_contrast,
     focus_ring_color, hover_fill, icon_close, icon_minimize, icon_play, icon_settings,
-    icon_settings_filled, icon_sparkles, icon_win_maximize, icon_win_restore, material,
+    icon_search, icon_settings_filled, icon_sparkles, icon_win_maximize, icon_win_restore, material,
     modal_card_transition, modal_scrim_transition, on_art_fill, pressed_fill, primary_hover_fill,
     primary_press_fill, progress_bar_fill, scrim_fill, top_tab, type_control, type_detail,
     type_label, window_glyph_ink,
@@ -1412,17 +1412,13 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
 
 fn settings_sheet(state: &AppState, cx: &mut Cx<AppState>) -> El {
     let _ground = GroundScope::enter(Ground::Raised);
-    let width = if state.window_width > 0.0 {
-        SETTINGS_SHEET_W.min((state.window_width - 2.0 * SETTINGS_SHEET_SIDE).max(360.0))
-    } else {
-        SETTINGS_SHEET_W
-    };
-    let height = if state.window_height > 0.0 {
-        SETTINGS_SHEET_H
-            .min((state.window_height - SETTINGS_SHEET_TOP - SETTINGS_SHEET_BOTTOM).max(320.0))
-    } else {
-        SETTINGS_SHEET_H
-    };
+    let (width, height) = crate::shared_layout::sheet_size(
+        state.window_width,
+        state.window_height,
+        SETTINGS_SHEET_W.max(1080.0),
+        SETTINGS_SHEET_H.max(720.0),
+    );
+    let top = crate::shared_layout::sheet_top(state.window_height);
     let card = material(
         col()
             .key("settings-modal")
@@ -1444,7 +1440,7 @@ fn settings_sheet(state: &AppState, cx: &mut Cx<AppState>) -> El {
     col()
         .key("settings-host")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .pt(SETTINGS_SHEET_TOP)
+        .pt(top)
         .items_center()
         .transition(modal_scrim_transition())
         .child(card)
@@ -1453,6 +1449,11 @@ fn settings_sheet(state: &AppState, cx: &mut Cx<AppState>) -> El {
 fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
     let insets = cx.chrome_insets();
     let minimal = matches!(state.route, Route::SignIn | Route::Onboarding);
+    let fit = crate::shared_layout::top_bar_fit(state.window_width);
+    let ground = match state.route {
+        Route::Home | Route::Detail(_) | Route::Player => Ground::Art,
+        _ => Ground::Void,
+    };
 
     let search = material(
         row()
@@ -1467,10 +1468,11 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
             .cursor(Cursor::Pointer)
             .press_on_down()
             .press_scale(PRESS_SCALE)
-            .w(200.0)
+            .w(fit.search_w)
             .h(TOP_BAR_CAPSULE_H)
-            .pl(17.0)
-            .pr(13.0)
+            .pl(if fit.search_words { 17.0 } else { 0.0 })
+            .pr(if fit.search_words { 13.0 } else { 0.0 })
+            .justify_center()
             .center_y()
             .hover(hover_fill())
             .press(pressed_fill())
@@ -1486,19 +1488,20 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
                     trigger_search(s, String::new());
                 }
             })
-            .child(
+            .children(fit.search_words.then(|| {
                 text("Search")
                     .font(TextStyle {
                         weight: 500.0,
                         ..type_control()
                     })
-                    .color(fg_quiet()),
-            ),
+                    .color(fg_quiet())
+            }))
+            .children((!fit.search_words).then(|| icon_search(16.0, fg_secondary()))),
         Material::Bar,
-        Ground::Void,
+        ground,
     );
 
-    let rooms = bar_capsule("nav-capsule", Ground::Void)
+    let rooms = bar_capsule("nav-capsule", ground)
         .role("tablist")
         .focus_group()
         .children(
@@ -1531,10 +1534,10 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
             .gap(CAPTION_BUTTON_GAP)
             .center_y(),
         Material::Bar,
-        Ground::Void,
+        ground,
     );
     if !minimal {
-        if has_update {
+        if has_update && fit.show_updates {
             tools = tools.child(
                 IconBtn::quiet(
                     "nav-updates",
@@ -1597,8 +1600,9 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
                     } else {
                         icon_settings(16.0, fg_secondary())
                     }),
-            )
-            .child(
+            );
+        if fit.show_profile {
+            tools = tools.child(
                 el().key("nav-profile")
                     .role("button")
                     .label(format!("Settings for {profile_name}"))
@@ -1616,6 +1620,7 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
                     .on_press(|s: &mut AppState| s.open_settings(SettingsTab::Server))
                     .child(text(initials).font(TextStyle::new(11.0, 650.0)).color(FG)),
             );
+        }
     }
 
     if insets.trailing > 0.0 {

@@ -1,11 +1,14 @@
-use crate::shell::{effective_catalog, effective_rows, poster_card};
+use crate::shared_layout::{
+    GRID_GAP_X, GRID_GAP_Y, content_w, gutter, page_head, page_shell, poster_w, wrap_grid,
+};
+use crate::shared_shelf::poster_tile;
+use crate::shell::{effective_catalog, effective_rows};
 use crate::state::{AppState, Route};
 use cinema_rpc::CatalogCard;
 use exo_kit::{
-    Btn, Chip, EmptyTone, FG, GRID_GAP_X, GRID_GAP_Y, bad, chip_row, empty_state, fg_secondary,
-    page_frame, spinner, type_body, type_label,
+    Btn, Chip, EmptyTone, FG, bad, chip_row, empty_state, fg_secondary, type_body, type_label,
 };
-use rune::{Cx, El, col, row, text};
+use rune::{Cx, El, col, el, row, text};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -93,9 +96,10 @@ fn catalog_view(
     default_catalog_id: &'static str,
     is_movies: bool,
     state: &AppState,
-    cx: &mut Cx<AppState>,
+    _cx: &mut Cx<AppState>,
 ) -> El {
-    let scale = cx.env().scale;
+    let w = state.window_width;
+    let h = state.window_height;
     let rows = effective_rows(state);
     let room_rows: Vec<_> = rows
         .iter()
@@ -257,34 +261,24 @@ fn catalog_view(
         filters.push(chip_row(genre_chips));
     }
 
-    let mut page = page_frame(title)
-        .key(format!("cinema-catalog-{title}"))
-        .title_key(format!("cat-title-{kind}"))
-        .count(Some(items.len().to_string()))
-        .gap(GRID_GAP_Y)
-        .child(col().w_full().gap(10.0).children(filters));
+    let mut blocks: Vec<El> = Vec::new();
+    blocks.push(page_head(
+        &format!("cat-{kind}"),
+        title,
+        Some(items.len()),
+        None,
+    ));
+    blocks.push(col().w_full().gap(8.0).children(filters));
 
     if let Some(err) = state.library.error.clone() {
-        page = page.child(text(err).font(type_label()).color(bad()).w_full().wrap());
+        blocks.push(text(err).font(type_label()).color(bad()).w_full().wrap());
     }
 
     if state.library.loading && items.is_empty() {
-        page = page.child(
-            row()
-                .w_full()
-                .py(40.0)
-                .center()
-                .gap(12.0)
-                .child(spinner(format!("cat-spin-{kind}"), 18.0, FG))
-                .child(
-                    text(format!("Loading {title}…"))
-                        .font(type_body())
-                        .color(fg_secondary()),
-                ),
-        );
+        blocks.push(skeleton_grid(w));
     } else if items.is_empty() {
         let has_genre_filter = active_genre.is_some();
-        let (empty_words, actions) = if has_genre_filter {
+        let (words, actions) = if has_genre_filter {
             (
                 "No titles match",
                 vec![
@@ -315,31 +309,53 @@ fn catalog_view(
                 ],
             )
         };
-        page = page.child(col().w_full().py(40.0).center().child(empty_state(
-            empty_words,
-            None,
-            None,
-            EmptyTone::Neutral,
-            actions,
-        )));
+        blocks.push(
+            col()
+                .w_full()
+                .py(40.0)
+                .center()
+                .child(empty_state(words, None, None, EmptyTone::Neutral, actions)),
+        );
     } else {
-        let grid_cards: Vec<El> = items
+        let (_, each) = crate::shared_layout::fitted_tile(
+            content_w(w),
+            poster_w(w),
+            GRID_GAP_X,
+            24,
+        );
+        let cards: Vec<El> = items
             .iter()
             .enumerate()
-            .map(|(i, card)| poster_card(state, card, format!("cat-card-{kind}-{i}"), 168.0, scale))
+            .map(|(i, card)| poster_tile(state, card, format!("cat-card-{kind}-{i}"), each))
             .collect();
-
-        page = page.child(
-            row()
-                .key(format!("cat-grid-{kind}"))
-                .w_full()
-                .flex_wrap()
-                .gaps(GRID_GAP_Y, GRID_GAP_X)
-                .children(grid_cards),
-        );
+        blocks.push(wrap_grid(&format!("cat-{kind}"), cards, GRID_GAP_Y));
     }
 
-    page.build()
+    let _ = gutter(w);
+    page_shell(&format!("cinema-catalog-{title}"), blocks, w, h)
+}
+
+fn skeleton_grid(w: f32) -> El {
+    let (cols, each) = crate::shared_layout::fitted_tile(content_w(w), poster_w(w), GRID_GAP_X, 24);
+    let count = cols * 2;
+    let mut tiles: Vec<El> = Vec::new();
+    for i in 0..count {
+        tiles.push(
+            col()
+                .key(format!("cat-skeleton-{i}"))
+                .w(each)
+                .h(each * 1.5)
+                .radius(12.0)
+                .fill(exo_kit::placeholder_fill()),
+        );
+    }
+    row()
+        .key("cat-skeleton-grid")
+        .w_full()
+        .flex_wrap()
+        .gaps(GRID_GAP_Y, GRID_GAP_X)
+        .child(text("Loading…").font(type_body()).color(fg_secondary()))
+        .children(tiles)
 }
 
 fn sort_cards(items: &mut [CatalogCard], sort: CatalogSort) {

@@ -170,7 +170,8 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
 
     let mut panel = col()
         .key("player-stats-panel")
-        .w(376.0)
+        .w(376.0_f32.min((state.window_width - 28.0).max(240.0)))
+        .max_h((state.window_height - 134.0).max(180.0))
         .radius(RADIUS_RAISED)
         .continuous_corners()
         .clip_rounded(RADIUS_RAISED)

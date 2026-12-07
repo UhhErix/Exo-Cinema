@@ -461,7 +461,7 @@ mod tests {
 
     #[test]
     fn the_void_page_holds_zero_blur_under_the_bar() {
-        for screen in ["home", "movies", "shows", "watch", "detail"] {
+        for screen in ["movies", "shows", "watch"] {
             let rt = render_screen(AppState::demo_fixture(screen));
             let blurs = rt
                 .instances
@@ -469,6 +469,19 @@ mod tests {
                 .filter(|i| i.params[1] == KIND_LIQUID_GLASS && i.rect[1] < TOP_BAR_H)
                 .count();
             assert_eq!(blurs, 0, "{screen}: the bar blurs over the void page");
+        }
+    }
+
+    #[test]
+    fn the_art_first_pages_let_the_bar_glass_their_art() {
+        for screen in ["home", "detail"] {
+            let rt = render_screen(AppState::demo_fixture(screen));
+            let blurs = rt
+                .instances
+                .iter()
+                .filter(|i| i.params[1] == KIND_LIQUID_GLASS && i.rect[1] < TOP_BAR_H)
+                .count();
+            assert!(blurs > 0, "{screen}: the bar reads only itself over the art");
         }
     }
 
@@ -483,17 +496,17 @@ mod tests {
         );
         assert!(rt.presented("cinema-settings").is_some());
         let sheet = rect_of(&rt, "settings-modal");
-        assert!(
-            (sheet[2] - SETTINGS_SHEET_W).abs() < 0.5,
-            "sheet w={}",
-            sheet[2]
+        let (want_w, want_h) = crate::shared_layout::sheet_size(
+            1280.0,
+            800.0,
+            SETTINGS_SHEET_W.max(1080.0),
+            SETTINGS_SHEET_H.max(720.0),
         );
+        assert!((sheet[2] - want_w).abs() < 1.0, "sheet w={}", sheet[2]);
+        assert_eq!(sheet[3], want_h);
         assert!(sheet[1] >= TOP_BAR_H, "sheet y={}", sheet[1]);
         assert!(sheet[1] + sheet[3] <= 800.0, "sheet runs off the window");
-        assert_eq!(
-            sheet[3],
-            (800.0 - SETTINGS_SHEET_TOP - SETTINGS_SHEET_BOTTOM).min(SETTINGS_SHEET_H),
-        );
+        assert!(sheet[2] > SETTINGS_SHEET_W, "the sheet uses a 1280 window");
 
         let mut rt = rt;
         rt.key(KeyEvent {

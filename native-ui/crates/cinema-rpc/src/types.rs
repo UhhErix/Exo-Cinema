@@ -301,6 +301,21 @@ pub struct CatalogCard {
     pub imdb_rating: Option<String>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub genres: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub badges: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonCard {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub role: Option<String>,
+    #[serde(default)]
+    pub portrait: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -413,6 +428,12 @@ pub struct TitleDetail {
     pub position: Option<WatchPosition>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub videos: Vec<EpisodeItem>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub badges: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub people: Vec<PersonCard>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub similar: Vec<CatalogCard>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

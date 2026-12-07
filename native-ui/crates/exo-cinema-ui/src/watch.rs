@@ -1,17 +1,17 @@
-use crate::image_cache::ArtRoom;
+use crate::shared_layout::{SECTION_GAP, gutter, page_head, page_shell};
+use crate::shared_shelf::{poster_tile, wide_shelf};
 use crate::shell::{
-    art_box, effective_watch, episode_code, find_catalog_card, format_day, open_detail,
-    open_search_with_query, poster_card, resolve_art, split_episode_title, toggle_favorite,
-    wide_watch_card,
+    effective_watch, episode_code, find_catalog_card, format_day, open_detail, open_search_with_query,
+    split_episode_title, toggle_favorite,
 };
 use crate::state::{AppState, Route};
+use crate::image_cache::ArtRoom;
+use crate::shared_art::art_layer;
 use cinema_rpc::{CatalogCard, WatchEntry};
 use exo_kit::{
-    BG, Btn, Chip, EmptyTone, ExoScrollBar, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn,
-    MOTION_IN, MOTION_OUT, RADIUS_FLOAT, RADIUS_RAISED, RADIUS_SMALL, SECTION_GAP, SHELF_EDGE_FADE,
-    SHELF_GAP, Tone, chip_row, divider, empty_state, fg_secondary, fg_tertiary, focus_ring_color,
-    hover_fill, icon_clock, icon_close, icon_search, page_frame, pressed_fill, section_head_status,
-    section_status, status_text, type_control, type_label, type_mono, type_section,
+    BG, Btn, Chip, EmptyTone, FG, RADIUS_SMALL, Tone, chip_row, divider, empty_state, fg_secondary,
+    fg_tertiary, icon_clock, icon_close, icon_search, status_text, type_control, type_label,
+    type_mono,
 };
 use rune::{Cursor, Cx, El, col, el, row, text};
 use std::cell::RefCell;
@@ -27,8 +27,9 @@ thread_local! {
     static WATCH_TAB: RefCell<WatchTab> = const { RefCell::new(WatchTab::All) };
 }
 
-pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
-    let scale = cx.env().scale;
+pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
+    let w = state.window_width;
+    let h = state.window_height;
     let watch = effective_watch(state);
     let tab = WATCH_TAB.with(|c| *c.borrow());
 
@@ -38,7 +39,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         }),
         Chip::new(
             "watch-tab-watchlist",
-            "Watchlist",
+            "Up Next",
             tab == WatchTab::Watchlist,
         )
         .count(watch.watchlist.len().to_string())
@@ -52,66 +53,34 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             }),
     ]);
 
-    let mut page = page_frame("Watch")
-        .key("cinema-watch")
-        .title_key("watch-title")
-        .gap(SECTION_GAP)
-        .child(tabs);
+    let total = watch.continue_watching.len() + watch.watchlist.len() + watch.history.len();
+    let mut blocks: Vec<El> = vec![
+        page_head("watch", "Library", Some(total), None),
+        el().w_full().child(tabs),
+    ];
 
     if tab == WatchTab::All && !watch.continue_watching.is_empty() {
-        let cards: Vec<El> = watch
-            .continue_watching
-            .iter()
-            .enumerate()
-            .map(|(i, e)| {
-                wide_watch_card(state, e, format!("watch-continue-{i}"), 288.0, scale, false)
-            })
-            .collect();
-        page = page.child(
-            col()
-                .w_full()
-                .gap(12.0)
-                .child(section_head_status(
-                    "watch-continue-head",
-                    "Continue watching",
-                    Some(section_status(
-                        "watch-continue-count",
-                        &watch.continue_watching.len().to_string(),
-                    )),
-                    None,
-                ))
-                .child(
-                    row()
-                        .key("watch-continue-rail")
-                        .w_full()
-                        .gap(SHELF_GAP)
-                        .pb(10.0)
-                        .scroll_x()
-                        .scroll_edge_fade(SHELF_EDGE_FADE)
-                        .children(cards)
-                        .exo_scroll_bar_horizontal(),
-                ),
-        );
+        blocks.push(wide_shelf(
+            state,
+            "watch-continue",
+            "Continue watching",
+            &watch.continue_watching,
+            w,
+            false,
+            None,
+        ));
     }
 
     if matches!(tab, WatchTab::All | WatchTab::Watchlist) {
-        page = page.child(watchlist_section(state, &watch.watchlist, scale));
+        blocks.push(watchlist_section(state, &watch.watchlist, w));
     }
 
     if matches!(tab, WatchTab::All | WatchTab::History) {
-        page = page.child(history_section(state, &watch.history, scale));
+        blocks.push(history_section(state, &watch.history, w));
     }
 
-    page.build()
-}
-
-fn section_title(key: &str, title: &str, count: usize) -> El {
-    section_head_status(
-        format!("{key}-head"),
-        title,
-        Some(section_status(format!("{key}-count"), &count.to_string())),
-        None,
-    )
+    let _ = gutter(w);
+    page_shell("cinema-watch", blocks, w, h)
 }
 
 fn is_legacy_entry(entry: &WatchEntry) -> bool {
@@ -119,30 +88,47 @@ fn is_legacy_entry(entry: &WatchEntry) -> bool {
         && entry.show_id.as_deref().is_none_or(str::is_empty)
 }
 
-fn watchlist_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
+fn watchlist_section(state: &AppState, items: &[WatchEntry], w: f32) -> El {
     let mut section = col()
         .key("watch-watchlist-section")
         .w_full()
         .gap(14.0)
-        .child(section_title("watch-watchlist", "Watchlist", items.len()));
+        .child(crate::shared_layout::section_head(
+            "watch-watchlist",
+            "Saved",
+            Some(
+                text(items.len().to_string())
+                    .font(type_label())
+                    .color(fg_tertiary()),
+            ),
+            None,
+        ));
 
     if items.is_empty() {
-        return section.child(col().w_full().py(24.0).center().child(empty_state(
-            "Nothing saved yet",
-            None,
-            None,
-            EmptyTone::Neutral,
-            vec![
-                Btn::quiet("watch-empty-browse", "Go home")
-                    .on_press(|s: &mut AppState| s.navigate(Route::Home)),
-            ],
-        )));
+        return section.child(
+            col().w_full().py(24.0).center().child(empty_state(
+                "Nothing saved yet",
+                Some("Add a film or show to Up Next and it waits here."),
+                None,
+                EmptyTone::Neutral,
+                vec![
+                    Btn::quiet("watch-empty-browse", "Go home")
+                        .on_press(|s: &mut AppState| s.navigate(Route::Home)),
+                ],
+            )),
+        );
     }
 
+    let (_, each) = crate::shared_layout::fitted_tile(
+        crate::shared_layout::content_w(w),
+        crate::shared_layout::poster_w(w),
+        crate::shared_layout::GRID_GAP_X,
+        24,
+    );
     let mut cards: Vec<El> = Vec::with_capacity(items.len());
     for (i, entry) in items.iter().enumerate() {
         if is_legacy_entry(entry) {
-            cards.push(legacy_saved_card(entry, i));
+            cards.push(legacy_saved_card(entry, i, each));
         } else {
             let id = entry
                 .show_id
@@ -161,63 +147,68 @@ fn watchlist_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
             let remove_title = card.name.clone();
             let remove_kind = card.kind.clone();
             let remove_poster = card.poster.clone();
-            let card_el = el()
-                .w(168.0)
-                .child(poster_card(
-                    state,
-                    &card,
-                    format!("watch-saved-{i}"),
-                    168.0,
-                    scale,
-                ))
-                .child(
-                    el().pin(Some(10.0), Some(10.0), None, None).child(
-                        IconBtn::quiet(
-                            format!("watch-remove-{i}"),
-                            "Remove from watchlist",
-                            icon_close(11.0, fg_secondary()),
-                        )
-                        .size_px(24.0)
-                        .on_press(move |s: &mut AppState| {
-                            toggle_favorite(
-                                s,
-                                remove_id.clone(),
-                                remove_title.clone(),
-                                remove_kind.clone(),
-                                remove_poster.clone(),
-                                false,
-                            );
-                        }),
+            cards.push(
+                el()
+                    .w(each)
+                    .child(poster_tile(state, &card, format!("watch-saved-{i}"), each))
+                    .child(
+                        el().pin(None, Some(8.0), Some(8.0), None).child(
+                            el()
+                                .key(format!("watch-remove-{i}"))
+                                .role("button")
+                                .label("Remove from Up Next".to_string())
+                                .size(28.0, 28.0)
+                                .center()
+                                .radius(999.0)
+                                .fill(exo_kit::media_chip_fill())
+                                .hit()
+                                .focusable(true)
+                                .focus_ring(2.0, 2.0, exo_kit::focus_ring_color())
+                                .cursor(Cursor::Pointer)
+                                .on_press(move |s: &mut AppState| {
+                                    toggle_favorite(
+                                        s,
+                                        remove_id.clone(),
+                                        remove_title.clone(),
+                                        remove_kind.clone(),
+                                        remove_poster.clone(),
+                                        false,
+                                    );
+                                })
+                                .child(icon_close(11.0, fg_secondary())),
+                        ),
                     ),
-                );
-            cards.push(card_el);
+            );
         }
     }
 
-    section = section.child(row().w_full().flex_wrap().gaps(18.0, 14.0).children(cards));
-    section
+    section.child(
+        row()
+            .key("watch-saved-grid")
+            .w_full()
+            .flex_wrap()
+            .gaps(crate::shared_layout::GRID_GAP_Y, crate::shared_layout::GRID_GAP_X)
+            .children(cards),
+    )
 }
 
-fn legacy_saved_card(entry: &WatchEntry, idx: usize) -> El {
+fn legacy_saved_card(entry: &WatchEntry, idx: usize, width: f32) -> El {
     let query = entry.title.clone();
     col()
         .key(format!("watch-legacy-saved-{idx}"))
         .role("button")
         .label(format!("Find {} on server", entry.title))
-        .w(168.0)
-        .h(296.0)
+        .w(width)
+        .h((width * 1.5).round())
         .padding(14.0)
         .gap(10.0)
         .justify_between()
-        .radius(RADIUS_FLOAT)
+        .radius(12.0)
         .continuous_corners()
         .fill(BG)
-        .hover(hover_fill())
-        .press(pressed_fill())
-        .hover_motion(MOTION_OUT, MOTION_IN)
         .hit()
         .focusable(true)
-        .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
+        .focus_ring(2.0, 2.0, exo_kit::focus_ring_color())
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut AppState| open_search_with_query(s, query.clone()))
         .child(status_text("Before Jellyfin".into(), Tone::Neutral))
@@ -227,7 +218,7 @@ fn legacy_saved_card(entry: &WatchEntry, idx: usize) -> El {
                 .gap(6.0)
                 .child(
                     text(entry.title.clone())
-                        .font(type_section())
+                        .font(type_label())
                         .color(FG)
                         .w_full()
                         .max_lines(3)
@@ -247,28 +238,40 @@ fn legacy_saved_card(entry: &WatchEntry, idx: usize) -> El {
         )
 }
 
-fn history_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
+fn history_section(state: &AppState, items: &[WatchEntry], _w: f32) -> El {
     let section = col()
         .key("watch-history-section")
         .w_full()
         .gap(14.0)
-        .child(section_title("watch-history", "History", items.len()));
+        .child(crate::shared_layout::section_head(
+            "watch-history",
+            "History",
+            Some(
+                text(items.len().to_string())
+                    .font(type_label())
+                    .color(fg_tertiary()),
+            ),
+            None,
+        ));
 
     if items.is_empty() {
-        return section.child(col().w_full().py(24.0).center().child(empty_state(
-            "No history yet",
-            None,
-            None,
-            EmptyTone::Neutral,
-            Vec::new(),
-        )));
+        return section.child(
+            col().w_full().py(24.0).center().child(empty_state(
+                "No history yet",
+                Some("Films and episodes you finish show up here."),
+                None,
+                EmptyTone::Neutral,
+                Vec::new(),
+            )),
+        );
     }
 
     let mut card = col()
         .w_full()
-        .radius(RADIUS_RAISED)
+        .max_w(1240.0)
+        .radius(22.0)
         .continuous_corners()
-        .clip_rounded(RADIUS_RAISED)
+        .clip_rounded(22.0)
         .fill(BG);
 
     for (idx, entry) in items.iter().enumerate() {
@@ -282,9 +285,23 @@ fn history_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
             .as_deref()
             .or(entry.thumbnail.as_deref())
             .or(entry.background.as_deref());
-        let img = resolve_art(state, art_url, ArtRoom::Browse, 120.0, scale);
+        let thumb = el()
+            .w(44.0)
+            .h(62.0)
+            .radius(RADIUS_SMALL)
+            .continuous_corners()
+            .clip_rounded(RADIUS_SMALL)
+            .child(art_layer(
+                state,
+                art_url,
+                ArtRoom::Browse,
+                140.0,
+                1.0,
+                RADIUS_SMALL,
+                44.0,
+                62.0,
+            ));
         let kind = entry.kind.as_deref().unwrap_or("movie");
-        let thumb = art_box(40.0, 58.0, RADIUS_SMALL, img);
 
         let mut meta_parts: Vec<String> = Vec::new();
         if let (Some(s), Some(e)) = (entry.season, entry.episode) {
@@ -316,6 +333,8 @@ fn history_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
             .unwrap_or_default();
         let target_season = entry.season;
         let lookup_title = show_name.to_string();
+        let title_words = entry.title.clone();
+        let meta_words = meta_parts.join(" · ");
 
         card = card.child(
             row()
@@ -328,12 +347,12 @@ fn history_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
                 .gap(14.0)
                 .center_y()
                 .fill(BG)
-                .hover(hover_fill())
-                .press(pressed_fill())
-                .hover_motion(MOTION_OUT, MOTION_IN)
+                .hover(exo_kit::hover_fill())
+                .press(exo_kit::pressed_fill())
+                .hover_motion(exo_kit::MOTION_OUT, exo_kit::MOTION_IN)
                 .hit()
                 .focusable(true)
-                .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
+                .focus_ring(2.0, 2.0, exo_kit::focus_ring_color())
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
                     if legacy || target_id.is_empty() {
@@ -353,14 +372,16 @@ fn history_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
                                 .font(type_control())
                                 .color(FG)
                                 .w_full()
-                                .truncate(),
+                                .truncate()
+                                .help(title_words),
                         )
                         .child(
-                            text(meta_parts.join(" · "))
+                            text(meta_words.clone())
                                 .font(type_label())
                                 .color(fg_secondary())
                                 .w_full()
-                                .truncate(),
+                                .truncate()
+                                .help(meta_words),
                         ),
                 )
                 .child(

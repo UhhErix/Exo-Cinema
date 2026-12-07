@@ -794,7 +794,7 @@ fn bottom_controls(state: &AppState) -> El {
     let bar = row()
         .key("player-osd-bar")
         .w_full()
-        .max_w(980.0)
+        .max_w((state.window_width * 0.62).clamp(460.0, 1080.0))
         .h(58.0)
         .pl(9.0)
         .pr(14.0)
@@ -951,10 +951,30 @@ fn up_next_card(state: &AppState) -> Option<El> {
         .map(|s| format!("{s} · {ep_code}"))
         .unwrap_or(ep_code);
     let frac = (1.0 - (countdown / 10.0).clamp(0.0, 1.0)) as f32;
+    let card_w = (state.window_width * 0.24).clamp(260.0, 420.0);
+    let still_w = card_w - 32.0;
+    let still_h = (still_w * 9.0 / 16.0).round();
+    let still = el()
+        .key("player-up-next-still")
+        .w(still_w)
+        .h(still_h)
+        .radius(RADIUS_SMALL)
+        .continuous_corners()
+        .clip_rounded(RADIUS_SMALL)
+        .child(crate::shared_art::art_layer(
+            state,
+            next.thumbnail.as_deref().or(next.show_id.as_deref()),
+            crate::image_cache::ArtRoom::Player,
+            still_w * 1.3,
+            1.0,
+            RADIUS_SMALL,
+            still_w,
+            still_h,
+        ));
 
     let card = col()
         .key("player-up-next")
-        .w(320.0)
+        .w(card_w)
         .padding(16.0)
         .gap(10.0)
         .radius(RADIUS_RAISED)
@@ -977,15 +997,25 @@ fn up_next_card(state: &AppState) -> Option<El> {
                         .color(fg_secondary()),
                 ),
         )
+        .child(still)
         .child(
             col()
                 .gap(2.0)
-                .child(text(ep_title).font(type_section()).color(FG).truncate())
                 .child(
-                    text(show_line)
+                    text(ep_title.clone())
+                        .font(type_section())
+                        .color(FG)
+                        .max_w(still_w)
+                        .truncate()
+                        .help(ep_title),
+                )
+                .child(
+                    text(show_line.clone())
                         .font(type_label())
                         .color(fg_secondary())
-                        .truncate(),
+                        .max_w(still_w)
+                        .truncate()
+                        .help(show_line),
                 ),
         )
         .child(progress_bar_fill(frac))

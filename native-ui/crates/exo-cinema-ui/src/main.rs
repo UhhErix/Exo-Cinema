@@ -2,9 +2,11 @@
 
 mod catalog;
 mod cinema_proof;
+mod demo_data;
 mod detail;
 mod home;
 mod image_cache;
+mod layout_proof;
 mod notice;
 mod onboarding;
 mod palette;
@@ -15,6 +17,10 @@ mod settings;
 mod settings_privacy;
 mod settings_shell;
 mod settings_state;
+mod shared_art;
+mod shared_hero;
+mod shared_layout;
+mod shared_shelf;
 mod shell;
 mod signin;
 mod state;
