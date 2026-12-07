@@ -31,11 +31,13 @@ pub enum MenuAnchor {
 pub struct MenuItem<S: 'static> {
     pub key: String,
     pub label: String,
+    pub subtitle: Option<String>,
     pub icon: Option<El>,
     pub trailing_icon: Option<El>,
     pub hint: Option<String>,
     pub checked: bool,
     checkable: bool,
+    checkbox: bool,
     pub danger: bool,
     pub disabled: bool,
     pub on_select: Option<MenuAction<S>>,
@@ -47,16 +49,28 @@ impl<S: 'static> MenuItem<S> {
         Self {
             key: key.into(),
             label: label.into(),
+            subtitle: None,
             icon: None,
             trailing_icon: None,
             hint: None,
             checked: false,
             checkable: false,
+            checkbox: false,
             danger: false,
             disabled: false,
             on_select: None,
             submenu: None,
         }
+    }
+
+    pub fn subtitle(mut self, subtitle: impl Into<String>) -> Self {
+        self.subtitle = Some(subtitle.into());
+        self
+    }
+
+    pub fn checkbox(mut self) -> Self {
+        self.checkbox = true;
+        self
     }
 
     pub fn icon(mut self, ic: El) -> Self {
@@ -107,6 +121,7 @@ type SubmenuBranch<S> = (String, Vec<MenuEntry<S>>);
 
 pub enum MenuEntry<S: 'static> {
     Item(Box<MenuItem<S>>),
+    Row(El, f32),
     Separator,
     Section(String),
 }
@@ -221,6 +236,7 @@ pub fn menu_height<S>(entries: &[MenuEntry<S>]) -> f32 {
             .iter()
             .map(|e| match e {
                 MenuEntry::Separator => style.separator_h,
+                MenuEntry::Row(_, h) => *h,
                 MenuEntry::Section(_) | MenuEntry::Item(_) => row_h,
             })
             .sum::<f32>()
@@ -509,6 +525,9 @@ fn build_menu_rows<S: 'static>(
 
     for (idx, entry) in entries.into_iter().enumerate() {
         match entry {
+            MenuEntry::Row(node, _) => {
+                rows.push(node);
+            }
             MenuEntry::Separator => {
                 rows.push(menu_separator());
             }
@@ -519,11 +538,13 @@ fn build_menu_rows<S: 'static>(
                 let MenuItem {
                     key,
                     label,
+                    subtitle,
                     icon: item_icon,
                     trailing_icon,
                     hint,
                     checked,
                     checkable,
+                    checkbox,
                     danger,
                     disabled,
                     on_select,
@@ -661,21 +682,41 @@ fn build_menu_rows<S: 'static>(
                 }
 
                 if has_icon_col {
-                    let mut slot = el().size(16.0, 16.0).center();
+                    let mut slot = el().key(format!("{key}-icon")).size(16.0, 16.0).center();
                     if let Some(ic) = item_icon {
                         slot = slot.child(ic);
                     }
                     item_row = item_row.child(slot);
                 }
 
-                item_row = item_row.child(
-                    text(label)
-                        .font(type_menu())
-                        .color(text_color)
+                let label_block = match subtitle {
+                    Some(sub) => col()
                         .grow(1.0)
                         .min_w(0.0)
-                        .truncate(),
-                );
+                        .gap(1.0)
+                        .child(
+                            text(label)
+                                .font(type_menu())
+                                .color(text_color)
+                                .min_w(0.0)
+                                .truncate(),
+                        )
+                        .child(
+                            text(sub)
+                                .font(type_label())
+                                .color(if danger { bad() } else { fg_tertiary() })
+                                .min_w(0.0)
+                                .truncate(),
+                        ),
+                    None => col().grow(1.0).min_w(0.0).gap(1.0).child(
+                        text(label)
+                            .font(type_menu())
+                            .color(text_color)
+                            .min_w(0.0)
+                            .truncate(),
+                    ),
+                };
+                item_row = item_row.child(label_block);
 
                 if let Some(h) = hint {
                     item_row = item_row.child(menu_hint(h));
@@ -683,7 +724,28 @@ fn build_menu_rows<S: 'static>(
                 if let Some(tic) = trailing_icon {
                     item_row = item_row.child(el().size(16.0, 16.0).center().child(tic));
                 }
-                if checked {
+                if checkbox {
+                    let box_fill = if checked {
+                        crate::tokens::FG
+                    } else {
+                        crate::tokens::track_fill()
+                    };
+                    let mark = if checked {
+                        Some(crate::icons::icon_check(13.0, crate::tokens::BG))
+                    } else {
+                        None
+                    };
+                    let mut slot = el()
+                        .key(format!("{key}-check"))
+                        .size(16.0, 16.0)
+                        .radius(4.0)
+                        .fill(box_fill)
+                        .center();
+                    if let Some(mark) = mark {
+                        slot = slot.child(mark);
+                    }
+                    item_row = item_row.child(slot);
+                } else if checked {
                     item_row = item_row.child(icon_check(16.0, FG));
                 }
                 if has_sub {
