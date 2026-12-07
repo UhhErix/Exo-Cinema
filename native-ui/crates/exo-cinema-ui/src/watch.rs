@@ -233,7 +233,7 @@ fn legacy_saved_card(entry: &WatchEntry, idx: usize, width: f32) -> El {
         )
 }
 
-fn history_section(state: &AppState, items: &[WatchEntry], _w: f32) -> El {
+fn history_section(state: &AppState, items: &[WatchEntry], w: f32) -> El {
     let section = col().key("watch-history-section").w_full().gap(14.0).child(
         crate::shared_layout::section_head(
             "watch-history",
@@ -259,7 +259,7 @@ fn history_section(state: &AppState, items: &[WatchEntry], _w: f32) -> El {
 
     let mut card = col()
         .w_full()
-        .max_w(1240.0)
+        .max_w((w * 0.62).clamp(720.0, 1720.0))
         .radius(22.0)
         .continuous_corners()
         .clip_rounded(22.0)

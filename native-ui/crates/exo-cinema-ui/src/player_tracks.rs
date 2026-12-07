@@ -5,9 +5,9 @@ use crate::state::AppState;
 use cinema_rpc::{MediaTrack, SyncItem};
 use exo_kit::{
     Chip, ExoScrollBar, FG, IconBtn, MENU_ROW_H, MENU_ROW_PAD_X, MOTION_IN, MOTION_OUT,
-    RADIUS_RAISED, RADIUS_SMALL, Switch, TRANSPARENT, divider, fg_secondary, fg_tertiary,
-    hover_fill, icon_check, icon_close, menu_section_label, pressed_fill, selected_fill,
-    type_control, type_mono, type_section,
+    RADIUS_RAISED, RADIUS_SMALL, Switch, TOP_BAR_H, TRANSPARENT, divider, fg_secondary,
+    fg_tertiary, hover_fill, icon_check, icon_close, menu_section_label, pressed_fill,
+    selected_fill, type_control, type_mono, type_section,
 };
 use rune::{Cursor, Cx, El, ScrollSpec, col, el, row, text};
 use std::cell::Cell;
@@ -386,10 +386,11 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         }
     }
 
+    let panel_h = 560.0_f32.min((state.window_height - 196.0).max(180.0));
     let panel = col()
         .key("player-tracks-panel")
         .w(396.0_f32.min((state.window_width - 28.0).max(240.0)))
-        .max_h(560.0_f32.min((state.window_height - 134.0).max(180.0)))
+        .max_h(panel_h)
         .radius(RADIUS_RAISED)
         .continuous_corners()
         .clip_rounded(RADIUS_RAISED)
@@ -427,6 +428,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                 .w_full()
                 .shrink()
                 .min_h(0.0)
+                .max_h((panel_h - 49.0).max(120.0))
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 })
@@ -434,7 +436,8 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                 .exo_scroll_bar(),
         );
 
-    el().pin(None, Some(58.0), Some(14.0), None).child(panel)
+    el().pin(Some(TOP_BAR_H + 12.0), Some(58.0), None, None)
+        .child(panel)
 }
 
 #[cfg(test)]

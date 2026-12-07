@@ -1,10 +1,10 @@
 use crate::player::{GlassSurfaceKind, clear_glass_slot, player_surface_fill, report_glass_slot};
 use crate::state::AppState;
 use exo_kit::{
-    FG, IconBtn, RADIUS_RAISED, Tone, divider, fg_secondary, fg_tertiary, icon_close, status_text,
-    type_label, type_mono, type_section, warn,
+    ExoScrollBar, FG, IconBtn, RADIUS_RAISED, TOP_BAR_H, Tone, divider, fg_secondary, fg_tertiary,
+    icon_close, status_text, type_label, type_mono, type_section, warn,
 };
-use rune::{Cx, El, col, el, row, text};
+use rune::{Cx, El, ScrollSpec, col, el, row, text};
 
 pub fn gpu_adapter_label(tuning: &str) -> String {
     let trimmed = tuning.trim();
@@ -168,10 +168,11 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         rows = rows.child(reading_row("Motion", stats.motion_text.clone()));
     }
 
+    let panel_h = 560.0_f32.min((state.window_height - 196.0).max(180.0));
     let mut panel = col()
         .key("player-stats-panel")
         .w(376.0_f32.min((state.window_width - 28.0).max(240.0)))
-        .max_h((state.window_height - 134.0).max(180.0))
+        .max_h(panel_h)
         .radius(RADIUS_RAISED)
         .continuous_corners()
         .clip_rounded(RADIUS_RAISED)
@@ -202,26 +203,36 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                     }),
                 ),
         )
-        .child(divider())
-        .child(
-            col()
-                .w_full()
-                .px(16.0)
-                .py(14.0)
-                .gap(12.0)
-                .child(badges)
-                .child(rows),
-        );
+        .child(divider());
 
+    let mut body = col()
+        .w_full()
+        .px(16.0)
+        .py(14.0)
+        .gap(12.0)
+        .child(badges)
+        .child(rows);
     if stats.buffer_slow {
-        panel = panel.child(
-            el().w_full().px(16.0).pb(12.0).child(
-                text("Slow link — buffering ahead")
-                    .font(type_label())
-                    .color(warn()),
-            ),
+        body = body.child(
+            text("Slow link — buffering ahead")
+                .font(type_label())
+                .color(warn()),
         );
     }
+    panel = panel.child(
+        col()
+            .key("player-stats-scroll")
+            .w_full()
+            .shrink()
+            .min_h(0.0)
+            .max_h((panel_h - 49.0).max(120.0))
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(body)
+            .exo_scroll_bar(),
+    );
 
-    el().pin(None, Some(58.0), Some(14.0), None).child(panel)
+    el().pin(Some(TOP_BAR_H + 12.0), Some(58.0), None, None)
+        .child(panel)
 }

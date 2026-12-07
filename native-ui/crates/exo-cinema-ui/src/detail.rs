@@ -287,9 +287,10 @@ fn hero(
     let fav_poster = detail.poster.clone();
     let fav_next = !detail.saved;
 
+    let tight = crate::shared_layout::hero_h(w, h) < 340.0;
     let mut builder = Hero::new("detail-hero", detail.name.clone())
         .logo(detail.logo.clone())
-        .kicker(Some(if is_series { "Series" } else { "Film" }.into()))
+        .kicker((!tight).then(|| if is_series { "Series" } else { "Film" }.to_string()))
         .subtitle(play_sub)
         .meta(meta)
         .badges(detail.badges.clone())
@@ -348,7 +349,13 @@ fn hero(
             }),
         );
 
-    if versions.len() > 1 {
+    if tight {
+        builder = builder
+            .clear_top(exo_kit::TOP_BAR_H + 52.0)
+            .min_height(304.0);
+    }
+
+    if versions.len() > 1 && !tight {
         let best = versions
             .iter()
             .find(|v| v.best)

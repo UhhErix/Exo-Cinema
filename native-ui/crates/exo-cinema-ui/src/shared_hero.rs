@@ -21,6 +21,8 @@ pub struct Hero {
     progress: Option<(f32, String)>,
     actions: Vec<El>,
     backdrop: Option<String>,
+    clear_top: Option<f32>,
+    min_height: f32,
 }
 
 impl Hero {
@@ -37,6 +39,8 @@ impl Hero {
             progress: None,
             actions: Vec::new(),
             backdrop: None,
+            clear_top: None,
+            min_height: 0.0,
         }
     }
 
@@ -82,13 +86,23 @@ impl Hero {
         self
     }
 
+    pub fn clear_top(mut self, px: f32) -> Self {
+        self.clear_top = Some(px);
+        self
+    }
+
+    pub fn min_height(mut self, px: f32) -> Self {
+        self.min_height = px;
+        self
+    }
+
     pub fn action(mut self, action: El) -> Self {
         self.actions.push(action);
         self
     }
 
     pub fn build(self, state: &AppState, w: f32, h: f32) -> El {
-        let height = hero_h(w, h);
+        let height = hero_h(w, h).max(self.min_height).min(h);
         let tight = height < 340.0;
         let g = gutter(w);
         let copy_w = content_w(w).min(HERO_COPY_MAX);
@@ -97,30 +111,29 @@ impl Hero {
             None => synthetic(&format!("{}|hero", self.key), 0.0, w, height),
         };
         let shade = hero_shade(self.key.as_str());
-        let top = row()
-            .gap(10.0)
-            .center_y()
-            .flex_wrap()
-            .child(
-                text(self.kicker.clone().unwrap_or_else(|| "Featured".into()))
+        let mut top = row().gap(10.0).center_y().flex_wrap();
+        if let Some(kicker) = self.kicker.clone() {
+            top = top.child(
+                text(kicker)
                     .font(type_section())
                     .color(FG)
                     .px(9.0)
                     .py(3.0)
                     .radius(999.0)
                     .fill(on_art_fill()),
-            )
-            .children(
-                self.subtitle
-                    .clone()
-                    .map(|s| text(s).font(type_label()).color(fg_secondary())),
             );
+        }
+        if let Some(subtitle) = self.subtitle.clone() {
+            top = top.child(text(subtitle).font(type_label()).color(fg_secondary()));
+        }
 
         let mut body = col()
             .w_full()
             .max_w(copy_w)
-            .gap(if tight { 8.0 } else { 14.0 })
-            .child(top);
+            .gap(if tight { 8.0 } else { 14.0 });
+        if self.kicker.is_some() || self.subtitle.is_some() {
+            body = body.child(top);
+        }
 
         body = body.child(hero_head(state, &self, copy_w, height, tight));
 
@@ -214,12 +227,16 @@ impl Hero {
                         ],
                     ),
             )
-            .child(
-                col()
+            .child(match (tight, self.clear_top) {
+                (true, Some(top)) => col()
+                    .pin(Some(top), None, Some(g), Some(16.0))
+                    .items_start()
+                    .child(body),
+                _ => col()
                     .pin(Some(g), None, Some(g), Some(42.0))
                     .items_start()
                     .child(body),
-            )
+            })
     }
 }
 

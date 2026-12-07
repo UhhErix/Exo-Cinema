@@ -3,8 +3,7 @@ use crate::state::{AppState, OnboardingStep, Route};
 use exo_kit::{
     BG, Btn, ExoScrollBar, FG, Ground, ListRow, Material, RADIUS_PILL, RADIUS_RAISED, Shape,
     Switch, divider, exo_cinema_app_icon, fg_secondary, fg_tertiary, good, icon_back, icon_check,
-    icon_server, list_section, material, progress_bar_fill, type_body, type_display, type_label,
-    type_title,
+    icon_server, list_section, material, progress_bar_fill, type_body, type_label, type_title,
 };
 use rune::{Align, Cx, El, ScrollSpec, col, el, row, text};
 use std::time::Duration;
@@ -155,9 +154,10 @@ fn welcome_step(state: &AppState) -> El {
                 .gap(6.0)
                 .child(
                     text("Welcome to Exo Cinema")
-                        .font(type_display())
+                        .font(exo_kit::type_page_title())
                         .color(FG)
-                        .align(Align::Center),
+                        .align(Align::Center)
+                        .wrap(),
                 )
                 .child(
                     text(format!("Version {}", state.app_info.version))
@@ -345,8 +345,12 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         col()
             .key("onboarding-card")
             .w_full()
-            .max_w(600.0)
-            .padding(28.0)
+            .max_w(600.0_f32.min((state.window_width - 48.0).max(280.0)))
+            .padding(if state.window_width < 760.0 {
+                18.0
+            } else {
+                28.0
+            })
             .gap(22.0)
             .child(step_indicator(step))
             .child(divider())

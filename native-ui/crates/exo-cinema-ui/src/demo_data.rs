@@ -159,8 +159,8 @@ pub fn movies() -> Vec<CatalogCard> {
             id: format!("jf:movie-{}", i + 1),
             kind: "movie".into(),
             name: (*name).to_string(),
-            poster: Some(format!("jf:image/movie-{}-poster", i + 1)),
-            background: Some(format!("jf:image/movie-{}-backdrop", i + 1)),
+            poster: (i != 10).then(|| format!("jf:image/movie-{}-poster", i + 1)),
+            background: (i != 12).then(|| format!("jf:image/movie-{}-backdrop", i + 1)),
             logo: None,
             description: Some((*overview).to_string()),
             year: Some((*year).to_string()),
@@ -609,4 +609,75 @@ pub fn people() -> Vec<PersonCard> {
 
 pub fn similar() -> Vec<CatalogCard> {
     shows().into_iter().skip(1).take(10).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_fixtures_are_shaped_like_a_real_library() {
+        let films = movies();
+        assert!(films.len() >= 12, "only {} films", films.len());
+        assert!(
+            films.iter().any(|f| f.poster.is_none()),
+            "a title without a poster"
+        );
+        assert!(
+            films
+                .iter()
+                .any(|f| f.poster.is_some() && f.background.is_none()),
+            "a title without a backdrop"
+        );
+        assert!(
+            films.iter().any(|f| !f.badges.is_empty()),
+            "a title with badges"
+        );
+        assert!(
+            films.iter().any(|f| f.name.len() > 40),
+            "a title long enough to truncate"
+        );
+        assert!(shows().iter().all(|s| s.kind == "series"));
+
+        let watch = watch();
+        assert!(watch.continue_watching.len() >= 5);
+        assert!(
+            watch.continue_watching.iter().any(|e| {
+                e.position
+                    .as_ref()
+                    .is_some_and(|p| p.ms > 0 && p.runtime.is_some_and(|r| p.ms < r))
+            }),
+            "a half-watched entry"
+        );
+        assert!(watch.next_up.iter().any(|e| e.show_id.is_some()));
+        assert!(watch.airing.iter().any(|e| e.air_day.is_some()));
+
+        let page = detail();
+        assert_eq!(page.videos.len(), 30, "two seasons of fifteen");
+        assert_eq!(
+            page.videos
+                .iter()
+                .filter(|v| v.watched_at.is_some())
+                .count(),
+            2
+        );
+        assert!(page.videos.iter().any(|v| v.position.is_some()));
+        assert!(page.videos.iter().any(|v| v.thumbnail.is_some()));
+        assert!(!page.people.is_empty(), "cast");
+        assert!(page.people.iter().any(|p| p.portrait.is_some()));
+        assert!(!page.similar.is_empty(), "more like this");
+        assert!(!page.badges.is_empty(), "4K and friends");
+        assert!(
+            page.logo.is_none(),
+            "a title with no logo falls back to its name"
+        );
+    }
+
+    #[test]
+    fn every_fixture_id_is_unique() {
+        let mut seen = std::collections::BTreeSet::new();
+        for card in movies().into_iter().chain(shows()) {
+            assert!(seen.insert(card.id.clone()), "{} appears twice", card.id);
+        }
+    }
 }
