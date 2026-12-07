@@ -3,11 +3,10 @@ use crate::shell::{
 };
 use crate::state::{AppState, Route};
 use exo_kit::{
-    BG, Btn, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn, RADIUS_PANEL, RADIUS_SHEET,
-    RADIUS_SMALL, SPRING_BASE, SPRING_QUICK, bad, border_elevated, control_border, divider,
-    exo_cinema_mark, fg_muted, focus_ring_color, hairline, hover_fill, icon_alert, icon_external,
-    icon_eye, icon_eye_off, icon_lock, icon_server, icon_user, pressed_fill, type_body,
-    type_control, type_page, type_small,
+    BG, Btn, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn, MOTION_IN, MOTION_OUT,
+    RADIUS_RAISED, RADIUS_SMALL, bad, divider, exo_cinema_mark, fg_secondary, focus_ring_color,
+    hover_fill, icon_alert, icon_external, icon_eye, icon_eye_off, icon_lock, icon_server,
+    icon_user, pressed_fill, type_body, type_control, type_label, type_page_title,
 };
 use rune::{Cursor, Cx, El, col, el, row, text};
 
@@ -80,9 +79,9 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
             "Show password"
         },
         if state.signin.show_password {
-            icon_eye_off(15.0, fg_muted())
+            icon_eye_off(15.0, fg_secondary())
         } else {
-            icon_eye(15.0, fg_muted())
+            icon_eye(15.0, fg_secondary())
         },
     )
     .compact()
@@ -97,10 +96,10 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         .px(28.0)
         .py(28.0)
         .gap(18.0)
-        .radius(RADIUS_SHEET)
+        .radius(RADIUS_RAISED)
         .continuous_corners()
         .fill(BG)
-        .border(1.0, border_elevated())
+
         .child(
             col()
                 .w_full()
@@ -108,14 +107,14 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                 .child(exo_cinema_mark(34.0, FG))
                 .child(
                     text("Sign in to Jellyfin")
-                        .font(type_page())
+                        .font(type_page_title())
                         .color(FG)
                         .mt(6.0),
                 )
                 .child(
                     text("Connect your Jellyfin server to browse movies, shows, and playback progress.")
                         .font(type_body())
-                        .color(fg_muted())
+                        .color(fg_secondary())
                         .w_full()
                         .wrap(),
                 ),
@@ -126,19 +125,19 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                 .gap(14.0)
                 .child(labeled_field(
                     "Server address",
-                    icon_server(15.0, fg_muted()),
+                    icon_server(15.0, fg_secondary()),
                     server_input,
                     None,
                 ))
                 .child(labeled_field(
                     "Username",
-                    icon_user(15.0, fg_muted()),
+                    icon_user(15.0, fg_secondary()),
                     user_input,
                     None,
                 ))
                 .child(labeled_field(
                     "Password",
-                    icon_lock(15.0, fg_muted()),
+                    icon_lock(15.0, fg_secondary()),
                     pass_input,
                     Some(reveal_btn),
                 )),
@@ -153,13 +152,12 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                 .py(10.0)
                 .gap(8.0)
                 .center_y()
-                .radius(RADIUS_PANEL * 0.65)
+                .radius(RADIUS_RAISED * 0.65)
                 .fill(bad().alpha(0.10))
-                .border(1.0, bad().alpha(0.38))
                 .child(icon_alert(15.0, bad()))
                 .child(
                     text(err)
-                        .font(type_small())
+                        .font(type_label())
                         .color(bad())
                         .grow(1.0)
                         .min_w(0.0)
@@ -236,7 +234,6 @@ fn labeled_field(label: &'static str, leading_icon: El, input: El, trailing: Opt
         .radius(RADIUS_SMALL)
         .continuous_corners()
         .fill(BG)
-        .border(1.0, control_border())
         .focus_visible_within_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
         .child(leading_icon)
         .child(input);
@@ -265,15 +262,14 @@ fn help_link(key: &'static str, label: &'static str, link_id: &'static str) -> E
         .fill(BG)
         .hover(hover_fill())
         .press(pressed_fill())
-        .hover_motion(SPRING_QUICK, SPRING_BASE)
+        .hover_motion(MOTION_OUT, MOTION_IN)
         .hit()
         .focusable(true)
         .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
         .cursor(Cursor::Pointer)
-        .border(1.0, hairline())
         .on_press(move |s: &mut AppState| open_allowlisted_link(s, link_id))
-        .child(text(label).font(type_small()).color(fg_muted()))
-        .child(icon_external(11.0, fg_muted()))
+        .child(text(label).font(type_label()).color(fg_secondary()))
+        .child(icon_external(11.0, fg_secondary()))
 }
 
 #[cfg(test)]

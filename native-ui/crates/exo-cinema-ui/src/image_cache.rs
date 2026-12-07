@@ -257,7 +257,7 @@ impl CinemaImageCache {
             self.trim_failed();
             return None;
         }
-        let img = self.decoder.file_scaled(path, max_dim, scale);
+        let img = self.decoder.file(path, max_dim, scale);
         self.insert_image(key.to_string(), img.clone(), room, max_dim, scale);
         Some(img)
     }
@@ -350,9 +350,7 @@ impl CinemaImageCache {
                 self.resolved_paths
                     .insert(outcome.url.clone(), path.clone());
                 self.trim_resolved_paths();
-                let img = self
-                    .decoder
-                    .file_scaled(&path, outcome.max_dim, outcome.scale);
+                let img = self.decoder.file(&path, outcome.max_dim, outcome.scale);
                 self.insert_image(
                     outcome.url,
                     img,

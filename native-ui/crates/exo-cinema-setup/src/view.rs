@@ -1,10 +1,11 @@
 use crate::model::{GO_SENTENCE, PRODUCT_SENTENCE, QUIET_NOTE, STAY_SENTENCE, Screen, Setup};
 use crate::protocol::{Mode, disk_size, step_aside};
 use exo_kit::{
-    BG, Btn, CONTROL_H_HERO, DETAIL_SECTION_GAP, GAP, IconBtn, ListRow, PAGE_BOTTOM, PAGE_X,
-    SHEET_SECTION_GAP, Switch, exo_cinema_app_icon, exo_cinema_mark, fg, fg_secondary, fg_tertiary,
-    icon_close, icon_minimize, progress_bar_fill, stat_chip, type_detail, type_device_name,
-    type_display, type_metric_unit, type_panel_title, type_pitch, type_row_title, window_glyph_ink,
+    BG, Btn, CONTROL_H_HERO, DETAIL_SECTION_GAP, FG, GAP, IconBtn, ListRow, PAGE_BOTTOM, PAGE_X,
+    RADIUS_FLOAT, SHEET_SECTION_GAP, Switch, exo_cinema_app_icon, exo_cinema_mark, fg_secondary,
+    fg_tertiary, icon_close, icon_minimize, progress_bar_fill, type_detail, type_device_name,
+    type_display, type_label, type_metric_unit, type_panel_title, type_pitch, type_row_title,
+    type_section, type_tabular, window_glyph_ink,
 };
 use rune::{Cx, El, col, el, row, text};
 
@@ -25,8 +26,8 @@ fn title_row(state: &Setup) -> El {
         .gap(GAP)
         .center_y()
         .window_drag()
-        .child(exo_cinema_mark(18.0, fg()))
-        .child(text("Exo").font(type_panel_title()).color(fg()))
+        .child(exo_cinema_mark(18.0, FG))
+        .child(text("Exo").font(type_panel_title()).color(FG))
         .child(text("Setup").font(type_pitch()).color(fg_secondary()));
     let mut controls = row().gap(4.0).center_y().child(
         IconBtn::quiet(
@@ -75,7 +76,7 @@ fn heading(words: &str) -> El {
     text(words)
         .key("title")
         .font(type_device_name())
-        .color(fg())
+        .color(FG)
         .w_full()
         .wrap()
 }
@@ -86,6 +87,17 @@ fn copy(words: &str) -> El {
         .color(fg_secondary())
         .w_full()
         .wrap()
+}
+
+fn stat_chip(label: &'static str, value: String) -> El {
+    col()
+        .px(14.0)
+        .py(10.0)
+        .gap(2.0)
+        .radius(RADIUS_FLOAT)
+        .continuous_corners()
+        .child(text(label).font(type_label()).color(fg_tertiary()))
+        .child(text(value).font(type_tabular(type_section())).color(FG))
 }
 
 fn head_row(words: &str) -> El {
@@ -159,7 +171,7 @@ fn working(state: &Setup) -> El {
                 .w_full()
                 .justify_between()
                 .items_end()
-                .child(text(step.label.clone()).font(type_row_title()).color(fg()))
+                .child(text(step.label.clone()).font(type_row_title()).color(FG))
                 .child(text(aside).font(type_detail()).color(fg_secondary())),
         )
         .child(progress_bar_fill(state.fraction as f32).label(&step.label))
@@ -234,7 +246,7 @@ fn percent_figure(pct: u32) -> El {
     row()
         .items_end()
         .gap(exo_kit::METRIC_UNIT_GAP)
-        .child(text(pct.to_string()).key("percent").font(big).color(fg()))
+        .child(text(pct.to_string()).key("percent").font(big).color(FG))
         .child(text("%").font(unit).color(fg_secondary()).mb(lift))
 }
 
@@ -275,7 +287,7 @@ fn quiet_button(key: &str, label: &str, focus: bool, press: fn(&mut Setup)) -> E
 }
 
 fn danger_button(key: &str, label: &str, press: fn(&mut Setup)) -> El {
-    Btn::danger(key, label).armed(true).on_press(press)
+    Btn::destructive(key, label).on_press(press)
 }
 
 #[cfg(test)]
@@ -285,7 +297,6 @@ mod tests {
     use rune::{Env, Runtime, text::TextSystem};
 
     fn render(state: Setup) -> Runtime<Setup> {
-        exo_kit::install_embedded_fonts();
         let text = TextSystem::for_window(FONTS, FONT_FAMILIES);
         let mut rt =
             Runtime::with_text(state, view, (WINDOW_W, WINDOW_H), Env::new(true, 1.0), text);
@@ -407,7 +418,6 @@ mod tests {
         states.push(Setup::ready(Mode::Uninstall, "2.0.0"));
         for state in states {
             for scale in [1.0, 2.0, 3.0] {
-                exo_kit::install_embedded_fonts();
                 let text = TextSystem::for_window(FONTS, FONT_FAMILIES);
                 let mut rt = Runtime::with_text(
                     state.clone(),

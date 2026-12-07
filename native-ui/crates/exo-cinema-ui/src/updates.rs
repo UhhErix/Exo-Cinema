@@ -1,12 +1,13 @@
+use crate::shell::card;
 use crate::state::{AppState, WhatsNewItem, WhatsNewRelease};
 use cinema_rpc::UpdateProgressPayload;
 use exo_kit::{
-    BG, BadgeTone, Btn, ExoScrollBar, FG, IconBtn, RADIUS_PANEL, RADIUS_PILL, RADIUS_SHEET,
-    RADIUS_SMALL, amoled_card, bad, border_elevated, card_border, controls, divider,
-    exo_cinema_app_icon, fg_faint, fg_muted, icon_close, icon_copy, icon_download, icon_film,
-    icon_home, icon_lock, icon_play, icon_search, icon_skip_forward, icon_sliders, icon_sparkles,
-    icon_tv, icon_volume, progress_bar_fill, progress_bar_indeterminate, scrim_fill, status_badge,
-    type_body, type_control, type_label, type_mono, type_section, type_small, type_title,
+    BG, Btn, ExoScrollBar, FG, IconBtn, RADIUS_PILL, RADIUS_RAISED, RADIUS_SMALL, Tone, bad,
+    controls, divider, exo_cinema_app_icon, fg_secondary, fg_tertiary, icon_close, icon_copy,
+    icon_download, icon_film, icon_home, icon_lock, icon_play, icon_search, icon_skip_forward,
+    icon_sliders, icon_sparkles, icon_tv, icon_volume, progress_bar_fill,
+    progress_bar_indeterminate, scrim_fill, status_text, type_body, type_control, type_label,
+    type_mono, type_section, type_title,
 };
 use rune::{Cx, El, ScrollSpec, col, el, row, text};
 use std::cell::Cell;
@@ -68,7 +69,6 @@ fn release_item_row(item: &WhatsNewItem) -> El {
                 .radius(RADIUS_SMALL)
                 .center()
                 .fill(BG)
-                .border(1.0, card_border())
                 .child(news_icon(&item.icon)),
         )
         .child(
@@ -84,8 +84,8 @@ fn release_item_row(item: &WhatsNewItem) -> El {
                 )
                 .child(
                     text(item.detail.clone())
-                        .font(type_small())
-                        .color(fg_muted())
+                        .font(type_label())
+                        .color(fg_secondary())
                         .wrap(),
                 ),
         )
@@ -98,7 +98,7 @@ fn release_section(release: &WhatsNewRelease, first: bool) -> El {
             row().w_full().pt(4.0).gap(8.0).center_y().child(
                 text(format!("Version {}", release.version))
                     .font(type_label())
-                    .color(fg_faint()),
+                    .color(fg_tertiary()),
             ),
         );
     }
@@ -141,12 +141,12 @@ fn whats_new_dialog(state: &AppState) -> El {
                                 .gap(8.0)
                                 .center_y()
                                 .child(text("What's New").font(type_title()).color(FG))
-                                .child(status_badge(format!("v{latest_version}"), BadgeTone::Good)),
+                                .child(status_text(format!("v{latest_version}"), Tone::Good)),
                         )
                         .child(
                             text("Exo Cinema Changelog")
-                                .font(type_small())
-                                .color(fg_muted()),
+                                .font(type_label())
+                                .color(fg_secondary()),
                         ),
                 ),
         )
@@ -154,7 +154,7 @@ fn whats_new_dialog(state: &AppState) -> El {
             IconBtn::quiet(
                 "whats-new-close",
                 "Close What's New",
-                icon_close(14.0, fg_muted()),
+                icon_close(14.0, fg_secondary()),
             )
             .compact()
             .on_press(close_whats_new),
@@ -167,7 +167,7 @@ fn whats_new_dialog(state: &AppState) -> El {
 
     let mut foot_buttons = Vec::new();
     if can_install {
-        foot_buttons.push(Btn::secondary("whats-new-later", "Close").on_press(close_whats_new));
+        foot_buttons.push(Btn::quiet("whats-new-later", "Close").on_press(close_whats_new));
         foot_buttons.push(
             Btn::primary("whats-new-install", "Install & Restart")
                 .icon(icon_download(14.0, BG))
@@ -186,7 +186,7 @@ fn whats_new_dialog(state: &AppState) -> El {
         .child(
             text(format!("{} releases", state.updates.releases.len()))
                 .font(type_mono())
-                .color(fg_faint()),
+                .color(fg_tertiary()),
         )
         .child(controls(foot_buttons));
 
@@ -196,11 +196,10 @@ fn whats_new_dialog(state: &AppState) -> El {
         .label("What's New in Exo Cinema")
         .w(580.0)
         .max_h(660.0)
-        .radius(RADIUS_SHEET)
+        .radius(RADIUS_RAISED)
         .continuous_corners()
-        .clip_rounded(RADIUS_SHEET)
+        .clip_rounded(RADIUS_RAISED)
         .fill(BG)
-        .border(1.0, border_elevated())
         .hit()
         .child(header)
         .child(divider())
@@ -214,7 +213,7 @@ fn whats_new_dialog(state: &AppState) -> El {
                     stick_bottom: false,
                 })
                 .child(list)
-                .amoled_scroll_bar(),
+                .exo_scroll_bar(),
         )
         .child(divider())
         .child(footer)
@@ -243,7 +242,11 @@ fn update_sheet_dialog(state: &AppState) -> El {
                         .w_full()
                         .justify_between()
                         .child(text("Downloading update").font(type_control()).color(FG))
-                        .child(text(format!("{pct}%")).font(type_mono()).color(fg_muted())),
+                        .child(
+                            text(format!("{pct}%"))
+                                .font(type_mono())
+                                .color(fg_secondary()),
+                        ),
                 )
                 .child(progress_bar_fill(pct as f32 / 100.0))
         }
@@ -264,9 +267,9 @@ fn update_sheet_dialog(state: &AppState) -> El {
                 .w_full()
                 .gap(12.0)
                 .child(
-                    amoled_card(RADIUS_SMALL)
+                    card(RADIUS_SMALL)
                         .padding(12.0)
-                        .child(text(reason).font(type_small()).color(bad()).wrap()),
+                        .child(text(reason).font(type_label()).color(bad()).wrap()),
                 )
                 .child(
                     row()
@@ -274,7 +277,7 @@ fn update_sheet_dialog(state: &AppState) -> El {
                         .justify_between()
                         .center_y()
                         .child(
-                            Btn::secondary(
+                            Btn::quiet(
                                 "update-copy-logs",
                                 if copied { "Copied" } else { "Copy logs" },
                             )
@@ -297,11 +300,9 @@ fn update_sheet_dialog(state: &AppState) -> El {
                             }),
                         )
                         .child(controls(vec![
-                            Btn::secondary("update-not-now", "Not now").on_press(
-                                |s: &mut AppState| {
-                                    s.updates.sheet_open = false;
-                                },
-                            ),
+                            Btn::quiet("update-not-now", "Not now").on_press(|s: &mut AppState| {
+                                s.updates.sheet_open = false;
+                            }),
                             Btn::primary("update-retry", "Try again").on_press(start_install),
                         ])),
                 )
@@ -313,7 +314,7 @@ fn update_sheet_dialog(state: &AppState) -> El {
                     text(format!(
                         "Exo Cinema {target_ver} did not finish installing last time."
                     ))
-                    .font(type_small())
+                    .font(type_label())
                     .color(bad())
                     .wrap(),
                 );
@@ -323,12 +324,12 @@ fn update_sheet_dialog(state: &AppState) -> El {
                         "Exo Cinema {target_ver} is ready to download and install. Playback is never interrupted."
                     ))
                     .font(type_body())
-                    .color(fg_muted())
+                    .color(fg_secondary())
                     .wrap(),
                 );
             }
             offer.child(row().w_full().justify_end().child(controls(vec![
-                    Btn::secondary("update-dismiss", "Not now").on_press(|s: &mut AppState| {
+                    Btn::quiet("update-dismiss", "Not now").on_press(|s: &mut AppState| {
                         s.updates.sheet_open = false;
                     }),
                     Btn::primary("update-install-now", "Install & Restart")
@@ -345,10 +346,9 @@ fn update_sheet_dialog(state: &AppState) -> El {
         .w(480.0)
         .padding(24.0)
         .gap(16.0)
-        .radius(RADIUS_PANEL)
+        .radius(RADIUS_RAISED)
         .continuous_corners()
         .fill(BG)
-        .border(1.0, border_elevated())
         .hit()
         .child(
             row()
@@ -369,7 +369,9 @@ fn update_sheet_dialog(state: &AppState) -> El {
                                         .color(FG),
                                 )
                                 .child(
-                                    text("Software Update").font(type_small()).color(fg_muted()),
+                                    text("Software Update")
+                                        .font(type_label())
+                                        .color(fg_secondary()),
                                 ),
                         ),
                 )
@@ -377,7 +379,7 @@ fn update_sheet_dialog(state: &AppState) -> El {
                     IconBtn::quiet(
                         "update-sheet-close",
                         "Close update dialog",
-                        icon_close(14.0, fg_muted()),
+                        icon_close(14.0, fg_secondary()),
                     )
                     .compact()
                     .on_press(|s: &mut AppState| {

@@ -1,11 +1,11 @@
 use crate::settings::jellyfin_connect_card;
+use crate::shell::card;
 use crate::state::{AppState, OnboardingStep, Route};
 use exo_kit::{
-    BG, BadgeTone, Btn, ExoScrollBar, FG, ListRow, PRIMARY_FG, RADIUS_PILL, RADIUS_SHEET,
-    amoled_card, card_border, controls, divider, exo_cinema_app_icon, fg_faint, fg_muted, good,
-    icon_back, icon_check, icon_film, icon_play, icon_server, icon_sparkles, list_card,
-    progress_bar_fill, status_badge, type_body, type_control, type_first_run, type_label,
-    type_mono, type_section, type_small, type_title,
+    BG, Btn, ExoScrollBar, FG, ListRow, PRIMARY_FG, RADIUS_PILL, RADIUS_RAISED, Tone, control_fill,
+    controls, divider, exo_cinema_app_icon, fg_secondary, fg_tertiary, good, icon_back, icon_check,
+    icon_film, icon_play, icon_server, icon_sparkles, list_section, progress_bar_fill, status_text,
+    type_body, type_control, type_display, type_label, type_mono, type_section, type_title,
 };
 use rune::{Align, Cx, El, ScrollSpec, col, el, row, text};
 use std::time::Duration;
@@ -75,26 +75,25 @@ fn step_indicator(current: OnboardingStep) -> El {
                     } else if active {
                         FG
                     } else {
-                        BG
+                        control_fill()
                     })
-                    .border(1.0, if active || done { FG } else { card_border() })
                     .child(if done {
                         icon_check(12.0, PRIMARY_FG)
                     } else {
                         text(format!("{}", i + 1))
                             .font(type_label())
-                            .color(if active { PRIMARY_FG } else { fg_muted() })
+                            .color(if active { PRIMARY_FG } else { fg_secondary() })
                     });
                 row()
                     .gap(8.0)
                     .center_y()
                     .child(dot)
-                    .child(text(label).font(type_small()).color(if active {
+                    .child(text(label).font(type_label()).color(if active {
                         FG
                     } else if done {
-                        fg_muted()
+                        fg_secondary()
                     } else {
-                        fg_faint()
+                        fg_tertiary()
                     }))
             }));
 
@@ -107,7 +106,7 @@ fn step_indicator(current: OnboardingStep) -> El {
 }
 
 fn welcome_step(state: &AppState) -> El {
-    let highlights = list_card(
+    let highlights = list_section(
         None,
         None,
         vec![
@@ -145,7 +144,7 @@ fn welcome_step(state: &AppState) -> El {
                 .gap(6.0)
                 .child(
                     text("Welcome to Exo Cinema")
-                        .font(type_first_run())
+                        .font(type_display())
                         .color(FG)
                         .align(Align::Center),
                 )
@@ -155,7 +154,7 @@ fn welcome_step(state: &AppState) -> El {
                         state.app_info.version
                     ))
                     .font(type_body())
-                    .color(fg_muted())
+                    .color(fg_secondary())
                     .align(Align::Center),
                 ),
         )
@@ -164,9 +163,9 @@ fn welcome_step(state: &AppState) -> El {
 
 fn server_step(state: &AppState) -> El {
     let body = if let Some(ref jf) = state.jellyfin {
-        list_card(
+        list_section(
             Some("Jellyfin Connected"),
-            Some(status_badge("Ready".into(), BadgeTone::Good)),
+            Some(status_text("Ready".into(), Tone::Good)),
             vec![
                 ListRow::new(jf.server_name.clone())
                     .detail(Some(jf.server.clone()))
@@ -190,7 +189,7 @@ fn server_step(state: &AppState) -> El {
                 .child(
                     text("Exo Cinema streams directly from your Jellyfin server with full hardware playback.")
                         .font(type_body())
-                        .color(fg_muted())
+                        .color(fg_secondary())
                         .wrap(),
                 ),
         )
@@ -213,7 +212,6 @@ fn done_step(state: &AppState) -> El {
                 .radius(RADIUS_PILL)
                 .center()
                 .fill(good().alpha(0.16))
-                .border(1.0, good().alpha(0.45))
                 .child(icon_check(26.0, good())),
         )
         .child(
@@ -224,16 +222,16 @@ fn done_step(state: &AppState) -> El {
                 .child(
                     text("Everything is configured for native 4K HDR playback.")
                         .font(type_body())
-                        .color(fg_muted()),
+                        .color(fg_secondary()),
                 ),
         )
-        .child(list_card(
+        .child(list_section(
             Some("Setup Summary"),
             None,
             vec![
                 ListRow::new("Jellyfin Server")
-                    .icon(icon_server(15.0, fg_muted()))
-                    .control(text(server_val).font(type_small()).color(FG))
+                    .icon(icon_server(15.0, fg_secondary()))
+                    .control(text(server_val).font(type_label()).color(FG))
                     .build(),
             ],
         ))
@@ -265,22 +263,22 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
             },
         ));
     }
-    right_actions.push(
-        Btn::primary("onboarding-continue", primary_label).on_press(move |s: &mut AppState| {
+    right_actions.push(Btn::primary("onboarding-continue", primary_label).on_press(
+        move |s: &mut AppState| {
             if let Some(next) = next_step(step) {
                 s.onboarding.step = next;
             } else {
                 finish_onboarding(s);
             }
-        }),
-    );
+        },
+    ));
 
     let footer = row()
         .w_full()
         .justify_between()
         .center_y()
         .child(el().children(prev_step(step).map(|prev| {
-            Btn::secondary("onboarding-back", "Back")
+            Btn::quiet("onboarding-back", "Back")
                 .icon(icon_back(13.0, FG))
                 .on_press(move |s: &mut AppState| {
                     s.onboarding.step = prev;
@@ -288,7 +286,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         })))
         .child(controls(right_actions));
 
-    let card = amoled_card(RADIUS_SHEET)
+    let card = card(RADIUS_RAISED)
         .key("onboarding-card")
         .w_full()
         .max_w(600.0)
@@ -315,7 +313,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                     stick_bottom: false,
                 })
                 .child(card)
-                .amoled_scroll_bar(),
+                .exo_scroll_bar(),
         )
 }
 

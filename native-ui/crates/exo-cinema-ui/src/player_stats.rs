@@ -1,11 +1,8 @@
-use crate::player::{
-    GlassSurfaceKind, clear_glass_slot, player_surface_border, player_surface_fill,
-    report_glass_slot,
-};
+use crate::player::{GlassSurfaceKind, clear_glass_slot, player_surface_fill, report_glass_slot};
 use crate::state::AppState;
 use exo_kit::{
-    BadgeTone, FG, IconBtn, RADIUS_PANEL, divider, fg_faint, fg_muted, icon_close, status_badge,
-    type_label, type_mono, type_section, type_small, warn,
+    FG, IconBtn, RADIUS_RAISED, Tone, divider, fg_secondary, fg_tertiary, icon_close, status_text,
+    type_label, type_mono, type_section, warn,
 };
 use rune::{Cx, El, col, el, row, text};
 
@@ -29,7 +26,12 @@ fn reading_row(label: &'static str, value: String) -> El {
         .gap(12.0)
         .justify_between()
         .center_y()
-        .child(text(label).font(type_label()).color(fg_faint()).min_w(94.0))
+        .child(
+            text(label)
+                .font(type_label())
+                .color(fg_tertiary())
+                .min_w(94.0),
+        )
         .child(
             text(value)
                 .font(type_mono())
@@ -131,21 +133,21 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
 
     let mut badges = row().w_full().gap(6.0).flex_wrap().center_y();
     badges = badges.child(if state.player.hdr {
-        status_badge("HDR10 / PQ".into(), BadgeTone::Good)
+        status_text("HDR10 / PQ".into(), Tone::Good)
     } else {
-        status_badge("SDR".into(), BadgeTone::Neutral)
+        status_text("SDR".into(), Tone::Neutral)
     });
     if state.player.rtx_vsr {
-        badges = badges.child(status_badge("RTX VSR Active".into(), BadgeTone::Good));
+        badges = badges.child(status_text("RTX VSR Active".into(), Tone::Good));
     }
     if state.player.rtx_hdr {
-        badges = badges.child(status_badge("RTX Video HDR".into(), BadgeTone::Good));
+        badges = badges.child(status_text("RTX Video HDR".into(), Tone::Good));
     }
     if state.player.anime {
-        badges = badges.child(status_badge("ArtCNN".into(), BadgeTone::Good));
+        badges = badges.child(status_text("ArtCNN".into(), Tone::Good));
     }
     if stats.video_glass_ok {
-        badges = badges.child(status_badge("GPU Glass".into(), BadgeTone::Neutral));
+        badges = badges.child(status_text("GPU Glass".into(), Tone::Neutral));
     }
 
     let mut rows = col()
@@ -169,14 +171,13 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
     let mut panel = col()
         .key("player-stats-panel")
         .w(376.0)
-        .radius(RADIUS_PANEL)
+        .radius(RADIUS_RAISED)
         .continuous_corners()
-        .clip_rounded(RADIUS_PANEL)
+        .clip_rounded(RADIUS_RAISED)
         .fill(player_surface_fill(state, GlassSurfaceKind::Panel))
-        .border(1.0, player_surface_border(state, GlassSurfaceKind::Panel))
         .hit()
         .on_layout_tx(|s: &mut AppState, rect, tx| {
-            report_glass_slot(s, "stats", GlassSurfaceKind::Panel, rect, RADIUS_PANEL);
+            report_glass_slot(s, "stats", GlassSurfaceKind::Panel, rect, RADIUS_RAISED);
             tx.live_only();
         })
         .child(
@@ -191,7 +192,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                     IconBtn::quiet(
                         "player-stats-close",
                         "Close playback readings",
-                        icon_close(14.0, fg_muted()),
+                        icon_close(14.0, fg_secondary()),
                     )
                     .compact()
                     .on_press(|s: &mut AppState| {
@@ -215,7 +216,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         panel = panel.child(
             el().w_full().px(16.0).pb(12.0).child(
                 text("Slow link detected · buffering ahead")
-                    .font(type_small())
+                    .font(type_label())
                     .color(warn()),
             ),
         );

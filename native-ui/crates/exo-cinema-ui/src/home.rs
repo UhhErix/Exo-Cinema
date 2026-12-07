@@ -8,11 +8,10 @@ use crate::shell::{
 use crate::state::{AppState, Route};
 use cinema_rpc::{CatalogCard, WatchEntry};
 use exo_kit::{
-    BG, Btn, EmptyTone, ExoScrollBar, FG, PAGE_GUTTER, PRIMARY_FG, RADIUS_PILL, accent,
-    empty_state, exo_play_button, fg_muted, fg_secondary, hairline, hex, icon_bookmark,
-    icon_bookmark_filled, icon_chevron_right, icon_info, icon_play, icon_star_filled,
-    page_scroll_fade, progress_bar_fill, type_display, type_label, type_mono, type_read,
-    type_small, type_title, warn,
+    BG, Btn, EmptyTone, ExoScrollBar, FG, PAGE_X, PRIMARY_FG, RADIUS_PILL, empty_state,
+    fg_secondary, hex, icon_bookmark, icon_bookmark_filled, icon_chevron_right, icon_info,
+    icon_play, icon_star_filled, page_scroll_fade, primary_button, progress_bar_fill, type_display,
+    type_label, type_mono, type_read, type_title, warn,
 };
 use rune::{Cx, El, ScrollSpec, SurfaceFit, col, el, row, text};
 
@@ -39,7 +38,7 @@ struct HeroContent {
 
 pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     let scale = cx.env().scale;
-    let window_width = cx.window_size().0;
+    let window_width = state.window_width;
     let watch = effective_watch(state);
     let rows = effective_rows(state);
     let hero_model = pick_hero(state, &watch.continue_watching, &rows);
@@ -165,7 +164,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                 "Your library is quiet",
                 "Add movies or shows to your Jellyfin server and they will appear here.",
                 vec![
-                    Btn::secondary("home-empty-movies", "Browse Movies")
+                    Btn::quiet("home-empty-movies", "Browse Movies")
                         .on_press(|s: &mut AppState| s.navigate(Route::Movies)),
                 ],
             )
@@ -178,7 +177,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             actions,
         )));
     } else {
-        content = content.child(col().w_full().px(PAGE_GUTTER).gap(28.0).children(shelves));
+        content = content.child(col().w_full().px(PAGE_X).gap(28.0).children(shelves));
     }
 
     col()
@@ -192,7 +191,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         })
         .scroll_fade(page_scroll_fade())
         .child(content)
-        .amoled_page_scroll_bar()
+        .exo_page_scroll_bar()
 }
 
 fn pick_hero(
@@ -344,31 +343,31 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32, window_width: f3
 
     let mut meta_items: Vec<El> = Vec::new();
     if let Some(ref y) = hero.year {
-        meta_items.push(text(y.clone()).font(type_small()).color(fg_secondary()));
+        meta_items.push(text(y.clone()).font(type_label()).color(fg_secondary()));
     }
     if let Some(ref rt) = hero.runtime {
         if !meta_items.is_empty() {
-            meta_items.push(text("·").font(type_small()).color(fg_muted()));
+            meta_items.push(text("·").font(type_label()).color(fg_secondary()));
         }
         meta_items.push(text(rt.clone()).font(type_mono()).color(fg_secondary()));
     }
     if let Some(ref rating) = hero.rating {
         if !meta_items.is_empty() {
-            meta_items.push(text("·").font(type_small()).color(fg_muted()));
+            meta_items.push(text("·").font(type_label()).color(fg_secondary()));
         }
         meta_items.push(
             row()
                 .gap(4.0)
                 .center_y()
                 .child(icon_star_filled(12.0, warn()))
-                .child(text(rating.clone()).font(type_small()).color(FG)),
+                .child(text(rating.clone()).font(type_label()).color(FG)),
         );
     }
     for g in hero.genres.iter().take(3) {
         if !meta_items.is_empty() {
-            meta_items.push(text("·").font(type_small()).color(fg_muted()));
+            meta_items.push(text("·").font(type_label()).color(fg_secondary()));
         }
-        meta_items.push(text(g.clone()).font(type_small()).color(fg_muted()));
+        meta_items.push(text(g.clone()).font(type_label()).color(fg_secondary()));
     }
 
     let play_id = hero.play_id.clone();
@@ -383,12 +382,12 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32, window_width: f3
     let fav_poster = hero.poster.clone();
     let fav_next = !hero.saved;
 
-    let mut kicker_row = row().gap(10.0).center_y().child(hero_badge_pill(
-        hero.kicker,
-        if hero.resuming { accent() } else { FG },
-    ));
+    let mut kicker_row = row()
+        .gap(10.0)
+        .center_y()
+        .child(hero_badge_pill(hero.kicker, FG));
     if let Some(ref sub) = hero.subtitle_line {
-        kicker_row = kicker_row.child(text(sub.clone()).font(type_small()).color(fg_secondary()));
+        kicker_row = kicker_row.child(text(sub.clone()).font(type_label()).color(fg_secondary()));
     }
 
     let mut body = col()
@@ -433,7 +432,7 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32, window_width: f3
                 .child(
                     text(format!("{}%", (frac * 100.0).round() as i32))
                         .font(type_label())
-                        .color(fg_muted()),
+                        .color(fg_secondary()),
                 ),
         );
     }
@@ -444,7 +443,7 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32, window_width: f3
         .center_y()
         .flex_wrap()
         .child(
-            exo_play_button(
+            primary_button(
                 "hero-play",
                 if resuming { "Resume" } else { "Play" },
                 Some(icon_play(15.0, PRIMARY_FG)),
@@ -476,7 +475,7 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32, window_width: f3
                     "Watchlist"
                 },
                 if hero.saved {
-                    icon_bookmark_filled(15.0, accent())
+                    icon_bookmark_filled(15.0, FG)
                 } else {
                     icon_bookmark(15.0, FG)
                 },
@@ -522,9 +521,9 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32, window_width: f3
         .child(
             row()
                 .pin(
-                    Some(PAGE_GUTTER + 8.0),
+                    Some(PAGE_X + 8.0),
                     Some(28.0),
-                    Some(PAGE_GUTTER + 8.0),
+                    Some(PAGE_X + 8.0),
                     Some(28.0),
                 )
                 .items_end()
@@ -546,8 +545,11 @@ fn shelf_header(title: &str, count: usize, action: Option<(&'static str, Route)>
                 .radius(RADIUS_PILL)
                 .center()
                 .fill(BG)
-                .border(1.0, hairline())
-                .child(text(count.to_string()).font(type_label()).color(fg_muted())),
+                .child(
+                    text(count.to_string())
+                        .font(type_label())
+                        .color(fg_secondary()),
+                ),
         );
     left = left.grow(1.0).min_w(0.0);
 
@@ -562,7 +564,7 @@ fn shelf_header(title: &str, count: usize, action: Option<(&'static str, Route)>
         header = header.child(
             Btn::quiet(format!("shelf-act-{title}"), label)
                 .compact()
-                .icon(icon_chevron_right(13.0, fg_muted()))
+                .icon(icon_chevron_right(13.0, fg_secondary()))
                 .on_press(move |s: &mut AppState| s.navigate(route.clone())),
         );
     }
@@ -607,7 +609,7 @@ fn watch_shelf(
                 .scroll_x()
                 .scroll_edge_fade(24.0)
                 .children(cards)
-                .amoled_scroll_bar_horizontal(),
+                .exo_scroll_bar_horizontal(),
         )
 }
 
@@ -639,6 +641,6 @@ fn poster_shelf(
                 .scroll_x()
                 .scroll_edge_fade(24.0)
                 .children(cards)
-                .amoled_scroll_bar_horizontal(),
+                .exo_scroll_bar_horizontal(),
         )
 }

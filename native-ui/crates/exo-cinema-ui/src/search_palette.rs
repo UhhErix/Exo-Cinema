@@ -6,11 +6,11 @@ use crate::shell::{
 use crate::state::AppState;
 use cinema_rpc::CatalogCard;
 use exo_kit::{
-    BG, ExoScrollBar, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn, RADIUS_PANEL, RADIUS_PILL,
-    RADIUS_SMALL, SPRING_BASE, SPRING_QUICK, bad, border_elevated, divider, fg_faint, fg_muted,
+    BG, ExoScrollBar, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn, MOTION_IN, MOTION_OUT,
+    RADIUS_PILL, RADIUS_RAISED, RADIUS_SMALL, bad, divider, fg_secondary, fg_tertiary,
     focus_ring_color, hover_fill, icon_chevron_right, icon_close, icon_search, icon_star_filled,
     pressed_fill, scrim_fill, selected_fill, spinner, type_body, type_control, type_label,
-    type_mono, type_small, warn,
+    type_mono, warn,
 };
 use rune::{Cursor, Cx, El, Key, ScrollSpec, TextStyle, col, el, row, text};
 use std::sync::Arc;
@@ -47,7 +47,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         state.search.query.clone()
     };
     let query_ink = if state.search.query.is_empty() {
-        fg_faint()
+        fg_tertiary()
     } else {
         FG
     };
@@ -126,7 +126,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         .px(16.0)
         .gap(12.0)
         .center_y()
-        .child(icon_search(18.0, fg_muted()))
+        .child(icon_search(18.0, fg_secondary()))
         .child(input);
 
     if searching {
@@ -136,7 +136,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             IconBtn::quiet(
                 "search-palette-clear",
                 "Clear search",
-                icon_close(13.0, fg_muted()),
+                icon_close(13.0, fg_secondary()),
             )
             .compact()
             .on_press(|s: &mut AppState| {
@@ -158,8 +158,8 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         if display_results.is_empty() {
             el().w_full().px(18.0).py(20.0).child(
                 text("No recent titles yet.")
-                    .font(type_small())
-                    .color(fg_muted()),
+                    .font(type_label())
+                    .color(fg_secondary()),
             )
         } else {
             let rows: Vec<El> = display_results
@@ -178,7 +178,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                     stick_bottom: false,
                 })
                 .child(col().w_full().padding(8.0).gap(4.0).children(rows))
-                .amoled_scroll_bar()
+                .exo_scroll_bar()
         }
     } else if results.is_empty() && !searching {
         col().w_full().px(18.0).py(28.0).gap(6.0).center().child(
@@ -203,7 +203,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                 stick_bottom: false,
             })
             .child(col().w_full().padding(8.0).gap(4.0).children(rows))
-            .amoled_scroll_bar()
+            .exo_scroll_bar()
     };
 
     let footer_count = if state.search.query.trim().is_empty() {
@@ -228,7 +228,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                 .child(key_hint("↵", "Open"))
                 .child(key_hint("Esc", "Close")),
         )
-        .child(text(footer_count).font(type_label()).color(fg_faint()));
+        .child(text(footer_count).font(type_label()).color(fg_tertiary()));
 
     let panel = col()
         .key("search-palette-panel")
@@ -236,11 +236,10 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         .label("Search library")
         .w(640.0)
         .max_w(640.0)
-        .radius(RADIUS_PANEL)
+        .radius(RADIUS_RAISED)
         .continuous_corners()
-        .clip_rounded(RADIUS_PANEL)
+        .clip_rounded(RADIUS_RAISED)
         .fill(BG)
-        .border(1.0, border_elevated())
         .hit()
         .cursor(Cursor::Default)
         .child(search_bar)
@@ -274,8 +273,8 @@ fn key_hint(keys: &'static str, label: &'static str) -> El {
     row()
         .gap(5.0)
         .center_y()
-        .child(text(keys).font(type_mono()).color(fg_muted()))
-        .child(text(label).font(type_label()).color(fg_faint()))
+        .child(text(keys).font(type_mono()).color(fg_secondary()))
+        .child(text(label).font(type_label()).color(fg_tertiary()))
 }
 
 fn result_row(
@@ -334,7 +333,7 @@ fn result_row(
     }
     trailing = trailing.child(icon_chevron_right(
         14.0,
-        if is_selected { FG } else { fg_faint() },
+        if is_selected { FG } else { fg_tertiary() },
     ));
 
     row()
@@ -352,7 +351,7 @@ fn result_row(
         .fill(if is_selected { selected_fill() } else { BG })
         .hover(hover_fill())
         .press(pressed_fill())
-        .hover_motion(SPRING_QUICK, SPRING_BASE)
+        .hover_motion(MOTION_OUT, MOTION_IN)
         .hit()
         .focusable(true)
         .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
@@ -375,8 +374,8 @@ fn result_row(
                 )
                 .child(
                     text(meta.join(" · "))
-                        .font(type_small())
-                        .color(fg_muted())
+                        .font(type_label())
+                        .color(fg_secondary())
                         .w_full()
                         .truncate(),
                 ),

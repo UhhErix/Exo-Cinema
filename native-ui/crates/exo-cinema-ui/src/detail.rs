@@ -7,21 +7,20 @@ use crate::shell::{
 use crate::state::AppState;
 use cinema_rpc::{EpisodeItem, MediaVersion, TitleDetail};
 use exo_kit::{
-    BG, BadgeTone, Btn, Chip, EmptyTone, ExoScrollBar, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH,
-    IconBtn, PAGE_GUTTER, PRIMARY_FG, RADIUS_CARD, RADIUS_PANEL, RADIUS_PILL, RADIUS_SMALL,
-    SPRING_BASE, SPRING_QUICK, accent, border_elevated, card_border, chip_row, divider,
-    empty_state, fg_faint, fg_muted, fg_secondary, focus_ring_color, good, hairline, hex,
-    hover_fill, icon_back, icon_bookmark, icon_bookmark_filled, icon_check, icon_chevron_down,
-    icon_chevron_up, icon_play, icon_star_filled, page_scroll_fade, pressed_fill,
-    progress_bar_fill, spinner, status_badge, type_body, type_control, type_display, type_label,
-    type_mono, type_read, type_section, type_small, type_title, warn,
+    BG, Btn, Chip, EmptyTone, ExoScrollBar, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn,
+    MOTION_IN, MOTION_OUT, PAGE_X, PRIMARY_FG, RADIUS_FLOAT, RADIUS_PILL, RADIUS_RAISED,
+    RADIUS_SMALL, Tone, chip_row, divider, empty_state, fg_secondary, fg_tertiary,
+    focus_ring_color, good, hex, hover_fill, icon_back, icon_bookmark, icon_bookmark_filled,
+    icon_check, icon_chevron_down, icon_chevron_up, icon_play, icon_star_filled, page_scroll_fade,
+    pressed_fill, progress_bar_fill, spinner, status_text, type_body, type_control, type_display,
+    type_label, type_mono, type_read, type_section, type_title, warn,
 };
 use rune::{Cursor, Cx, El, ScrollSpec, SurfaceFit, col, el, row, text};
 use std::collections::BTreeSet;
 
 pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
     let scale = cx.env().scale;
-    let window_width = cx.window_size().0;
+    let window_width = state.window_width;
     let (detail_opt, loading) = effective_detail(state, id);
 
     let Some(detail) = detail_opt else {
@@ -35,7 +34,7 @@ pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
                 .child(
                     text("Loading title details...")
                         .font(type_body())
-                        .color(fg_muted()),
+                        .color(fg_secondary()),
                 )
         } else {
             el().w_full().pt(96.0).child(empty_state(
@@ -44,7 +43,7 @@ pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
                 None,
                 EmptyTone::Neutral,
                 vec![
-                    Btn::secondary("detail-empty-back", "Go back")
+                    Btn::quiet("detail-empty-back", "Go back")
                         .icon(icon_back(14.0, FG))
                         .on_press(|s: &mut AppState| {
                             s.go_back();
@@ -106,7 +105,7 @@ pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
             detail.name.clone()
         };
         let show_id = is_series.then(|| detail.id.clone());
-        content = content.child(el().w_full().px(PAGE_GUTTER + 8.0).child(versions_panel(
+        content = content.child(el().w_full().px(PAGE_X + 8.0).child(versions_panel(
             &versions,
             target_play_id,
             target_title,
@@ -123,7 +122,7 @@ pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
         content = content.child(
             col()
                 .w_full()
-                .px(PAGE_GUTTER + 8.0)
+                .px(PAGE_X + 8.0)
                 .gap(16.0)
                 .child(seasons_header(
                     &seasons,
@@ -145,7 +144,7 @@ pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
         })
         .scroll_fade(page_scroll_fade())
         .child(content)
-        .amoled_page_scroll_bar()
+        .exo_page_scroll_bar()
 }
 
 fn collect_seasons(videos: &[EpisodeItem]) -> Vec<i32> {
@@ -281,7 +280,7 @@ fn detail_hero(
         &detail.kind,
         180.0,
         270.0,
-        RADIUS_CARD,
+        RADIUS_FLOAT,
         poster_img,
     );
 
@@ -289,24 +288,24 @@ fn detail_hero(
     if let Some(ref year) = detail.year
         && !year.is_empty()
     {
-        meta_parts.push(text(year.clone()).font(type_small()).color(fg_secondary()));
+        meta_parts.push(text(year.clone()).font(type_label()).color(fg_secondary()));
     }
     let season_count = seasons.iter().filter(|&&s| s > 0).count();
     if is_series && season_count > 0 {
         if !meta_parts.is_empty() {
-            meta_parts.push(text("·").font(type_small()).color(fg_muted()));
+            meta_parts.push(text("·").font(type_label()).color(fg_secondary()));
         }
         let s_lbl = if season_count == 1 {
             "1 season".to_string()
         } else {
             format!("{season_count} seasons")
         };
-        meta_parts.push(text(s_lbl).font(type_small()).color(fg_secondary()));
+        meta_parts.push(text(s_lbl).font(type_label()).color(fg_secondary()));
     } else if let Some(ref rt) = detail.runtime
         && !rt.is_empty()
     {
         if !meta_parts.is_empty() {
-            meta_parts.push(text("·").font(type_small()).color(fg_muted()));
+            meta_parts.push(text("·").font(type_label()).color(fg_secondary()));
         }
         meta_parts.push(text(rt.clone()).font(type_mono()).color(fg_secondary()));
     }
@@ -314,14 +313,14 @@ fn detail_hero(
         && !rating.is_empty()
     {
         if !meta_parts.is_empty() {
-            meta_parts.push(text("·").font(type_small()).color(fg_muted()));
+            meta_parts.push(text("·").font(type_label()).color(fg_secondary()));
         }
         meta_parts.push(
             row()
                 .gap(4.0)
                 .center_y()
                 .child(icon_star_filled(12.0, warn()))
-                .child(text(rating.clone()).font(type_small()).color(FG)),
+                .child(text(rating.clone()).font(type_label()).color(FG)),
         );
     }
 
@@ -331,7 +330,7 @@ fn detail_hero(
             && detail.videos.iter().all(|ep| ep.watched_at.is_some()));
 
     if watched {
-        meta_parts.push(status_badge("Watched".into(), BadgeTone::Good));
+        meta_parts.push(status_text("Watched".into(), Tone::Good));
     }
 
     let genre_pills: Vec<El> = detail
@@ -343,7 +342,6 @@ fn detail_hero(
                 .radius(RADIUS_PILL)
                 .center()
                 .fill(BG.alpha(0.55))
-                .border(1.0, hairline())
                 .child(text(g.clone()).font(type_label()).color(fg_secondary()))
         })
         .collect();
@@ -408,8 +406,8 @@ fn detail_hero(
         .fill(FG)
         .hover(exo_kit::primary_hover_fill())
         .press(exo_kit::primary_press_fill())
-        .hover_motion(SPRING_QUICK, SPRING_BASE)
-        .motion(SPRING_QUICK)
+        .hover_motion(MOTION_OUT, MOTION_IN)
+        .motion(MOTION_OUT)
         .on_press(move |s: &mut AppState| {
             play_item(
                 s,
@@ -446,7 +444,7 @@ fn detail_hero(
             "Watchlist"
         },
         if detail.saved {
-            icon_bookmark_filled(14.0, accent())
+            icon_bookmark_filled(14.0, FG)
         } else {
             icon_bookmark(14.0, FG)
         },
@@ -544,7 +542,7 @@ fn detail_hero(
                     .w(340.0)
                     .gap(6.0)
                     .child(progress_bar_fill(frac))
-                    .child(text(progress_note).font(type_small()).color(fg_muted())),
+                    .child(text(progress_note).font(type_label()).color(fg_secondary())),
             );
         }
     }
@@ -562,7 +560,7 @@ fn detail_hero(
         .child(
             col()
                 .w_full()
-                .px(PAGE_GUTTER + 8.0)
+                .px(PAGE_X + 8.0)
                 .pt(20.0)
                 .pb(28.0)
                 .gap(20.0)
@@ -616,11 +614,10 @@ fn versions_panel(
     let mut card = col()
         .key("detail-versions-panel")
         .w_full()
-        .radius(RADIUS_PANEL)
+        .radius(RADIUS_RAISED)
         .continuous_corners()
-        .clip_rounded(RADIUS_PANEL)
+        .clip_rounded(RADIUS_RAISED)
         .fill(BG)
-        .border(1.0, border_elevated())
         .child(
             row()
                 .w_full()
@@ -631,8 +628,8 @@ fn versions_panel(
                 .child(text("Choose version").font(type_section()).color(FG))
                 .child(
                     text(format!("{} available", versions.len()))
-                        .font(type_small())
-                        .color(fg_muted()),
+                        .font(type_label())
+                        .color(fg_secondary()),
                 ),
         )
         .child(divider());
@@ -704,7 +701,7 @@ fn versions_panel(
                 .fill(BG)
                 .hover(hover_fill())
                 .press(pressed_fill())
-                .hover_motion(SPRING_QUICK, SPRING_BASE)
+                .hover_motion(MOTION_OUT, MOTION_IN)
                 .hit()
                 .focusable(true)
                 .cursor(Cursor::Pointer)
@@ -728,14 +725,12 @@ fn versions_panel(
                                 .gap(8.0)
                                 .center_y()
                                 .child(text(name).font(type_control()).color(FG).truncate())
-                                .children(
-                                    v.best.then(|| status_badge("Best".into(), BadgeTone::Good)),
-                                ),
+                                .children(v.best.then(|| status_text("Best".into(), Tone::Good))),
                         )
                         .child(
                             text(specs.join(" · "))
                                 .font(type_mono())
-                                .color(fg_muted())
+                                .color(fg_secondary())
                                 .truncate(),
                         ),
                 )
@@ -743,8 +738,8 @@ fn versions_panel(
                     row()
                         .gap(6.0)
                         .center_y()
-                        .child(icon_play(13.0, fg_muted()))
-                        .child(text("Play").font(type_small()).color(fg_muted())),
+                        .child(icon_play(13.0, fg_secondary()))
+                        .child(text("Play").font(type_label()).color(fg_secondary())),
                 ),
         );
     }
@@ -791,8 +786,7 @@ fn seasons_header(seasons: &[i32], active_season: i32, episode_count: usize) -> 
                         .radius(RADIUS_PILL)
                         .center()
                         .fill(BG)
-                        .border(1.0, hairline())
-                        .child(text(ep_count_text).font(type_label()).color(fg_muted())),
+                        .child(text(ep_count_text).font(type_label()).color(fg_secondary())),
                 ),
         )
         .child(tabs)
@@ -808,7 +802,7 @@ fn episodes_list(
         return el().w_full().py(32.0).child(
             text("No episodes available for this season.")
                 .font(type_body())
-                .color(fg_muted()),
+                .color(fg_secondary()),
         );
     }
 
@@ -850,7 +844,6 @@ fn episode_card(
             .center_y()
             .radius(RADIUS_PILL)
             .fill(BG.alpha(0.84))
-            .border(1.0, hairline())
             .child(text(format!("E{}", ep.episode)).font(type_mono()).color(FG)),
     );
 
@@ -871,20 +864,24 @@ fn episode_card(
                 .gap(5.0)
                 .center_y()
                 .child(icon_check(12.0, good()))
-                .child(text("Watched").font(type_small()).color(good())),
+                .child(text("Watched").font(type_label()).color(good())),
         )
     } else if let Some(ref pos) = ep.position
         && let Some(left) = format_remaining_ms(pos)
     {
         Some(
             text(format!("{} watched · {left}", format_elapsed_ms(pos.ms)))
-                .font(type_small())
-                .color(accent()),
+                .font(type_label())
+                .color(FG),
         )
     } else if let Some(ref released) = ep.released
         && !released.is_empty()
     {
-        Some(text(released.clone()).font(type_small()).color(fg_faint()))
+        Some(
+            text(released.clone())
+                .font(type_label())
+                .color(fg_tertiary()),
+        )
     } else {
         None
     };
@@ -911,7 +908,7 @@ fn episode_card(
                     .color(FG)
                     .truncate(),
             )
-            .child(text(code).font(type_mono()).color(fg_faint())),
+            .child(text(code).font(type_mono()).color(fg_tertiary())),
     );
 
     if let Some(ref ov) = ep.overview
@@ -920,7 +917,7 @@ fn episode_card(
         text_col = text_col.child(
             text(ov.clone())
                 .font(type_body())
-                .color(fg_muted())
+                .color(fg_secondary())
                 .w_full()
                 .max_lines(2)
                 .wrap(),
@@ -939,20 +936,19 @@ fn episode_card(
         .padding(12.0)
         .gap(16.0)
         .center_y()
-        .radius(RADIUS_CARD)
+        .radius(RADIUS_FLOAT)
         .continuous_corners()
         .fill(BG)
-        .border(1.0, card_border())
         .hover(hover_fill())
         .press(pressed_fill())
-        .hover_motion(SPRING_QUICK, SPRING_BASE)
+        .hover_motion(MOTION_OUT, MOTION_IN)
         .hit()
         .focusable(true)
         .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
         .cursor(Cursor::Pointer)
         .press_on_down()
         .press_scale(0.992)
-        .motion(SPRING_QUICK)
+        .motion(MOTION_OUT)
         .on_press(move |s: &mut AppState| {
             play_item(
                 s,
@@ -971,7 +967,7 @@ fn episode_card(
                 .center_y()
                 .hover_alone()
                 .child(
-                    IconBtn::secondary(
+                    IconBtn::quiet(
                         format!("detail-ep-play-{idx}"),
                         "Play episode",
                         icon_play(14.0, FG),
@@ -996,7 +992,7 @@ fn episode_card(
                         } else {
                             "Mark watched"
                         },
-                        icon_check(15.0, if is_watched { good() } else { fg_muted() }),
+                        icon_check(15.0, if is_watched { good() } else { fg_secondary() }),
                     )
                     .checked(is_watched)
                     .size_px(36.0)
