@@ -299,6 +299,16 @@ pub fn watch() -> WatchData {
                 None,
                 Some((120_000, 6_900_000)),
             ),
+            entry(
+                "jf:movie-12",
+                "Field Notes from the Ice",
+                "movie",
+                None,
+                None,
+                None,
+                None,
+                Some((1_800_000, 5_400_000)),
+            ),
         ],
         next_up: vec![
             entry(
@@ -507,6 +517,7 @@ fn episode(
             (number % 9) + 1,
             (number * 3) % 28 + 1
         )),
+        runtime: Some(format!("{} min", 41 + number)),
         watched_at: watched.then_some(1_764_300_000_000 + i64::from(number) * 86_400_000),
         position: position.map(|(ms, runtime)| WatchPosition {
             ms,

@@ -390,6 +390,8 @@ pub struct EpisodeItem {
     #[serde(default)]
     pub released: Option<String>,
     #[serde(default)]
+    pub runtime: Option<String>,
+    #[serde(default)]
     pub watched_at: Option<i64>,
     #[serde(default)]
     pub position: Option<WatchPosition>,

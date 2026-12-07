@@ -1,5 +1,5 @@
 use crate::image_cache::ArtRoom;
-use crate::shared_art::{art_layer, framed};
+use crate::shared_art::{art_layer, art_piece, framed, title_placeholder};
 use crate::shared_layout::rail;
 use crate::shared_layout::{
     HIT_MIN, READ_MAX, SECTION_HEAD_GAP, cast_w, episode_cols, poster_w, section_head, wide_w,
@@ -88,7 +88,7 @@ pub fn card_meta(card: &CatalogCard) -> Option<String> {
 
 pub fn poster_tile(state: &AppState, card: &CatalogCard, key: String, w: f32) -> El {
     let h = (w * 1.5).round();
-    let art = art_layer(
+    let piece = art_piece(
         state,
         card.poster.as_deref(),
         ArtRoom::Browse,
@@ -98,6 +98,11 @@ pub fn poster_tile(state: &AppState, card: &CatalogCard, key: String, w: f32) ->
         w,
         h,
     );
+    let art = if piece.blank {
+        title_placeholder(&card.name, w, RADIUS_COVER, 3)
+    } else {
+        piece.layer
+    };
     let cover = CoverTile::new(format!("{key}-cover"), card.name.clone(), art)
         .width(w)
         .ratio(h / w)
@@ -144,7 +149,7 @@ pub fn wide_tile(state: &AppState, entry: &WatchEntry, key: String, w: f32, airi
         .as_deref()
         .or(entry.background.as_deref())
         .or(entry.poster.as_deref());
-    let art = art_layer(
+    let piece = art_piece(
         state,
         art_url,
         ArtRoom::Browse,
@@ -154,6 +159,11 @@ pub fn wide_tile(state: &AppState, entry: &WatchEntry, key: String, w: f32, airi
         w,
         h,
     );
+    let art = if piece.blank {
+        title_placeholder(&entry.title, w, RADIUS_COVER, 2)
+    } else {
+        piece.layer
+    };
     let (show_name, ep_tail) = split_episode_title(&entry.title);
     let mut surface = el()
         .w(w)
@@ -383,8 +393,13 @@ pub fn episode_tile(
         w - 8.0
     };
     let still_h = (still_w * 9.0 / 16.0).round();
+    let title = ep
+        .name
+        .clone()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "Untitled episode".into());
     let still_url = ep.thumbnail.as_deref().or(show.background.as_deref());
-    let art = art_layer(
+    let piece = art_piece(
         state,
         still_url,
         ArtRoom::Detail,
@@ -394,6 +409,11 @@ pub fn episode_tile(
         still_w,
         still_h,
     );
+    let art = if piece.blank {
+        title_placeholder(&title, still_w, RADIUS_SMALL, 2)
+    } else {
+        piece.layer
+    };
     let mut still = framed(art, RADIUS_SMALL);
     still = still.child(
         row()
@@ -414,15 +434,18 @@ pub fn episode_tile(
             );
         }
     }
-    let title = ep
-        .name
-        .clone()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "Untitled episode".into());
     let code = episode_code(ep.season, ep.episode);
-    let mut facts: Vec<String> = Vec::new();
+    let runtime = ep.runtime.clone().filter(|s| !s.is_empty()).or_else(|| {
+        ep.position
+            .as_ref()
+            .and_then(|p| p.runtime)
+            .map(format_elapsed_ms)
+    });
+    let mut facts: Vec<String> = vec![code.clone()];
+    if let Some(rt) = runtime {
+        facts.push(rt);
+    }
     if let Some(ref pos) = ep.position {
-        facts.push(format!("{} watched", format_elapsed_ms(pos.ms)));
         if let Some(left) = format_remaining_ms(pos) {
             facts.push(left);
         }
@@ -433,6 +456,7 @@ pub fn episode_tile(
     {
         facts.push(released.clone());
     }
+    let meta = facts.join(" · ");
 
     let mut body = col()
         .grow(1.0)
@@ -443,12 +467,12 @@ pub fn episode_tile(
                 .font(type_control())
                 .color(FG)
                 .w_full()
-                .max_lines(if horizontal { 1 } else { 2 })
+                .max_lines(2)
                 .truncate()
                 .help(title.clone()),
         )
         .child(
-            text(format!("{code} · {}", facts.join(" · ")))
+            text(meta.clone())
                 .font(type_label())
                 .color(if ep.watched_at.is_some() && ep.position.is_none() {
                     good()
@@ -457,19 +481,18 @@ pub fn episode_tile(
                 })
                 .w_full()
                 .truncate()
-                .help(format!("{code} · {}", facts.join(" · "))),
+                .help(meta),
         );
     if let Some(ref overview) = ep.overview
         && !overview.is_empty()
     {
-        let lines = if horizontal { 2 } else { 3 };
         body = body.child(
             text(overview.clone())
                 .font(type_detail())
                 .color(fg_tertiary())
                 .w_full()
                 .max_w(READ_MAX)
-                .max_lines(lines)
+                .max_lines(2)
                 .wrap(),
         );
     }

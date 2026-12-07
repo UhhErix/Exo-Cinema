@@ -2,7 +2,7 @@ use crate::image_cache::ArtRoom;
 use crate::shell::resolve_art;
 use crate::state::AppState;
 use exo_kit::{BG, art_image, art_placeholder, hex};
-use rune::{El, el};
+use rune::{El, el, text};
 
 const GROUNDS: [u32; 10] = [
     0x16303a, 0x2a1d33, 0x3a2320, 0x1d2a20, 0x241f2e, 0x14323c, 0x33261a, 0x1b2430, 0x30202c,
@@ -78,6 +78,46 @@ pub fn synthetic(key: &str, radius: f32, w: f32, h: f32) -> El {
     layer
 }
 
+pub struct ArtPiece {
+    pub layer: El,
+    pub blank: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn art_piece(
+    state: &AppState,
+    url: Option<&str>,
+    room: ArtRoom,
+    max_dim: f32,
+    scale: f32,
+    radius: f32,
+    w: f32,
+    h: f32,
+) -> ArtPiece {
+    let Some(url) = url.map(str::trim).filter(|u| !u.is_empty()) else {
+        return ArtPiece {
+            layer: el().w_full().h_full().child(art_placeholder()),
+            blank: true,
+        };
+    };
+    if state.demo_art {
+        return ArtPiece {
+            layer: synthetic(url, radius, w, h),
+            blank: false,
+        };
+    }
+    match resolve_art(state, Some(url), room, max_dim, scale) {
+        Some(image) => ArtPiece {
+            layer: art_image(Some(image.pixels()), radius),
+            blank: false,
+        },
+        None => ArtPiece {
+            layer: el().w_full().h_full().child(art_placeholder()),
+            blank: true,
+        },
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn art_layer(
     state: &AppState,
@@ -89,16 +129,26 @@ pub fn art_layer(
     w: f32,
     h: f32,
 ) -> El {
-    let Some(url) = url.map(str::trim).filter(|u| !u.is_empty()) else {
-        return el().w_full().h_full().child(art_placeholder());
-    };
-    if state.demo_art {
-        return synthetic(url, radius, w, h);
-    }
-    match resolve_art(state, Some(url), room, max_dim, scale) {
-        Some(image) => art_image(Some(image.pixels()), radius),
-        None => el().w_full().h_full().child(art_placeholder()),
-    }
+    art_piece(state, url, room, max_dim, scale, radius, w, h).layer
+}
+
+pub fn title_placeholder(title: &str, w: f32, radius: f32, lines: usize) -> El {
+    el().w_full()
+        .h_full()
+        .radius(radius)
+        .clip_rounded(radius)
+        .fill(exo_kit::placeholder_fill())
+        .center()
+        .px((w * 0.09).clamp(8.0, 22.0))
+        .child(
+            text(title.to_string())
+                .font(exo_kit::type_control())
+                .color(exo_kit::fg_secondary())
+                .align(rune::Align::Center)
+                .w_full()
+                .max_lines(lines)
+                .wrap(),
+        )
 }
 
 pub fn framed(layer: El, radius: f32) -> El {

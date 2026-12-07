@@ -500,6 +500,7 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
                 ["overview"] = (string?)e["Overview"],
                 ["thumbnail"] = c.Image((string?)e["Id"], "Primary", (string?)e["ImageTags"]?["Primary"]) ?? background,
                 ["released"] = (string?)e["PremiereDate"],
+                ["runtime"] = Runtime(e),
                 ["watchedAt"] = PlayedAt(e["UserData"]),
                 ["position"] = PositionOf(e),
             })]);

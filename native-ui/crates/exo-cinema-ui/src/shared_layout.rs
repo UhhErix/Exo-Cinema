@@ -17,7 +17,8 @@ pub const HERO_COPY_MAX: f32 = 680.0;
 pub const SHEET_MAX_W: f32 = 1080.0;
 pub const SHEET_MAX_H: f32 = 720.0;
 pub const HIT_MIN: f32 = 28.0;
-pub const EPISODE_CARD_MAX: f32 = 620.0;
+pub const EPISODE_CARD_MAX: f32 = 360.0;
+pub const DOCK_SIDE: f32 = 20.0;
 
 pub fn gutter(w: f32) -> f32 {
     (w * 0.01875).clamp(24.0, 72.0)
@@ -39,7 +40,15 @@ pub fn poster_w(w: f32) -> f32 {
 }
 
 pub fn wide_w(w: f32) -> f32 {
-    (w * 0.185).clamp(220.0, 420.0)
+    (w * 0.15).clamp(230.0, 300.0)
+}
+
+pub fn dock_w(w: f32) -> f32 {
+    (w * 0.74).clamp(560.0, 1100.0)
+}
+
+pub fn dock_right(w: f32) -> f32 {
+    DOCK_SIDE + ((w - DOCK_SIDE * 2.0 - dock_w(w)) * 0.5).max(0.0)
 }
 
 pub fn cast_w(w: f32) -> f32 {
@@ -79,13 +88,15 @@ pub fn fitted_tile(avail: f32, min_w: f32, gap: f32, max_cols: usize) -> (usize,
 pub fn episode_cols(w: f32) -> usize {
     let avail = content_w(w);
     ((((avail + GRID_GAP_X) / (EPISODE_CARD_MAX + GRID_GAP_X)) - 1.0e-3).ceil() as usize)
-        .clamp(1, 8)
+        .clamp(1, 10)
 }
 
 pub fn episode_card_w(w: f32) -> f32 {
     let avail = content_w(w);
     let cols = episode_cols(w);
-    ((avail - (cols - 1) as f32 * GRID_GAP_X) / cols as f32).max(1.0)
+    ((avail - (cols - 1) as f32 * GRID_GAP_X) / cols as f32)
+        .floor()
+        .max(1.0)
 }
 
 pub fn top_bar_fit(w: f32) -> TopBarFit {
@@ -253,7 +264,7 @@ mod tests {
             let p = poster_w(w);
             assert!((132.0..=240.0).contains(&p), "poster {p} at {w}");
             let wide = wide_w(w);
-            assert!((220.0..=420.0).contains(&wide), "wide {wide} at {w}");
+            assert!((230.0..=300.0).contains(&wide), "wide {wide} at {w}");
         }
     }
 
@@ -316,6 +327,37 @@ mod tests {
     }
 
     #[test]
+    fn the_player_dock_follows_the_window_and_stops_at_its_bounds() {
+        for w in [640.0, 900.0, 1280.0, 1920.0, 2560.0, 3440.0, 3840.0] {
+            let dock = dock_w(w);
+            assert!(
+                (560.0..=1100.0).contains(&dock),
+                "dock {dock} at {w} is outside its bounds"
+            );
+            assert!(
+                dock <= w - DOCK_SIDE * 2.0 + 0.01,
+                "dock {dock} overflowed a {w} window"
+            );
+            assert!(
+                dock_right(w) >= DOCK_SIDE - 0.01,
+                "dock right {} at {w} left the window",
+                dock_right(w)
+            );
+            assert!(
+                dock_right(w) + dock <= w - DOCK_SIDE + 0.01,
+                "dock right {} plus {dock} at {w} runs past the dock row",
+                dock_right(w)
+            );
+        }
+        assert_eq!(dock_w(640.0), 560.0);
+        assert!((dock_w(1280.0) - 947.2).abs() < 0.1);
+        assert_eq!(dock_w(1920.0), 1100.0);
+        assert_eq!(dock_w(3840.0), 1100.0);
+        assert!(dock_right(1280.0) > 20.0);
+        assert_eq!(dock_right(640.0), 40.0);
+    }
+
+    #[test]
     fn episode_columns_grow_with_the_window() {
         let mut last = 0;
         let mut w = MIN_WINDOW_W;
@@ -328,12 +370,13 @@ mod tests {
                 each <= EPISODE_CARD_MAX + 1.0,
                 "episode card {each} wider than its max at {w}"
             );
-            assert!(each >= 280.0, "episode card {each} too narrow at {w}");
+            assert!(each >= 230.0, "episode card {each} too narrow at {w}");
             w += 40.0;
         }
-        assert_eq!(episode_cols(MIN_WINDOW_W), 1);
-        assert_eq!(episode_cols(1280.0), 2);
-        assert_eq!(episode_cols(1920.0), 3);
-        assert_eq!(episode_cols(3840.0), 6);
+        assert_eq!(episode_cols(MIN_WINDOW_W), 2);
+        assert_eq!(episode_cols(1280.0), 4);
+        assert_eq!(episode_cols(1920.0), 5);
+        assert_eq!(episode_cols(2560.0), 7);
+        assert_eq!(episode_cols(3840.0), 10);
     }
 }

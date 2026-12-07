@@ -156,18 +156,14 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         .scroll_fade(page_scroll_fade());
 
     page = page.child(
-        col()
-            .w_full()
-            .pb(PAGE_BOTTOM)
-            .child(hero_block)
-            .child(
-                col()
-                    .w_full()
-                    .px(g)
-                    .mt(-crate::shared_layout::SHELF_RISE)
-                    .gap(SECTION_GAP)
-                    .children(shelves),
-            ),
+        col().w_full().pb(PAGE_BOTTOM).child(hero_block).child(
+            col()
+                .w_full()
+                .px(g)
+                .mt(-crate::shared_layout::SHELF_RISE)
+                .gap(SECTION_GAP)
+                .children(shelves),
+        ),
     );
 
     if empty {
