@@ -10,8 +10,7 @@ Exo Cinema is source-available: you may build it to check it against the officia
   - `Shaders/exo-glass.glsl`: the glass over the video, blurred by the player on the graphics card.
   - `Library/`, `Jellyfin/`: the server's rows, pictures and playback reports.
   - `Net/`: where Exo Cinema may connect (`Egress`), the look at a film's link (`StreamProbe`), IPv6 first for those links.
-  - `Watch/`, `Sync/`: Exo Watch, and the settings this PC keeps.
-  - `src/Exo.Identity/`: the item store the settings and Exo Watch use, kept on this PC.
+  - `Watch/`, `Sync/`: Exo Watch, and the settings this PC keeps, with the item store they use.
 - `native-ui/`: the Native Rust Rune workspace.
   - `crates/exo-cinema-ui`: the app window (`exo-cinema-ui.exe`): Home, catalog, details, watch, player chrome, settings, sign-in, onboarding.
   - `crates/exo-cinema-setup`: the native Rust Rune Setup installer window (`ExoSetup.exe`), sharing `exo-kit`.

@@ -46,8 +46,21 @@ internal sealed partial class CinemaHost
                 if (args?["onboarded"] is { } onboarded) _settings.Onboarded = (bool)onboarded;
                 if (args?["whatsNewSeen"] is { } seen) _settings.WhatsNewSeen = (string?)seen;
                 if (args?["reportsOn"] is { } reports) { _settings.ReportsOn = (bool)reports; CrashReport.UserAllows = _settings.ReportsOn; }
+                if (args?["logsOn"] is { } logs) { _settings.LogsOn = (bool)logs; CrashReport.LogsOn = _settings.LogsOn; }
                 _settings.Save();
                 return Info();
+            case "privacy":
+                return new JsonObject { ["reportsOn"] = _settings.ReportsOn, ["logsOn"] = _settings.LogsOn };
+            case "whats-sent":
+            {
+                var (pending, sent) = CrashReport.WhatsSent(AppInfo.Data);
+                return new JsonObject { ["ok"] = true, ["pending"] = Lines(pending), ["sent"] = Lines(sent) };
+            }
+            case "delete-data":
+            {
+                var removed = PrivacyData.Delete(AppInfo.Data);
+                return new JsonObject { ["ok"] = true, ["message"] = "Your data was deleted.", ["removed"] = Lines(removed) };
+            }
             case "check-update":
                 await _updater.CheckAsync();
                 return UpdateState();
@@ -93,9 +106,17 @@ internal sealed partial class CinemaHost
         ["onboarded"] = _settings.Onboarded,
         ["whatsNewSeen"] = _settings.WhatsNewSeen,
         ["reportsOn"] = _settings.ReportsOn,
+        ["logsOn"] = _settings.LogsOn,
         ["server"] = _library.Jellyfin.SignedIn,
         ["update"] = UpdateState(),
     };
+
+    private static JsonArray Lines(IReadOnlyList<string> lines)
+    {
+        var array = new JsonArray();
+        foreach (var line in lines) array.Add(line);
+        return array;
+    }
 
     private JsonObject UpdateState() => new()
     {

@@ -78,7 +78,7 @@ The gear at the top right. Five pages:
 - **Playback:** **Play next episode**, and **Smooth motion** (off unless you turn it on): each frame of a film is shown for exactly its share of your screen's refreshes, and the change from one frame to the next is blended over a single refresh, so a 24 fps film pans without the stutter a 60 Hz screen gives it. It doesn't make new frames, so films keep their look rather than taking on the "soap opera" one. The video's speed is nudged by up to 1% to match the screen. It turns off on battery, while a game runs, and for the rest of a video that keeps dropping frames once the picture has gone lighter. **I** shows it as Motion.
 - **Jellyfin:** who you're connected as, and **Sign out**; signed out, the sign-in.
 - **Storage:** the pictures and seek-bar pictures kept on this PC, and **Clear** to empty them.
-- **About:** your version, **Changelog**, **Check for updates**, and **Report a problem**, **Privacy** and **Licenses**. Crash, freeze and error reports are on by default and there is no switch for them; the privacy statement says what each one holds and how long it is kept.
+- **About:** your version, **Changelog**, **Check for updates**, **Report a problem**, **Licenses**, and **Privacy**: **Crash reports** and **Diagnostic logs**, both off until you turn them on (**Crash reports** sends the report; **Diagnostic logs** adds the log lines around the error to it, and on its own sends nothing), **What's sent** to see each report waiting or sent, exactly as it is posted, **Delete my data** to remove the reports, their counts and the logs from this PC, and the privacy policy. The privacy statement says what each report holds and how long it is kept.
 
 Exo Cinema follows the look and **Reduce motion** set in Exo Launcher, when Launcher is installed.
 ## Updates
@@ -93,4 +93,4 @@ Windows **Settings > Apps > Installed apps > Exo Cinema > Uninstall**. Your sign
 
 [Ask for help or report a problem](https://getexo.app/help). Say what you were watching (the kind of file, not its name, is enough) and attach the end of `%LocalAppData%\ExoCinema\app.log`. Exo Cinema keeps your server's address, links, keys and titles out of it.
 
-Exo Cinema also sends a crash, freeze or playback error report by default, with a few stripped log lines (the PRIVACY.md section "Crash, freeze and error reports" lists every field and what is removed). Such a report is never a usage record, and a crash is reported at the next start.
+With **Settings > About > Privacy > Crash reports** on, Exo Cinema sends a crash, freeze or playback error report, with a few stripped log lines only if **Diagnostic logs** is on too (the PRIVACY.md section "Crash, freeze and error reports" lists every field and what is removed). Both are off until you turn them on. Such a report is never a usage record, and a crash is reported at the next start.

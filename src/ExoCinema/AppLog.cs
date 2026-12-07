@@ -132,6 +132,24 @@ internal sealed partial class AppLog
             if (!_hidden.Exists(r => r.ToString() == pattern)) _hidden.Add(new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, RegexTimeout));
     }
 
+    internal void Forget()
+    {
+        lock (_lines)
+        {
+            _lines.Clear();
+            Marks.Clear();
+            _bytes = 0;
+            _flushedCount = 0;
+            _fileStarted = false;
+            _dirReady = false;
+        }
+    }
+
+    internal static void ForgetShared()
+    {
+        lock (SharedGate) s_shared?.Forget();
+    }
+
     public void Mark(string what, double ms)
     {
         var line = $"{DateTime.Now:HH:mm:ss.fff} {what} {ms:0.0} ms";

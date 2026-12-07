@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-namespace Exo.Identity;
+namespace ExoCinema.Sync;
 
 public static class Device
 {

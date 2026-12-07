@@ -1,8 +1,9 @@
 use crate::events::HostMessage;
 use crate::types::{
-    AppInfoReply, ArtFetchResult, CacheBytes, CatalogCard, GlassRect, JellyfinAccount, LogsReply,
-    MediaInfo, MediaVersion, NextEpisode, PlayResult, RowDef, SavedResult, SyncItem, TitleDetail,
-    UiMessage, UpdateState, ViewportRect, WatchData, WatchedResult,
+    AppInfoReply, ArtFetchResult, CacheBytes, CatalogCard, DeleteDataReply, GlassRect,
+    JellyfinAccount, LogsReply, MediaInfo, MediaVersion, NextEpisode, PlayResult, PrivacySwitches,
+    RowDef, SavedResult, SyncItem, TitleDetail, UiMessage, UpdateState, ViewportRect, WatchData,
+    WatchedResult, WhatsSentReply,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -732,6 +733,26 @@ impl CinemaRpcClient {
         Ok(())
     }
 
+    pub fn app_privacy(&self, timeout: Duration) -> Result<PrivacySwitches, RpcError> {
+        self.call_app("privacy", None, timeout)
+    }
+
+    pub fn app_set_logs(
+        &self,
+        logs_on: bool,
+        timeout: Duration,
+    ) -> Result<PrivacySwitches, RpcError> {
+        self.call_app("set", Some(json!({ "logsOn": logs_on })), timeout)
+    }
+
+    pub fn app_whats_sent(&self, timeout: Duration) -> Result<WhatsSentReply, RpcError> {
+        self.call_app("whats-sent", None, timeout)
+    }
+
+    pub fn app_delete_data(&self, timeout: Duration) -> Result<DeleteDataReply, RpcError> {
+        self.call_app("delete-data", None, timeout)
+    }
+
 }
 
 fn dispatch_host_message(pending: &Arc<PendingMap>, on_event: &EventHandler, msg: HostMessage) {
@@ -958,6 +979,38 @@ mod tests {
         let unknown: HostMessage =
             serde_json::from_str(r#"{"type":"future-message","foo":1}"#).unwrap();
         assert!(matches!(unknown, HostMessage::Unknown { .. }));
+    }
+
+    #[test]
+    fn privacy_replies_parse_the_hosts_shapes() {
+        let sent: WhatsSentReply = serde_json::from_str(
+            r#"{"ok":true,"pending":["{\"app\":\"cinema\"}"],"sent":["{\"app\":\"cinema\"}"],"extra":1}"#,
+        )
+        .unwrap();
+        assert!(sent.ok);
+        assert_eq!(sent.pending.len(), 1);
+        assert_eq!(sent.sent.len(), 1);
+
+        let empty: WhatsSentReply =
+            serde_json::from_str(r#"{"ok":true,"pending":null,"sent":null}"#).unwrap();
+        assert!(empty.pending.is_empty());
+        assert!(empty.sent.is_empty());
+
+        let switches: PrivacySwitches =
+            serde_json::from_str(r#"{"reportsOn":true,"logsOn":false}"#).unwrap();
+        assert!(switches.reports_on);
+        assert!(!switches.logs_on);
+
+        let deleted: DeleteDataReply = serde_json::from_str(
+            r#"{"ok":true,"message":"Your data was deleted.","removed":["reports\\a.json","crash.log"]}"#,
+        )
+        .unwrap();
+        assert!(deleted.ok);
+        assert_eq!(deleted.message, "Your data was deleted.");
+        assert_eq!(
+            deleted.removed,
+            vec!["reports\\a.json".to_string(), "crash.log".to_string()]
+        );
     }
 
     #[cfg(windows)]
