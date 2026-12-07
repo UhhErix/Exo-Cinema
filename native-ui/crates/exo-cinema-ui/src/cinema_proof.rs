@@ -10,9 +10,12 @@ mod tests {
     use crate::state::{
         AppState, OnboardingStep, PlayerState, Route, SettingsTab, load_whats_new_releases,
     };
-    use exo_kit::BG;
-    use rune::render::KIND_RECT;
-    use rune::{Env, Runtime};
+    use exo_kit::{
+        BG, FG, SETTINGS_SHEET_BOTTOM, SETTINGS_SHEET_H, SETTINGS_SHEET_TOP, SETTINGS_SHEET_W,
+        TOP_BAR_CAPSULE_H, TOP_BAR_CAPSULE_Y, TOP_BAR_H, TOP_BAR_X, TOP_TAB_H,
+    };
+    use rune::render::{KIND_LIQUID_GLASS, KIND_RECT};
+    use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
     fn render_screen(state: AppState) -> Runtime<AppState> {
         let mut rt = Runtime::new(state, shell::view, (1280.0, 800.0), Env::new(true, 1.0));
@@ -320,5 +323,211 @@ mod tests {
         });
         ob_rt.frame(4.0 / 60.0);
         assert_eq!(ob_rt.state.route, Route::Home);
+    }
+
+    fn rect_of(rt: &Runtime<AppState>, key: &str) -> [f32; 4] {
+        rt.presented(key)
+            .unwrap_or_else(|| panic!("missing {key}"))
+            .0
+    }
+
+    #[test]
+    fn top_bar_is_three_capsules_in_one_band() {
+        for screen in ["home", "movies", "shows", "watch"] {
+            let rt = render_screen(AppState::demo_fixture(screen));
+            assert!(rt.presented("cinema-titlebar").is_none());
+            assert!(rt.presented("top-bar").is_some(), "{screen} has no bar");
+            for key in ["search-capsule", "nav-capsule", "titlebar-tools"] {
+                let capsule = rect_of(&rt, key);
+                assert!(
+                    (capsule[3] - TOP_BAR_CAPSULE_H).abs() < 0.5,
+                    "{screen} {key} h={}",
+                    capsule[3]
+                );
+                assert!(
+                    (capsule[1] - TOP_BAR_CAPSULE_Y).abs() < 0.5,
+                    "{screen} {key} y={}",
+                    capsule[1]
+                );
+            }
+            let search = rect_of(&rt, "search-capsule");
+            let nav = rect_of(&rt, "nav-capsule");
+            let tools = rect_of(&rt, "titlebar-tools");
+            assert!((search[0] - TOP_BAR_X).abs() < 0.5, "{screen} search x");
+            assert!(
+                nav[0] > search[0] + search[2] && nav[0] + nav[2] < tools[0],
+                "{screen}: capsules overlap or wrap"
+            );
+            assert!(
+                (tools[0] + tools[2] - (1280.0 - TOP_BAR_X)).abs() < 1.0,
+                "{screen} tools x={}",
+                tools[0]
+            );
+            let strips: Vec<[f32; 4]> = rt
+                .instances
+                .iter()
+                .filter(|i| {
+                    i.params[1] == KIND_RECT
+                        && i.rect[1] <= 1.0
+                        && i.rect[3] <= TOP_BAR_H + 1.0
+                        && i.rect[2] >= 1270.0
+                        && i.fill[3] > 0.01
+                })
+                .map(|i| i.rect)
+                .collect();
+            assert!(
+                strips.is_empty(),
+                "{screen}: the bar is capsules, not a strip: {strips:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn room_tabs_are_words_with_the_white_pill_on_the_current_room() {
+        let rt = render_screen(AppState::demo_fixture("movies"));
+        let nav = rect_of(&rt, "nav-capsule");
+        let mut active_width = 0.0;
+        for (key, label) in [
+            ("nav-home", "Home"),
+            ("nav-movies", "Movies"),
+            ("nav-shows", "Shows"),
+            ("nav-watch", "Watch"),
+        ] {
+            let tab = rect_of(&rt, key);
+            assert!((tab[3] - TOP_TAB_H).abs() < 0.5, "{key} h={}", tab[3]);
+            assert!(
+                tab[0] >= nav[0] - 0.5 && tab[0] + tab[2] <= nav[0] + nav[2] + 0.5,
+                "{key} leaves the capsule: {tab:?} in {nav:?}"
+            );
+            assert!(!label.is_empty());
+            if key == "nav-movies" {
+                active_width = tab[2];
+            }
+        }
+        let icons: Vec<[f32; 4]> = rt
+            .instances
+            .iter()
+            .filter(|i| {
+                (i.rect[2] - 16.0).abs() < 0.5
+                    && (i.rect[3] - 16.0).abs() < 0.5
+                    && i.rect[0] >= nav[0] - 1.0
+                    && i.rect[0] + i.rect[2] <= nav[0] + nav[2] + 1.0
+                    && i.rect[1] >= nav[1] - 1.0
+                    && i.rect[1] + i.rect[3] <= nav[1] + nav[3] + 1.0
+            })
+            .map(|i| i.rect)
+            .collect();
+        assert!(
+            icons.is_empty(),
+            "room tabs are words only, found glyphs {icons:?}"
+        );
+        let active = rect_of(&rt, "nav-movies");
+        assert!((active[2] - active_width).abs() < 0.5);
+        let white = [FG.r, FG.g, FG.b, FG.a];
+        let pill = rt.instances.iter().any(|i| {
+            i.params[1] == KIND_RECT
+                && (0..4).all(|c| (i.fill[c] - white[c]).abs() < 1.0e-3)
+                && (i.rect[0] - active[0]).abs() < 1.0
+                && (i.rect[1] - active[1]).abs() < 1.0
+                && (i.rect[2] - active[2]).abs() < 1.5
+                && (i.rect[3] - active[3]).abs() < 1.0
+        });
+        assert!(pill, "the current room wears the white pill");
+    }
+
+    #[test]
+    fn the_void_page_holds_zero_blur_under_the_bar() {
+        for screen in ["home", "movies", "shows", "watch", "detail"] {
+            let rt = render_screen(AppState::demo_fixture(screen));
+            let blurs = rt
+                .instances
+                .iter()
+                .filter(|i| i.params[1] == KIND_LIQUID_GLASS && i.rect[1] < TOP_BAR_H)
+                .count();
+            assert_eq!(blurs, 0, "{screen}: the bar blurs over the void page");
+        }
+    }
+
+    #[test]
+    fn settings_is_a_sheet_over_the_room_not_a_route() {
+        let mut state = AppState::demo_fixture("home");
+        state.open_settings(SettingsTab::General);
+        let rt = render_screen(state);
+        assert!(
+            rt.presented("cinema-home").is_some(),
+            "the room stays behind"
+        );
+        assert!(rt.presented("cinema-settings").is_some());
+        let sheet = rect_of(&rt, "settings-modal");
+        assert!(
+            (sheet[2] - SETTINGS_SHEET_W).abs() < 0.5,
+            "sheet w={}",
+            sheet[2]
+        );
+        assert!(sheet[1] >= TOP_BAR_H, "sheet y={}", sheet[1]);
+        assert!(sheet[1] + sheet[3] <= 800.0, "sheet runs off the window");
+        assert_eq!(
+            sheet[3],
+            (800.0 - SETTINGS_SHEET_TOP - SETTINGS_SHEET_BOTTOM).min(SETTINGS_SHEET_H),
+        );
+
+        let mut rt = rt;
+        rt.key(KeyEvent {
+            key: Key::Escape,
+            mods: Mods::default(),
+        });
+        rt.frame(2.0 / 60.0);
+        assert!(!rt.state.settings_open, "Escape closes the sheet");
+    }
+
+    #[test]
+    fn bar_hides_after_two_and_a_half_seconds_over_video_and_returns_on_pointer_move() {
+        let mut state = AppState::demo_fixture("player");
+        state.window_focused = true;
+        state.last_now = 10.0;
+        state.top_bar.last_input_s = 10.0;
+        state.top_bar.active_surface = true;
+        let mut rt = render_screen(state);
+        assert!(rt.presented("top-bar").is_some());
+
+        rt.update(|s, tx| {
+            s.last_now = 12.4;
+            assert!(!crate::shell::tick_top_bar(s, 12.4, tx));
+        });
+        rt.frame(2.0 / 60.0);
+        assert!(rt.presented("top-bar").is_some(), "still up at 2.4 s");
+
+        rt.update(|s, tx| {
+            s.last_now = 12.6;
+            assert!(crate::shell::tick_top_bar(s, 12.6, tx));
+        });
+        rt.settle_all();
+        rt.frame(3.0 / 60.0);
+        assert!(rt.state.top_bar.hidden);
+        assert!(
+            rt.presented("top-bar").is_none(),
+            "the bar hides over video"
+        );
+        assert!(rt.presented("top-bar-drag-strip").is_some());
+
+        rt.pointer_move(400.0, 300.0);
+        rt.frame(4.0 / 60.0);
+        assert!(!rt.state.top_bar.hidden, "a pointer move brings it back");
+        assert!(rt.presented("top-bar").is_some());
+    }
+
+    #[test]
+    fn bar_stays_up_while_a_sheet_is_open_over_video() {
+        let mut state = AppState::demo_fixture("player");
+        state.top_bar.last_input_s = 10.0;
+        let mut rt = render_screen(state);
+        rt.update(|s, tx| {
+            s.settings_open = true;
+            s.last_now = 40.0;
+            assert!(!crate::shell::tick_top_bar(s, 40.0, tx));
+        });
+        rt.frame(2.0 / 60.0);
+        assert!(!rt.state.top_bar.hidden);
+        assert!(rt.presented("top-bar").is_some());
     }
 }
