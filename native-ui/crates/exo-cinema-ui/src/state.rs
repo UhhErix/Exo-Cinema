@@ -24,7 +24,6 @@ pub enum Route {
     Watch,
     Detail(String),
     Player,
-    Settings,
     SignIn,
     Onboarding,
 }
@@ -272,6 +271,14 @@ pub struct LibraryState {
     pub error: Option<String>,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct TopBarAutoHide {
+    pub hidden: bool,
+    pub active_surface: bool,
+    pub last_input_s: f64,
+    pub pointer_in_top_edge: bool,
+}
+
 pub struct AppState {
     pub route: Route,
     pub history: Vec<Route>,
@@ -282,6 +289,8 @@ pub struct AppState {
     pub prefs: SyncPreferences,
     pub library: LibraryState,
     pub search: SearchPaletteState,
+    pub settings_open: bool,
+    pub top_bar: TopBarAutoHide,
     pub onboarding: OnboardingState,
     pub updates: UpdatesUiState,
     pub player: PlayerState,
@@ -293,6 +302,8 @@ pub struct AppState {
     pub window_focused: bool,
     pub window_minimized: bool,
     pub window_width: f32,
+    pub window_height: f32,
+    pub window_maximized: bool,
     pub game_running: bool,
     pub host_connected: bool,
     pub host_notice: Option<String>,
@@ -330,6 +341,8 @@ impl Default for AppState {
             },
             library: LibraryState::default(),
             search: SearchPaletteState::default(),
+            settings_open: false,
+            top_bar: TopBarAutoHide::default(),
             onboarding: OnboardingState::default(),
             updates: UpdatesUiState {
                 releases: load_whats_new_releases(),
@@ -344,6 +357,8 @@ impl Default for AppState {
             window_focused: true,
             window_minimized: false,
             window_width: 1280.0,
+            window_height: 800.0,
+            window_maximized: false,
             game_running: false,
             host_connected: false,
             host_notice: None,
@@ -415,6 +430,9 @@ impl AppState {
         if self.route != target {
             self.history.push(self.route.clone());
             self.route = target;
+            self.settings_open = false;
+            self.search.open = false;
+            self.top_bar.active_surface = false;
             self.player.active = self.route == Route::Player;
             self.viewport_needs_sample = true;
             self.sync_video_viewport();
@@ -435,6 +453,25 @@ impl AppState {
             true
         } else {
             false
+        }
+    }
+
+    pub fn open_settings(&mut self, tab: SettingsTab) {
+        self.settings_tab = tab;
+        self.settings_open = true;
+        self.search.open = false;
+    }
+
+    pub fn close_settings(&mut self) {
+        self.settings_open = false;
+    }
+
+    pub fn toggle_settings(&mut self) {
+        if self.settings_open {
+            self.close_settings();
+        } else {
+            self.settings_open = true;
+            self.search.open = false;
         }
     }
 
@@ -1120,7 +1157,7 @@ impl AppState {
                 s.route = Route::Player;
                 s.player.active = true;
             }
-            "settings" => s.route = Route::Settings,
+            "settings" => s.settings_open = true,
             "player-tracks" => {
                 s.route = Route::Player;
                 s.player.active = true;
