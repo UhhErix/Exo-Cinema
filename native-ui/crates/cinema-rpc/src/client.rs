@@ -332,9 +332,9 @@ impl CinemaRpcClient {
             UiMessage::Jf { id, .. } | UiMessage::App { id, .. } => (OutKind::Request, Some(*id)),
             UiMessage::Glass { .. } => (OutKind::Glass, None),
             UiMessage::Viewport { .. } => (OutKind::Viewport, None),
-            UiMessage::Heartbeat {}
-            | UiMessage::Ready { .. }
-            | UiMessage::SyncPut { .. } => (OutKind::Control, None),
+            UiMessage::Heartbeat {} | UiMessage::Ready { .. } | UiMessage::SyncPut { .. } => {
+                (OutKind::Control, None)
+            }
             _ => (OutKind::Stream, None),
         };
         self.inner.queue.push(
@@ -752,7 +752,6 @@ impl CinemaRpcClient {
     pub fn app_delete_data(&self, timeout: Duration) -> Result<DeleteDataReply, RpcError> {
         self.call_app("delete-data", None, timeout)
     }
-
 }
 
 fn dispatch_host_message(pending: &Arc<PendingMap>, on_event: &EventHandler, msg: HostMessage) {
