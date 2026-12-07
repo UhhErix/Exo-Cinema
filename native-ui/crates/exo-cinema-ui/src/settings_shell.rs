@@ -1,7 +1,7 @@
 use crate::settings_state::ui;
 use crate::state::AppState;
 use exo_kit::{
-    BG, CONTROL_GAP, Chip, ExoScrollBar, FG, MOTION_IN, MOTION_OUT, PRESS_SCALE, RADIUS_FIELD,
+    CONTROL_GAP, Chip, ExoScrollBar, FG, MOTION_IN, MOTION_OUT, PRESS_SCALE, RADIUS_FIELD,
     SECTION_HEAD_PAD, SETTINGS_COLUMN_MAX_W, SETTINGS_CONTENT_PAD_END, SETTINGS_CONTENT_PAD_X,
     SETTINGS_NAV_H, SETTINGS_SEARCH_H, SETTINGS_SIDEBAR_W, TRANSPARENT, fg_quiet, fg_secondary,
     focus_rings, hover_fill, pressed_fill, scaled, section_head_keyed, selected_fill_raised,
@@ -346,6 +346,5 @@ pub fn sheet_body(sidebar: El, pane: El) -> El {
     el().key("cinema-settings")
         .w_full()
         .h_full()
-        .fill(BG)
-        .child(row().w_full().h_full().fill(BG).child(sidebar).child(pane))
+        .child(row().w_full().h_full().child(sidebar).child(pane))
 }

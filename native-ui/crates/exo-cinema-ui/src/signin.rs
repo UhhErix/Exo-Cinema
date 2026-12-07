@@ -3,18 +3,18 @@ use crate::shell::{
 };
 use crate::state::{AppState, Route};
 use exo_kit::{
-    BG, Btn, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn, MOTION_IN, MOTION_OUT, RADIUS_SMALL,
-    back_pill, bad, divider, exo_cinema_mark, fg_secondary, focus_ring_color, hover_fill,
-    icon_alert, icon_external, icon_eye, icon_eye_off, icon_lock, icon_server, icon_user,
-    pressed_fill, text_field, type_body, type_control, type_label, type_page_title,
+    BG, Btn, FG, IconBtn, back_pill, bad, divider, exo_cinema_mark, fg_secondary, icon_alert,
+    icon_external, icon_eye, icon_eye_off, icon_lock, icon_server, icon_user, text_field,
+    type_body, type_control, type_page_title,
 };
-use rune::{Cursor, Cx, El, col, el, row, text};
+use rune::{Cx, El, col, row, text};
 
 const SERVER_SLOT: &str = "signin-server";
 const USER_SLOT: &str = "signin-username";
 const PASS_SLOT: &str = "signin-password";
+const SUBMIT_LABEL: &str = "Connect";
 
-pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
+pub fn jellyfin_form(state: &AppState) -> El {
     let (connecting, error) = effective_signin_status(state);
 
     let server_input = string_input_el(
@@ -29,9 +29,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
             revealed: true,
         },
         |s| &mut s.signin.server,
-        |s, _| {
-            s.signin.error = None;
-        },
+        |s, _| s.signin.error = None,
         submit_signin,
     );
 
@@ -47,9 +45,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
             revealed: true,
         },
         |s| &mut s.signin.username,
-        |s, _| {
-            s.signin.error = None;
-        },
+        |s, _| s.signin.error = None,
         submit_signin,
     );
 
@@ -65,9 +61,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
             revealed: state.signin.show_password,
         },
         |s| &mut s.signin.password,
-        |s, _| {
-            s.signin.error = None;
-        },
+        |s, _| s.signin.error = None,
         submit_signin,
     );
 
@@ -89,50 +83,31 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         s.signin.show_password = !s.signin.show_password;
     });
 
-    let mut form_card = col()
-        .key("signin-card")
+    let mut form = col()
+        .key("signin-form")
         .w_full()
-        .max_w(468.0)
-        .gap(24.0)
-        .child(
-            col()
-                .w_full()
-                .gap(8.0)
-                .child(exo_cinema_mark(34.0, FG))
-                .child(
-                    text("Sign in to Jellyfin")
-                        .font(type_page_title())
-                        .color(FG)
-                        .mt(10.0),
-                ),
-        )
-        .child(divider())
-        .child(
-            col()
-                .w_full()
-                .gap(14.0)
-                .child(labeled_field(
-                    "Server address",
-                    icon_server(15.0, fg_secondary()),
-                    server_input,
-                    None,
-                ))
-                .child(labeled_field(
-                    "Username",
-                    icon_user(15.0, fg_secondary()),
-                    user_input,
-                    None,
-                ))
-                .child(labeled_field(
-                    "Password",
-                    icon_lock(15.0, fg_secondary()),
-                    pass_input,
-                    Some(reveal_btn),
-                )),
-        );
+        .gap(14.0)
+        .child(labeled_field(
+            "Server address",
+            icon_server(15.0, fg_secondary()),
+            server_input,
+            None,
+        ))
+        .child(labeled_field(
+            "Username",
+            icon_user(15.0, fg_secondary()),
+            user_input,
+            None,
+        ))
+        .child(labeled_field(
+            "Password",
+            icon_lock(15.0, fg_secondary()),
+            pass_input,
+            Some(reveal_btn),
+        ));
 
     if let Some(err) = error {
-        form_card = form_card.child(
+        form = form.child(
             row()
                 .key("signin-error")
                 .w_full()
@@ -150,39 +125,53 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         );
     }
 
-    let submit_row = row().w_full().gap(10.0).center_y().child(
-        el().grow(1.0).child(
-            Btn::primary("signin-submit", "Sign in")
-                .busy(connecting)
-                .on_press(submit_signin)
-                .w_full(),
-        ),
-    );
-
-    form_card = form_card.child(submit_row).child(divider()).child(
+    form.child(
         row()
             .w_full()
             .justify_between()
             .center_y()
-            .gap(12.0)
-            .child(help_link(
-                "signin-help-jellyfin",
-                "About Jellyfin",
-                "jellyfin",
-            ))
-            .child(help_link(
-                "signin-help-docs",
-                "Setup guide",
-                "jellyfin-docs",
-            )),
-    );
+            .child(
+                Btn::quiet("signin-create-account", "Create an account")
+                    .icon(icon_external(13.0, fg_secondary()))
+                    .on_press(|s: &mut AppState| open_allowlisted_link(s, "jellyfin-signup")),
+            )
+            .child(
+                Btn::primary("signin-submit", SUBMIT_LABEL)
+                    .busy(connecting)
+                    .on_press(submit_signin),
+            ),
+    )
+}
+
+pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
+    let mut card = col()
+        .key("signin-card")
+        .w_full()
+        .max_w(468.0)
+        .gap(24.0)
+        .child(
+            col()
+                .w_full()
+                .gap(8.0)
+                .child(exo_cinema_mark(34.0, FG))
+                .child(
+                    text("Sign in to Jellyfin")
+                        .font(type_page_title())
+                        .color(FG)
+                        .mt(10.0),
+                ),
+        )
+        .child(divider())
+        .child(jellyfin_form(state));
 
     if !state.history.is_empty() {
-        form_card = form_card.child(row().w_full().justify_center().child(back_pill(
-            "signin-back-home",
-            "Back",
-            |s: &mut AppState| s.navigate(Route::Home),
-        )));
+        card = card
+            .child(divider())
+            .child(row().w_full().justify_center().child(back_pill(
+                "signin-back-home",
+                "Back",
+                |s: &mut AppState| s.navigate(Route::Home),
+            )));
     }
 
     col()
@@ -192,7 +181,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         .fill(BG)
         .center()
         .padding(exo_kit::PAGE_X)
-        .child(form_card)
+        .child(card)
 }
 
 fn labeled_field(label: &'static str, leading_icon: El, input: El, trailing: Option<El>) -> El {
@@ -209,29 +198,6 @@ fn labeled_field(label: &'static str, leading_icon: El, input: El, trailing: Opt
                 .child(input)
                 .children(trailing),
         ))
-}
-
-fn help_link(key: &'static str, label: &'static str, link_id: &'static str) -> El {
-    row()
-        .key(key)
-        .role("link")
-        .label(label)
-        .h(28.0)
-        .px(8.0)
-        .gap(5.0)
-        .center_y()
-        .radius(RADIUS_SMALL)
-        .fill(BG)
-        .hover(hover_fill())
-        .press(pressed_fill())
-        .hover_motion(MOTION_OUT, MOTION_IN)
-        .hit()
-        .focusable(true)
-        .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
-        .cursor(Cursor::Pointer)
-        .on_press(move |s: &mut AppState| open_allowlisted_link(s, link_id))
-        .child(text(label).font(type_label()).color(fg_secondary()))
-        .child(icon_external(11.0, fg_secondary()))
 }
 
 #[cfg(test)]

@@ -8,20 +8,21 @@ use cinema_rpc::{
 };
 use exo_kit::{
     BG, Btn, CAPTION_BUTTON_GAP, CAPTION_BUTTON_HEIGHT, CAPTION_BUTTON_WIDTH, CAPTION_CAPSULE_PAD,
-    CAPTION_TRAILING_INSET, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, Ground, GroundScope, IconBtn,
-    MOTION_IN, MOTION_OUT, Material, PRESS_SCALE, PRIMARY_FG, RADIUS_FLOAT, RADIUS_PILL,
-    RADIUS_RAISED, SETTINGS_SHEET_BOTTOM, SETTINGS_SHEET_H, SETTINGS_SHEET_SIDE,
-    SETTINGS_SHEET_TOP, SETTINGS_SHEET_W, Shape, TOP_BAR_CAPSULE_H, TOP_BAR_CAPSULE_Y, TOP_BAR_H,
-    TOP_BAR_X, TRANSPARENT, avatar_fill, bar_capsule, fg_quiet, fg_secondary, fg_tertiary,
-    focus_contrast, focus_ring_color, hex, hover_fill, icon_close, icon_film, icon_minimize,
-    icon_play, icon_settings, icon_settings_filled, icon_sparkles, icon_tv, icon_win_maximize,
-    icon_win_restore, material, modal_card_transition, modal_scrim_transition, pressed_fill,
-    primary_hover_fill, primary_press_fill, progress_bar_fill, scrim_fill, top_tab, type_control,
+    CAPTION_TRAILING_INSET, COVER_RATIO, CoverTile, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH,
+    Ground, GroundScope, IconBtn, Lift, MOTION_IN, MOTION_OUT, Material, PRESS_SCALE, PRIMARY_FG,
+    RADIUS_COVER, RADIUS_FLOAT, RADIUS_PILL, RADIUS_RAISED, SETTINGS_SHEET_BOTTOM,
+    SETTINGS_SHEET_H, SETTINGS_SHEET_SIDE, SETTINGS_SHEET_TOP, SETTINGS_SHEET_W, Shape,
+    TOP_BAR_CAPSULE_H, TOP_BAR_CAPSULE_Y, TOP_BAR_H, TOP_BAR_X, TRANSPARENT, art_image,
+    art_placeholder, avatar_fill, bar_capsule, fg_quiet, fg_secondary, fg_tertiary, focus_contrast,
+    focus_ring_color, hover_fill, icon_close, icon_minimize, icon_play, icon_settings,
+    icon_settings_filled, icon_sparkles, icon_win_maximize, icon_win_restore, material,
+    modal_card_transition, modal_scrim_transition, on_art_fill, pressed_fill, primary_hover_fill,
+    primary_press_fill, progress_bar_fill, scrim_fill, top_tab, type_control, type_detail,
     type_label, window_glyph_ink,
 };
 use rune::{
-    Color, Cursor, Cx, El, Image, Key, KeyEvent, SpringPair, SurfaceFit, TextEdit, TextStyle,
-    Transition, Tx, col, el, row, text,
+    Color, Cursor, Cx, El, Image, Key, KeyEvent, SpringPair, TextEdit, TextStyle, Transition, Tx,
+    col, el, row, text,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -954,8 +955,21 @@ pub(crate) fn submit_signin(state: &mut AppState) {
         state.signin.connecting = false;
         state.signin.password.clear();
         clear_text_edit_slot("signin-password");
+        if state.route == Route::SignIn {
+            state.navigate(Route::Home);
+        }
+    }
+}
+
+pub(crate) fn drain_signin_success(state: &mut AppState) -> bool {
+    let connected = live_store()
+        .lock()
+        .map(|mut guard| std::mem::take(&mut guard.signin_succeeded))
+        .unwrap_or(false);
+    if connected && state.route == Route::SignIn {
         state.navigate(Route::Home);
     }
+    connected
 }
 
 pub(crate) fn current_unix_ms() -> i64 {
@@ -1074,86 +1088,24 @@ pub(crate) fn format_day(ms: i64) -> String {
     }
 }
 
-pub(crate) fn title_accent_tint(seed: &str) -> Color {
-    let mut h = 2166136261u32;
-    for b in seed.bytes() {
-        h ^= b as u32;
-        h = h.wrapping_mul(16777619);
-    }
-    let palette = [0x111a28, 0x161426, 0x0e1d1c, 0x1d1614, 0x111924, 0x191522];
-    hex(palette[(h as usize) % palette.len()], 1.0)
-}
-
-pub(crate) fn art_placeholder_box(
-    title: &str,
-    kind: &str,
-    w: f32,
-    h: f32,
-    radius: f32,
-    img: Option<Image>,
-) -> El {
-    let mut frame = el()
+pub(crate) fn art_box(w: f32, h: f32, radius: f32, img: Option<Image>) -> El {
+    let frame = el()
         .w(w)
         .h(h)
         .radius(radius)
         .continuous_corners()
-        .clip_rounded(radius)
-        .fill(BG);
-
-    if let Some(image) = img {
-        frame = frame.child(
-            el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                .pixels_fit(image.pixels(), SurfaceFit::Fill),
-        );
-    } else if w < 72.0 {
-        let tint = title_accent_tint(title);
-        let glyph = if kind == "series" {
-            icon_tv(15.0, fg_secondary())
-        } else {
-            icon_film(15.0, fg_secondary())
-        };
-        frame = frame
-            .child(
-                el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                    .linear_gradient(160.0, [(0.0, tint), (0.75, BG), (1.0, BG)]),
-            )
-            .child(
-                el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                    .center()
-                    .child(glyph),
-            );
-    } else {
-        let tint = title_accent_tint(title);
-        let monogram: String = title
-            .split_whitespace()
-            .take(2)
-            .filter_map(|word| word.chars().next())
-            .collect::<String>()
-            .to_uppercase();
-        let glyph = if kind == "series" {
-            icon_tv(22.0, FG.alpha(0.20))
-        } else {
-            icon_film(22.0, FG.alpha(0.20))
-        };
-        frame = frame
-            .child(
-                el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                    .linear_gradient(155.0, [(0.0, tint), (0.68, BG), (1.0, BG)]),
-            )
-            .child(
-                col()
-                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                    .center()
-                    .gap(6.0)
-                    .child(glyph)
-                    .child(
-                        text(monogram)
-                            .font(TextStyle::new(20.0, 620.0))
-                            .color(FG.alpha(0.26)),
-                    ),
-            );
+        .clip_rounded(radius);
+    match img {
+        Some(image) => frame.child(art_image(Some(image.pixels()), radius)),
+        None => frame.child(art_placeholder()),
     }
-    frame
+}
+
+fn cover_art(img: Option<Image>) -> El {
+    match img {
+        Some(image) => art_image(Some(image.pixels()), RADIUS_COVER),
+        None => art_placeholder(),
+    }
 }
 
 pub(crate) fn poster_card(
@@ -1163,42 +1115,32 @@ pub(crate) fn poster_card(
     width: f32,
     scale: f32,
 ) -> El {
-    let height = (width * 1.5).round();
-    let img = resolve_art(
+    let height = (width * COVER_RATIO).round();
+    let art = cover_art(resolve_art(
         state,
         card.poster.as_deref(),
         ArtRoom::Browse,
         height * 1.25,
         scale,
-    );
-    let art = art_placeholder_box(&card.name, &card.kind, width, height, RADIUS_FLOAT, img);
-    let _rating = &card.imdb_rating;
-    let _runtime = &card.runtime;
+    ));
     let tooltip = match card.year.as_deref() {
         Some(y) if !y.is_empty() => format!("{} ({})", card.name, y),
         _ => card.name.clone(),
     };
     let open_id = card.id.clone();
-    col()
-        .key(key)
-        .role("button")
-        .label(card.name.clone())
-        .help(tooltip)
-        .w(width)
-        .radius(RADIUS_FLOAT + 3.0)
-        .continuous_corners()
-        .hover(hover_fill())
-        .press(pressed_fill())
-        .hover_motion(MOTION_OUT, MOTION_IN)
-        .hit()
-        .focusable(true)
-        .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
-        .cursor(Cursor::Pointer)
-        .press_on_down()
-        .press_scale(0.985)
-        .motion(MOTION_OUT)
-        .on_press(move |s: &mut AppState| open_detail(s, open_id.clone(), None))
-        .child(art)
+    CoverTile::new(key, card.name.clone(), art)
+        .width(width)
+        .ratio(height / width)
+        .lift(Lift::Grid)
+        .hover_ring(true)
+        .veil(false)
+        .build_with(move |surface| {
+            surface
+                .help(tooltip.clone())
+                .press_on_down()
+                .press_scale(PRESS_SCALE)
+                .on_press(move |s: &mut AppState| open_detail(s, open_id.clone(), None))
+        })
 }
 
 pub(crate) fn wide_watch_card(
@@ -1218,7 +1160,12 @@ pub(crate) fn wide_watch_card(
     let img = resolve_art(state, art_url, ArtRoom::Browse, width * 1.25, scale);
     let (show_name, ep_tail) = split_episode_title(&entry.title);
     let kind = entry.kind.as_deref().unwrap_or("movie");
-    let mut art = art_placeholder_box(show_name, kind, width, height, RADIUS_FLOAT, img);
+    let mut art = el()
+        .w_full()
+        .h_full()
+        .radius(RADIUS_COVER)
+        .clip_rounded(RADIUS_COVER)
+        .child(cover_art(img));
 
     if let Some(ref pos) = entry.position {
         let frac = progress_fraction(pos);
@@ -1252,7 +1199,7 @@ pub(crate) fn wide_watch_card(
                     .px(8.0)
                     .center_y()
                     .radius(RADIUS_PILL)
-                    .fill(BG.alpha(0.86))
+                    .fill(on_art_fill())
                     .child(text(air_parts.join(" · ")).font(type_label()).color(FG)),
             );
         }
@@ -1262,7 +1209,7 @@ pub(crate) fn wide_watch_card(
                 .size(28.0, 28.0)
                 .radius(RADIUS_PILL)
                 .center()
-                .fill(BG.alpha(0.84))
+                .fill(on_art_fill())
                 .child(icon_play(12.0, FG)),
         );
     }
@@ -1316,6 +1263,13 @@ pub(crate) fn wide_watch_card(
     let play_title = entry.title.clone();
     let play_show_id = entry.show_id.clone();
 
+    let cover = CoverTile::new(format!("{key}-art"), show_name.to_string(), art)
+        .width(width)
+        .ratio(height / width)
+        .lift(Lift::Grid)
+        .veil(false)
+        .build_with(|surface| surface.inert().a11y_hidden());
+
     col()
         .key(key)
         .role("button")
@@ -1350,7 +1304,7 @@ pub(crate) fn wide_watch_card(
                 open_detail(s, target_detail_id.clone(), season_opt);
             }
         })
-        .child(art)
+        .child(cover)
         .child(
             col()
                 .w_full()
@@ -1783,18 +1737,45 @@ fn top_bar_pinned(state: &AppState) -> bool {
         || state.library.versions_sheet_open
         || state.player.tracks_menu_open
         || state.player.stats_open
+        || crate::player::media_dragging()
 }
 
 pub fn top_bar_hidden(state: &AppState) -> bool {
     state.top_bar.hidden && top_bar_over_video(state) && !top_bar_pinned(state)
 }
 
+fn set_media_chrome(state: &mut AppState, visible: bool) -> bool {
+    let mut changed = false;
+    if state.top_bar.hidden == visible {
+        state.top_bar.hidden = !visible;
+        changed = true;
+    }
+    if state.player.osd_visible != visible {
+        state.player.osd_visible = visible;
+        changed = true;
+    }
+    if changed {
+        crate::player::refresh_glass_rects(state);
+    }
+    changed
+}
+
+pub(crate) fn wake_media_chrome(state: &mut AppState, tx: &mut Tx) {
+    let now = tx.clock();
+    state.top_bar.last_input_s = now;
+    set_media_chrome(state, true);
+    if top_bar_over_video(state) && !top_bar_pinned(state) && !state.top_bar.pointer_in_top_edge {
+        tx.wake_at(now + TOP_BAR_IDLE_HIDE_S);
+    } else {
+        tx.live_only();
+    }
+}
+
 pub fn note_top_bar_pointer_move(state: &mut AppState, window_y: f32, tx: &mut Tx) {
     let now = state.last_now;
     state.top_bar.pointer_in_top_edge = window_y <= TOP_BAR_H;
     state.top_bar.last_input_s = now;
-    if state.top_bar.hidden {
-        state.top_bar.hidden = false;
+    if set_media_chrome(state, true) {
         tx.animated();
     }
     if top_bar_over_video(state) && !top_bar_pinned(state) && !state.top_bar.pointer_in_top_edge {
@@ -1806,8 +1787,7 @@ fn note_top_bar_top_edge_hover(state: &mut AppState, inside: bool, tx: &mut Tx) 
     let now = state.last_now;
     state.top_bar.pointer_in_top_edge = inside;
     state.top_bar.last_input_s = now;
-    if inside && state.top_bar.hidden {
-        state.top_bar.hidden = false;
+    if inside && set_media_chrome(state, true) {
         tx.animated();
         return;
     }
@@ -1819,47 +1799,35 @@ fn note_top_bar_top_edge_hover(state: &mut AppState, inside: bool, tx: &mut Tx) 
 
 pub fn wake_top_bar_from_input(state: &mut AppState) {
     state.top_bar.last_input_s = state.last_now;
-    state.top_bar.hidden = false;
+    set_media_chrome(state, true);
 }
 
 pub(crate) fn tick_top_bar(state: &mut AppState, now: f64, tx: &mut Tx) -> bool {
     if !top_bar_over_video(state) {
         state.top_bar.active_surface = false;
         state.top_bar.pointer_in_top_edge = false;
-        if state.top_bar.hidden {
-            state.top_bar.hidden = false;
-            return true;
-        }
-        return false;
+        return set_media_chrome(state, true);
     }
     let just_opened = !state.top_bar.active_surface;
     state.top_bar.active_surface = true;
     if just_opened {
         state.top_bar.last_input_s = now;
-        if state.top_bar.hidden {
-            state.top_bar.hidden = false;
-            return true;
-        }
+        let changed = set_media_chrome(state, true);
         if !top_bar_pinned(state) {
             tx.wake_at(now + TOP_BAR_IDLE_HIDE_S);
         }
-        return false;
+        return changed;
     }
     if top_bar_pinned(state) || state.player.paused || state.top_bar.pointer_in_top_edge {
         state.top_bar.last_input_s = now;
-        if state.top_bar.hidden {
-            state.top_bar.hidden = false;
-            return true;
-        }
-        return false;
+        return set_media_chrome(state, true);
     }
     if state.top_bar.hidden {
         return false;
     }
     let due = state.top_bar.last_input_s + TOP_BAR_IDLE_HIDE_S;
     if now >= due {
-        state.top_bar.hidden = true;
-        true
+        set_media_chrome(state, false)
     } else {
         tx.wake_at(due);
         false
@@ -1936,22 +1904,14 @@ pub(crate) fn adaptive_hero_button(
     Btn::quiet(key, label).icon(icon).checked(active).build()
 }
 
-pub(crate) fn card(radius: f32) -> El {
-    material(
-        col(),
-        Material::Raised.shaped(Shape::Radius(radius)),
-        Ground::Void,
-    )
-}
-
 pub(crate) fn hero_badge_pill(label: impl Into<String>, tint: Color) -> El {
     row()
         .h(24.0)
-        .px(10.0)
+        .px(9.0)
         .center_y()
         .radius(RADIUS_PILL)
-        .fill(BG.alpha(0.62))
-        .child(text(label.into()).font(type_label()).color(tint))
+        .fill(on_art_fill())
+        .child(text(label.into()).font(type_detail()).color(tint))
 }
 
 #[cfg(test)]

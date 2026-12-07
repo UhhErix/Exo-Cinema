@@ -3,7 +3,6 @@
 mod catalog;
 mod cinema_proof;
 mod detail;
-mod form_field;
 mod home;
 mod image_cache;
 mod notice;
@@ -104,15 +103,12 @@ fn poll_state(s: &mut AppState, now: f64, tx: &mut Tx) -> bool {
     if crate::shell::drain_update_check(s) {
         changed = true;
     }
+    if crate::shell::drain_signin_success(s) {
+        changed = true;
+    }
     crate::shell::tick_top_bar(s, now, tx);
     if crate::notice::tick(now, tx) {
         changed = true;
-    }
-    if s.route == Route::Player && crate::player::hide_osd_if_idle(s, now) {
-        changed = true;
-    }
-    if s.route == Route::Player {
-        crate::player::rearm_osd_if_visible(s, tx, now);
     }
     if s.rpc.is_some() {
         if should_arm_heartbeat(true) {

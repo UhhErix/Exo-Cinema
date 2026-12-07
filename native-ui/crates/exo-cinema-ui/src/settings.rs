@@ -1,4 +1,3 @@
-use crate::form_field::{FieldSpec, apply_field_edit, interactive_field};
 use crate::settings_privacy::privacy_section;
 use crate::settings_shell::{
     Choice, Group, choice_row, controls, group, keyed_row, nav_item, nav_list, pane, search_field,
@@ -38,14 +37,6 @@ fn send_setting_sync(state: &AppState, id: &str, value: &str) {
             kind: "setting".into(),
             id: id.into(),
             body: Some(serde_json::json!(value)),
-        });
-    }
-}
-
-fn open_link(state: &AppState, link: &'static str) {
-    if let Some(client) = state.rpc.clone() {
-        std::thread::spawn(move || {
-            let _ = client.app_open_link(link, Duration::from_secs(5));
         });
     }
 }
@@ -112,7 +103,7 @@ fn general_groups(state: &AppState) -> Vec<Group> {
         keyed_row(
             "general-setup",
             "Setup",
-            Some("Your Jellyfin server and privacy, again"),
+            None,
             None,
             Btn::quiet("set-replay-onboarding", "Run setup again").on_press(|s: &mut AppState| {
                 s.onboarding.visible = true;
@@ -165,7 +156,7 @@ fn general_groups(state: &AppState) -> Vec<Group> {
         ]),
     )];
 
-    vec![group("Exo", exo), group("Storage", storage)]
+    vec![group("General", exo), group("Storage", storage)]
 }
 
 fn decoder_label(state: &AppState) -> String {
@@ -309,139 +300,17 @@ fn playback_groups(state: &AppState) -> Vec<Group> {
 }
 
 pub fn jellyfin_connect_card(state: &AppState, title: &'static str) -> El {
-    let (busy, note, local_err) =
-        ui(|u| (u.server_busy, u.server_note.clone(), u.server_error.clone()));
-    let server_val = if state.signin.server.is_empty() {
-        "https://jlly.cc"
-    } else {
-        state.signin.server.as_str()
-    };
-
-    let submit = |s: &mut AppState| {
-        let server = if s.signin.server.trim().is_empty() {
-            "https://jlly.cc".to_string()
-        } else {
-            s.signin.server.trim().to_string()
-        };
-        let user = s.signin.username.trim().to_string();
-        let pass = s.signin.password.clone();
-        if user.is_empty() {
-            s.signin.error = Some("Enter your Jellyfin username.".into());
-            return;
-        }
-        s.signin.connecting = true;
-        s.signin.error = None;
-        ui(|u| {
-            u.server_busy = true;
-            u.server_error = None;
-        });
-        if let Some(client) = s.rpc.clone() {
-            let waker = s.waker.clone();
-            std::thread::spawn(move || {
-                let res = client
-                    .jf_connect(&server, &user, &pass, Duration::from_secs(12))
-                    .map_err(|e| e.to_string());
-                push_event(SettingsEvent::ServerConnected(res), waker);
-            });
-        } else {
-            s.signin.connecting = false;
-            s.signin.password.clear();
-            s.jellyfin = Some(cinema_rpc::JellyfinAccount {
-                server: server.clone(),
-                host: server.clone(),
-                server_name: "Jellyfin Server".into(),
-                user_name: user,
-                encrypted: server.starts_with("https://"),
-                offline: false,
-                expired: false,
-            });
-            s.app_info.server = true;
-            ui(|u| {
-                u.server_busy = false;
-                u.server_note = Some("Connected to Jellyfin.".into());
-            });
-        }
-    };
-
-    let mut form = col()
-        .w_full()
-        .gap(14.0)
-        .child(interactive_field(
-            FieldSpec::plain(
-                "jf-server-url",
-                "Server",
-                server_val,
-                "https://media.example.com",
-            )
-            .submit(move |s, _| submit(s)),
-            |s, edit| {
-                if s.signin.server.is_empty() {
-                    s.signin.server = "https://jlly.cc".into();
-                }
-                apply_field_edit(&mut s.signin.server, edit);
-            },
-        ))
-        .child(interactive_field(
-            FieldSpec::plain(
-                "jf-username",
-                "Username",
-                &state.signin.username,
-                "Username",
-            )
-            .submit(move |s, _| submit(s)),
-            |s, edit| apply_field_edit(&mut s.signin.username, edit),
-        ))
-        .child(interactive_field(
-            FieldSpec::password(
-                "jf-password",
-                "Password",
-                &state.signin.password,
-                "Password",
-                state.signin.show_password,
-            )
-            .toggle_reveal(|s| {
-                s.signin.show_password = !s.signin.show_password;
-            })
-            .submit(move |s, _| submit(s)),
-            |s, edit| apply_field_edit(&mut s.signin.password, edit),
-        ));
-
-    if let Some(err) = state.signin.error.as_ref().or(local_err.as_ref()) {
-        form = form.child(
-            text(err.clone())
-                .font(type_label())
-                .color(exo_kit::bad())
-                .wrap(),
-        );
-    }
-    if let Some(n) = note {
-        form = form.child(text(n).font(type_label()).color(exo_kit::good()).wrap());
-    }
-
-    form = form.child(
-        row()
-            .w_full()
-            .justify_between()
-            .center_y()
-            .child(
-                Btn::quiet("jf-signup-link", "Create an account")
-                    .icon(icon_external(13.0, fg_secondary()))
-                    .on_press(|s: &mut AppState| open_link(s, "jellyfin-signup")),
-            )
-            .child(
-                Btn::primary("jf-connect-btn", "Connect")
-                    .busy(busy || state.signin.connecting)
-                    .on_press(submit),
-            ),
-    );
-
-    Group::card(title, None, form).into_el()
+    Group::card(title, None, crate::signin::jellyfin_form(state)).into_el()
 }
 
 fn server_groups(state: &AppState) -> Vec<Group> {
     let (busy, note, err) = ui(|u| (u.server_busy, u.server_note.clone(), u.server_error.clone()));
     let Some(ref jf) = state.jellyfin else {
-        return Vec::new();
+        return vec![Group::card(
+            "Jellyfin",
+            None,
+            crate::signin::jellyfin_form(state),
+        )];
     };
     let status = if jf.expired {
         "Session expired"
@@ -531,8 +400,7 @@ fn server_groups(state: &AppState) -> Vec<Group> {
 }
 
 fn about_groups(state: &AppState) -> Vec<Group> {
-    let (update_note, update_busy, details_copied) =
-        ui(|u| (u.update_note.clone(), u.update_busy, u.details_copied));
+    let (update_note, details_copied) = ui(|u| (u.update_note.clone(), u.details_copied));
     let version = state.app_info.version.clone();
     let latest = state.updates.state.as_ref().and_then(|u| u.latest.clone());
     let installable = state.updates.state.as_ref().is_some_and(|u| u.installable);
@@ -567,7 +435,7 @@ fn about_groups(state: &AppState) -> Vec<Group> {
         }
     });
 
-    let detail = if update_busy {
+    let detail = if state.updates.checking {
         Some("Checking for updates".to_string())
     } else {
         update_note.or_else(|| latest.as_ref().map(|v| format!("Version {v} is available")))
@@ -593,32 +461,16 @@ fn about_groups(state: &AppState) -> Vec<Group> {
     } else {
         Btn::quiet(
             "about-check-update",
-            if update_busy {
+            if state.updates.checking {
                 "Checking…"
             } else {
                 "Check for updates"
             },
         )
-        .disabled(update_busy)
+        .disabled(state.updates.checking)
         .on_press(|s: &mut AppState| {
-            ui(|u| {
-                u.update_busy = true;
-                u.update_note = None;
-            });
-            if let Some(client) = s.rpc.clone() {
-                let waker = s.waker.clone();
-                std::thread::spawn(move || {
-                    let res = client
-                        .app_check_update(Duration::from_secs(12))
-                        .map_err(|e| e.to_string());
-                    push_event(SettingsEvent::UpdateChecked(res), waker);
-                });
-            } else {
-                ui(|u| {
-                    u.update_busy = false;
-                    u.update_note = Some("Up to date.".into());
-                });
-            }
+            ui(|u| u.update_note = None);
+            crate::shell::check_for_updates(s);
         })
     };
 
@@ -669,7 +521,7 @@ fn about_groups(state: &AppState) -> Vec<Group> {
             None,
             Btn::quiet("about-link-source", "Open")
                 .icon(icon_external(12.0, fg_secondary()))
-                .on_press(|s: &mut AppState| open_link(s, "source")),
+                .on_press(|s: &mut AppState| crate::shell::open_allowlisted_link(s, "source")),
         ),
         keyed_row(
             "about-help",
@@ -678,11 +530,11 @@ fn about_groups(state: &AppState) -> Vec<Group> {
             None,
             Btn::quiet("about-link-help", "Open")
                 .icon(icon_external(12.0, fg_secondary()))
-                .on_press(|s: &mut AppState| open_link(s, "issues")),
+                .on_press(|s: &mut AppState| crate::shell::open_allowlisted_link(s, "issues")),
         ),
     ];
 
-    vec![group("Exo", rows)]
+    vec![group("Version and help", rows)]
 }
 
 fn search_results(query: &str) -> El {
@@ -799,11 +651,8 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         ("Search".to_string(), search_results(&query))
     };
 
-    let close = IconBtn::quiet("settings-back", "Close settings", icon_close(16.0, FG)).on_press(
-        |s: &mut AppState| {
-            s.go_back();
-        },
-    );
+    let close = IconBtn::quiet("settings-back", "Close settings", icon_close(16.0, FG))
+        .on_press(|s: &mut AppState| s.close_settings());
 
     crate::settings_shell::sheet_body(nav_sidebar, pane(title, close, body))
 }
