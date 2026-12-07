@@ -37,7 +37,7 @@ pub fn synthetic(key: &str, radius: f32, w: f32, h: f32) -> El {
     let blob = (w * 0.66).max(48.0);
     let bx = w * light_x - blob * 0.5;
     let by = h * light_y - blob * 0.5;
-    let angle = 90.0 + ((d >> 16) % 70) as f32;
+    let angle = std::f32::consts::PI / 2.0 + ((d >> 16) % 70) as f32 * 0.01;
 
     let mut layer = el()
         .key(format!("art-{key}"))
@@ -67,7 +67,7 @@ pub fn synthetic(key: &str, radius: f32, w: f32, h: f32) -> El {
     layer = layer.child(
         el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .linear_gradient(
-                180.0,
+                std::f32::consts::PI,
                 [
                     (0.0, BG.alpha(0.0)),
                     (0.72, BG.alpha(0.10)),

@@ -205,7 +205,7 @@ impl Hero {
             .child(
                 el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                     .linear_gradient(
-                        90.0,
+                        std::f32::consts::FRAC_PI_2,
                         [
                             (0.0, BG.alpha(0.86)),
                             (0.42, BG.alpha(0.42)),
@@ -218,11 +218,16 @@ impl Hero {
             .child(
                 el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                     .linear_gradient(
-                        180.0,
+                        std::f32::consts::PI,
                         [
-                            (0.0, BG.alpha(0.14)),
-                            (0.46, BG.alpha(0.0)),
-                            (0.78, BG.alpha(0.42)),
+                            (0.0, BG.alpha(0.12)),
+                            (0.45, BG.alpha(0.0)),
+                            (0.64, BG.alpha(0.10)),
+                            (0.72, BG.alpha(0.28)),
+                            (0.79, BG.alpha(0.48)),
+                            (0.85, BG.alpha(0.68)),
+                            (0.90, BG.alpha(0.86)),
+                            (0.95, BG.alpha(0.97)),
                             (1.0, BG),
                         ],
                     ),

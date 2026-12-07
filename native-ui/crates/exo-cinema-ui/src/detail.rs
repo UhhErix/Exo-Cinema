@@ -175,7 +175,14 @@ pub fn view(state: &AppState, id: &str, _cx: &mut Cx<AppState>) -> El {
                 .w_full()
                 .pb(60.0)
                 .child(el().w_full().child(hero).child(back))
-                .child(col().w_full().px(g).gap(SECTION_GAP).children(blocks)),
+                .child(
+                    col()
+                        .w_full()
+                        .px(g)
+                        .mt(-crate::shared_layout::SHELF_RISE)
+                        .gap(SECTION_GAP)
+                        .children(blocks),
+                ),
         )
         .exo_page_scroll_bar()
 }

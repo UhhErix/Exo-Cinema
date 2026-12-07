@@ -264,6 +264,87 @@ mod tests {
     }
 
     #[test]
+    fn the_hero_dissolves_into_the_page() {
+        let mut proof = Proof::new();
+        for (screen, hero_key, first_block) in [
+            ("home", "home-hero", "shelf-continue-head"),
+            ("detail", "detail-hero", "detail-episodes-head-block"),
+        ] {
+            for (size, scale) in [
+                ((640u32, 400u32), 1.0_f32),
+                ((1280, 720), 1.0),
+                ((1920, 1080), 1.0),
+                ((2560, 1440), 1.0),
+                ((3440, 1440), 1.0),
+                ((3840, 2160), 1.0),
+                ((900, 1400), 1.0),
+                ((1920, 1080), 1.5),
+            ] {
+                let window = (size.0 as f32, size.1 as f32);
+                let buffer = (
+                    (window.0 * scale).round() as u32,
+                    (window.1 * scale).round() as u32,
+                );
+                let mut bare = AppState::demo_fixture("home");
+                bare.library.catalogs.clear();
+                bare.library.watch = Default::default();
+                bare.jellyfin = None;
+                bare.app_info.server = false;
+                let mut bare = measure(bare, window, scale);
+                let page = exo_kit::proof::pixel(
+                    &proof.render(&mut bare, buffer),
+                    buffer.0,
+                    buffer.0 - (5.0 * scale) as u32,
+                    buffer.1 / 2,
+                );
+                let mut rt = measure(AppState::demo_fixture(screen), window, scale);
+                let hero = rt.presented(hero_key).expect("the hero").0;
+                let bottom = ((hero[1] + hero[3]).round() * scale) as u32;
+                let pixels = proof.render(&mut rt, buffer);
+                for x in [0.35_f32, 0.5, 0.62] {
+                    let last = exo_kit::proof::pixel(
+                        &pixels,
+                        buffer.0,
+                        (buffer.0 as f32 * x) as u32,
+                        bottom - 1,
+                    );
+                    for channel in 0..3 {
+                        assert!(
+                            (i16::from(last[channel]) - i16::from(page[channel])).abs() <= 3,
+                            "{screen} at {}x{}@{scale}: the hero ends with a seam at {x}: {last:?} against {page:?}",
+                            size.0,
+                            size.1,
+                        );
+                    }
+                }
+                let upper = exo_kit::proof::pixel(
+                    &pixels,
+                    buffer.0,
+                    buffer.0 / 2,
+                    ((hero[1] + hero[3] * 0.72) * scale) as u32,
+                );
+                let last = exo_kit::proof::pixel(&pixels, buffer.0, buffer.0 / 2, bottom - 1);
+                let sum = |c: [u8; 4]| i32::from(c[0]) + i32::from(c[1]) + i32::from(c[2]);
+                assert!(
+                    sum(upper) > sum(last) + 12,
+                    "{screen} at {}x{}@{scale}: the last third of the hero does not fade ({upper:?} then {last:?})",
+                    size.0,
+                    size.1
+                );
+                let block = rt.presented(first_block).expect("the first block").0;
+                assert!(
+                    block[1] < hero[1] + hero[3] - 4.0,
+                    "{screen} at {}x{}@{scale}: the first block starts at {} and the hero ends at {}, so nothing rises over the fade",
+                    size.0,
+                    size.1,
+                    block[1],
+                    hero[1] + hero[3]
+                );
+            }
+        }
+    }
+
+    #[test]
     fn the_hero_and_its_shelves_fill_the_width_and_never_collide() {
         for (size, scale) in [
             ((640.0, 400.0), 1.0),
@@ -602,7 +683,11 @@ mod tests {
                 rt.settle_all();
                 rt.frame(0.5);
                 let path = dir.join(format!("{screen}-{label}.png"));
-                proof.save(&mut rt, (w, h), &path);
+                let buffer = (
+                    ((w as f32) * scale).round() as u32,
+                    ((h as f32) * scale).round() as u32,
+                );
+                proof.save(&mut rt, buffer, &path);
                 assert!(path.is_file(), "{}", path.display());
             }
         }

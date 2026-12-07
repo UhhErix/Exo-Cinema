@@ -9,6 +9,7 @@ pub const RAIL_GAP: f32 = 16.0;
 pub const GRID_GAP_X: f32 = 16.0;
 pub const GRID_GAP_Y: f32 = 28.0;
 pub const SECTION_GAP: f32 = 44.0;
+pub const SHELF_RISE: f32 = 26.0;
 pub const SECTION_HEAD_GAP: f32 = 10.0;
 pub const COPY_MAX: f32 = 660.0;
 pub const READ_MAX: f32 = 620.0;
