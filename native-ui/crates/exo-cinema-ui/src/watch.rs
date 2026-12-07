@@ -1,6 +1,6 @@
 use crate::image_cache::ArtRoom;
 use crate::shell::{
-    art_placeholder_box, effective_watch, episode_code, find_catalog_card, format_day, open_detail,
+    art_box, effective_watch, episode_code, find_catalog_card, format_day, open_detail,
     open_search_with_query, poster_card, resolve_art, split_episode_title, toggle_favorite,
     wide_watch_card,
 };
@@ -220,7 +220,7 @@ fn legacy_saved_card(entry: &WatchEntry, idx: usize) -> El {
         .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut AppState| open_search_with_query(s, query.clone()))
-        .child(status_text("Exo Watch".into(), Tone::Neutral))
+        .child(status_text("Before Jellyfin".into(), Tone::Neutral))
         .child(
             col()
                 .w_full()
@@ -284,7 +284,7 @@ fn history_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
             .or(entry.background.as_deref());
         let img = resolve_art(state, art_url, ArtRoom::Browse, 120.0, scale);
         let kind = entry.kind.as_deref().unwrap_or("movie");
-        let thumb = art_placeholder_box(show_name, kind, 40.0, 58.0, RADIUS_SMALL, img);
+        let thumb = art_box(40.0, 58.0, RADIUS_SMALL, img);
 
         let mut meta_parts: Vec<String> = Vec::new();
         if let (Some(s), Some(e)) = (entry.season, entry.episode) {
@@ -304,7 +304,7 @@ fn history_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
         }
         let when = format_day(entry.at);
         let source_label = if legacy || entry.source != "jellyfin" {
-            "Exo Watch"
+            "Before Jellyfin"
         } else {
             "Jellyfin"
         };

@@ -14,7 +14,7 @@ Exo Cinema is source-available: you may build it to check it against the officia
 - `native-ui/`: the Native Rust Rune workspace.
   - `crates/exo-cinema-ui`: the app window (`exo-cinema-ui.exe`): Home, catalog, details, watch, player chrome, settings, sign-in, onboarding.
   - `crates/exo-cinema-setup`: the native Rust Rune Setup installer window (`ExoSetup.exe`), sharing `exo-kit`.
-  - `crates/exo-kit`: 11 AMOLED themes, tokens, motion, adaptive glass, 672 generated SVG icons, and bundled Allo/Hubot/Mona fonts.
+  - `crates/exo-kit`: Exo Launcher's UI kit, a verbatim copy kept in step by `node tools/sync-exo-kit.mjs`: tokens, materials, motion, 672 generated SVG icons and bundled Allo/Hubot/Mona fonts.
   - `crates/cinema-rpc`: the typed non-blocking named-pipe client for the host.
 - `lib/mpv`: where `libmpv-2.dll` goes (`SOURCE.txt` says which build and its hash). It isn't in the repository.
 - `setup/` and `tools/`: Exo Setup build script (`setup/build.ps1` builds `exo-cinema-setup` and joins the NSIS payload engine) and release scripts. There is no WebView2 in the app or installer.

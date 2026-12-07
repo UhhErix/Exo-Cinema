@@ -1,15 +1,11 @@
 #[cfg(test)]
 mod tests {
     use crate::onboarding::{next_step, prev_step, step_index};
-    use crate::player::{
-        GlassSurfaceKind, OSD_IDLE_SECS, build_glass_rects, format_time, should_auto_hide_osd,
-    };
+    use crate::player::{GlassSurfaceKind, build_glass_rects, format_time};
     use crate::player_stats::gpu_adapter_label;
     use crate::settings::format_bytes;
     use crate::shell;
-    use crate::state::{
-        AppState, OnboardingStep, PlayerState, Route, SettingsTab, load_whats_new_releases,
-    };
+    use crate::state::{AppState, OnboardingStep, Route, SettingsTab, load_whats_new_releases};
     use exo_kit::{
         BG, FG, SETTINGS_SHEET_BOTTOM, SETTINGS_SHEET_H, SETTINGS_SHEET_TOP, SETTINGS_SHEET_W,
         TOP_BAR_CAPSULE_H, TOP_BAR_CAPSULE_Y, TOP_BAR_H, TOP_BAR_X, TOP_TAB_H,
@@ -72,8 +68,7 @@ mod tests {
         let rt = render_screen(AppState::demo_fixture("player"));
         assert!(rt.presented("cinema-player").is_some());
         assert!(rt.presented("player-osd-bar").is_some());
-        assert!(rt.presented("player-top-left").is_some());
-        assert!(rt.presented("player-top-right").is_some());
+        assert!(rt.presented("player-osd-title").is_some());
 
         let opaque_full_rects: Vec<_> = rt
             .instances
@@ -89,6 +84,40 @@ mod tests {
             opaque_full_rects.is_empty(),
             "player stage must remain transparent over libmpv, found full-viewport fill: {opaque_full_rects:?}"
         );
+    }
+
+    #[test]
+    fn player_chrome_stays_out_of_the_bars_band() {
+        let rt = render_screen(AppState::demo_fixture("player"));
+        let bar = rect_of(&rt, "top-bar");
+        let title = rect_of(&rt, "player-osd-title");
+        assert!(
+            title[1] >= bar[1] + bar[3],
+            "the player's own chrome starts below the bar: {title:?} under {bar:?}"
+        );
+        for key in ["search-capsule", "nav-capsule", "titlebar-tools"] {
+            let capsule = rect_of(&rt, key);
+            for own_key in [
+                "player-back",
+                "player-osd-title",
+                "player-osd-bar",
+                "player-btn-tracks",
+            ] {
+                if let Some((own, _)) = rt.presented(own_key) {
+                    let overlap = own[0] < capsule[0] + capsule[2]
+                        && own[0] + own[2] > capsule[0]
+                        && own[1] < capsule[1] + capsule[3]
+                        && own[1] + own[3] > capsule[1];
+                    assert!(!overlap, "{own_key} {own:?} overlaps {key} {capsule:?}");
+                }
+            }
+        }
+        for key in ["player-top-left", "player-top-right"] {
+            assert!(
+                rt.presented(key).is_none(),
+                "{key} duplicates the bar's capsules"
+            );
+        }
     }
 
     fn assert_void_sheet(fills: &[[f32; 4]], what: &str) {
@@ -110,16 +139,24 @@ mod tests {
 
     #[test]
     fn void_fill_is_opaque_across_sheets() {
-        let checks = [
-            ("settings", "cinema-settings"),
-            ("onboarding", "cinema-onboarding"),
-        ];
-        for (screen, key) in checks {
-            let rt = render_screen(AppState::demo_fixture(screen));
-            assert!(rt.presented(key).is_some(), "missing {key} on {screen}");
-            let fills = rect_fills_for_key(&rt, key);
-            assert_void_sheet(&fills, &format!("{screen}/{key}"));
-        }
+        let rt = render_screen(AppState::demo_fixture("onboarding"));
+        assert!(rt.presented("cinema-onboarding").is_some());
+        let fills = rect_fills_for_key(&rt, "cinema-onboarding");
+        assert_void_sheet(&fills, "onboarding/cinema-onboarding");
+
+        let mut state = AppState::demo_fixture("home");
+        state.open_settings(SettingsTab::General);
+        let rt = render_screen(state);
+        assert!(rt.presented("cinema-settings").is_some());
+        let fills = rect_fills_for_key(&rt, "cinema-settings");
+        let void = [BG.r, BG.g, BG.b, BG.a];
+        assert!(
+            !fills
+                .iter()
+                .any(|f| (0..4).all(|i| (f[i] - void[i]).abs() < 1.0e-4)),
+            "settings fills the sheet body and paints no page background of its own: {fills:?}"
+        );
+        assert_opaque_sheet(&fills, "settings sheet");
 
         let rt = render_screen(AppState::demo_fixture("whats-new"));
         let fills = rect_fills_for_key(&rt, "whats-new-dialog");
@@ -167,40 +204,7 @@ mod tests {
     }
 
     #[test]
-    fn osd_auto_hide_respects_pause_menus_and_idle_timeout() {
-        let mut p = PlayerState {
-            osd_visible: true,
-            osd_last_activity: 10.0,
-            paused: false,
-            ..Default::default()
-        };
-        assert!(!should_auto_hide_osd(&p, 10.0 + OSD_IDLE_SECS - 0.1, false));
-        assert!(should_auto_hide_osd(&p, 10.0 + OSD_IDLE_SECS + 0.1, false));
-        assert!(!should_auto_hide_osd(&p, 10.0 + OSD_IDLE_SECS + 1.0, true));
-
-        p.paused = true;
-        assert!(!should_auto_hide_osd(&p, 20.0, false));
-        p.paused = false;
-        p.tracks_menu_open = true;
-        assert!(!should_auto_hide_osd(&p, 20.0, false));
-        p.tracks_menu_open = false;
-        p.stats_open = true;
-        assert!(!should_auto_hide_osd(&p, 20.0, false));
-    }
-
-    #[test]
-    fn idle_poll_hides_osd_without_pointer_and_heartbeat_arms_at_one_hertz() {
-        let mut state = AppState {
-            route: Route::Player,
-            ..Default::default()
-        };
-        state.player.osd_visible = true;
-        state.player.osd_last_activity = 10.0;
-        state.player.paused = false;
-        assert!(!crate::player::hide_osd_if_idle(&mut state, 12.4));
-        assert!(state.player.osd_visible);
-        assert!(crate::player::hide_osd_if_idle(&mut state, 12.6));
-        assert!(!state.player.osd_visible);
+    fn heartbeat_arms_at_one_hertz() {
         assert!(!crate::heartbeat_due(10.0, 10.9));
         assert!(crate::heartbeat_due(10.0, 11.0));
         assert!(crate::should_arm_heartbeat(true));
@@ -528,12 +532,25 @@ mod tests {
             rt.presented("top-bar").is_none(),
             "the bar hides over video"
         );
+        assert!(
+            !rt.state.player.osd_visible,
+            "the player's controls hide with the bar, on the one 2.5 s rule"
+        );
+        assert!(
+            rt.presented("player-osd-bar").is_none(),
+            "the player draws no controls while the bar is away"
+        );
         assert!(rt.presented("top-bar-drag-strip").is_some());
 
         rt.pointer_move(400.0, 300.0);
         rt.frame(4.0 / 60.0);
         assert!(!rt.state.top_bar.hidden, "a pointer move brings it back");
         assert!(rt.presented("top-bar").is_some());
+        assert!(
+            rt.state.player.osd_visible,
+            "the controls come back with the bar"
+        );
+        assert!(rt.presented("player-osd-bar").is_some());
     }
 
     #[test]
@@ -548,6 +565,84 @@ mod tests {
         });
         rt.frame(2.0 / 60.0);
         assert!(!rt.state.top_bar.hidden);
+        assert!(
+            rt.state.player.osd_visible,
+            "a sheet keeps the controls up too"
+        );
         assert!(rt.presented("top-bar").is_some());
+    }
+
+    #[test]
+    #[ignore = "writes the Cinema proof shots at 1920x1080 to EXO_PROOF_DIR"]
+    fn render_proof_shots() {
+        use exo_kit::proof::{Proof, out_dir, settle};
+
+        let dir = out_dir("exo-proofs-cinema");
+        let mut shots: Vec<(String, AppState)> = vec![
+            ("home".into(), AppState::demo_fixture("home")),
+            ("catalog-movies".into(), AppState::demo_fixture("movies")),
+            ("detail".into(), AppState::demo_fixture("detail")),
+            ("player-with-osd".into(), AppState::demo_fixture("player")),
+            ("palette".into(), AppState::demo_fixture("search")),
+            ("signin".into(), AppState::demo_fixture("signin")),
+        ];
+        for (tab, name) in [
+            (SettingsTab::General, "settings-general"),
+            (SettingsTab::Playback, "settings-playback"),
+            (SettingsTab::Server, "settings-server"),
+            (SettingsTab::About, "settings-about"),
+        ] {
+            let mut state = AppState::demo_fixture("settings");
+            state.settings_tab = tab;
+            shots.push((name.into(), state));
+        }
+        let mut signed_out = AppState::demo_fixture("settings");
+        signed_out.settings_tab = SettingsTab::Server;
+        signed_out.jellyfin = None;
+        shots.push(("settings-server-signed-out".into(), signed_out));
+        let mut first_run_signed_out = AppState::demo_fixture("onboarding");
+        first_run_signed_out.onboarding.step = OnboardingStep::Server;
+        first_run_signed_out.jellyfin = None;
+        shots.push(("first-run-jellyfin-signed-out".into(), first_run_signed_out));
+        for (step, name) in [
+            (OnboardingStep::Welcome, "first-run-welcome"),
+            (OnboardingStep::Server, "first-run-jellyfin"),
+            (OnboardingStep::Privacy, "first-run-privacy"),
+            (OnboardingStep::Done, "first-run-ready"),
+        ] {
+            let mut state = AppState::demo_fixture("onboarding");
+            state.onboarding.step = step;
+            shots.push((name.into(), state));
+        }
+        let mut proof = Proof::new();
+        for (name, state) in shots {
+            let mut rt = Proof::runtime(state, shell::view, (1920.0, 1080.0), 1.0);
+            rt.set_system_reduced_motion(true);
+            settle(&mut rt);
+            rt.frame(0.5);
+            rt.settle_all();
+            let path = dir.join(format!("{name}.png"));
+            proof.save(&mut rt, (1920, 1080), &path);
+            assert!(path.is_file(), "{}", path.display());
+            println!("{}", path.display());
+        }
+        crate::notice::push(
+            "Exo Cinema 2.0.0 is ready",
+            crate::notice::NoticeTone::Neutral,
+        );
+        let mut rt = Proof::runtime(
+            AppState::demo_fixture("home"),
+            shell::view,
+            (1920.0, 1080.0),
+            1.0,
+        );
+        rt.set_system_reduced_motion(true);
+        settle(&mut rt);
+        rt.frame(0.5);
+        rt.settle_all();
+        let path = dir.join("notice.png");
+        proof.save(&mut rt, (1920, 1080), &path);
+        assert!(path.is_file(), "{}", path.display());
+        println!("{}", path.display());
     }
 }

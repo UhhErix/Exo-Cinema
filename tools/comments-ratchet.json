@@ -45,7 +45,7 @@
     "src/ExoCinema/SoundOutput.Native.cs": 44,
     "src/ExoCinema/SoundOutput.cs": 22,
     "src/ExoCinema/Sync/CinemaSettings.cs": 22,
-    "src/ExoCinema/Sync/KeptItems.cs": 7,
+    "src/ExoCinema/Sync/KeptItems.cs": 6,
     "src/ExoCinema/UiDispatch.cs": 4,
     "src/ExoCinema/UiGuard.cs": 7,
     "src/ExoCinema/UiWatchdog.cs": 21,

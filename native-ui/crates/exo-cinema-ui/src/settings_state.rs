@@ -1,6 +1,6 @@
 use crate::settings::format_bytes;
 use crate::state::SettingsTab;
-use cinema_rpc::{DeleteDataReply, JellyfinAccount, UpdateState, WhatsSentReply};
+use cinema_rpc::{DeleteDataReply, JellyfinAccount, WhatsSentReply};
 use rune::Waker;
 use std::cell::RefCell;
 use std::sync::{LazyLock, Mutex};
@@ -15,7 +15,6 @@ pub struct SettingsUi {
     pub cache_busy: bool,
     pub cache_note: Option<String>,
     pub update_note: Option<String>,
-    pub update_busy: bool,
     pub sent_open: bool,
     pub sent_loading: bool,
     pub sent_pending: Vec<String>,
@@ -39,7 +38,6 @@ pub enum SettingsEvent {
     CacheBytes(i64, Option<String>),
     ServerConnected(Result<JellyfinAccount, String>),
     ServerSignedOut,
-    UpdateChecked(Result<UpdateState, String>),
     UpdateInstallFailed(String),
     SentLoaded(Result<WhatsSentReply, String>),
     DataDeleted(Result<DeleteDataReply, String>),
@@ -84,16 +82,6 @@ pub fn drain() {
                 SettingsEvent::ServerSignedOut => {
                     u.server_busy = false;
                     u.server_note = Some("Signed out of Jellyfin.".into());
-                }
-                SettingsEvent::UpdateChecked(res) => {
-                    u.update_busy = false;
-                    u.update_note = match res {
-                        Ok(upd) => match upd.latest {
-                            Some(ver) => Some(format!("Version {ver} is available.")),
-                            None => Some("Up to date.".into()),
-                        },
-                        Err(err) => Some(err),
-                    };
                 }
                 SettingsEvent::UpdateInstallFailed(err) => u.update_note = Some(err),
                 SettingsEvent::SentLoaded(res) => {

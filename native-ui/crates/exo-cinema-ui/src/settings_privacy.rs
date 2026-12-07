@@ -8,14 +8,6 @@ use exo_kit::{
 use rune::{El, ScrollFade, ScrollSpec, col, text};
 use std::time::Duration;
 
-fn open_link(state: &AppState, link: &'static str) {
-    if let Some(client) = state.rpc.clone() {
-        std::thread::spawn(move || {
-            let _ = client.app_open_link(link, Duration::from_secs(5));
-        });
-    }
-}
-
 fn sent_list() -> El {
     let (loading, error, pending, sent) = ui(|u| {
         (
@@ -268,7 +260,7 @@ pub fn privacy_section(state: &AppState) -> Group {
             .control(
                 Btn::quiet("set-about-privacy", "Open")
                     .aria_label("Open privacy policy")
-                    .on_press(|s: &mut AppState| open_link(s, "privacy")),
+                    .on_press(|s: &mut AppState| crate::shell::open_allowlisted_link(s, "privacy")),
             )
             .build(),
     );

@@ -1,6 +1,6 @@
 use crate::image_cache::ArtRoom;
 use crate::shell::{
-    adaptive_hero_button, art_placeholder_box, effective_detail, effective_versions, episode_code,
+    adaptive_hero_button, art_box, effective_detail, effective_versions, episode_code,
     format_bitrate, format_bytes, format_channels, format_elapsed_ms, format_remaining_ms,
     play_item, progress_fraction, resolve_art, toggle_favorite, toggle_watched,
 };
@@ -11,8 +11,8 @@ use exo_kit::{
     IconBtn, MOTION_IN, MOTION_OUT, PAGE_BOTTOM, PAGE_X, PRIMARY_FG, RADIUS_FLOAT, RADIUS_PILL,
     RADIUS_SMALL, SECTION_GAP, Tone, chip_row, divider, empty_state, fg_secondary, fg_tertiary,
     focus_ring_color, good, hover_fill, icon_back, icon_bookmark, icon_bookmark_filled, icon_check,
-    icon_chevron_down, icon_chevron_up, icon_play, icon_star_filled, page_scroll_fade, panel,
-    placeholder_fill, pressed_fill, progress_bar_fill, section_head_status, section_status,
+    icon_chevron_down, icon_chevron_up, icon_play, icon_star_filled, on_art_fill, page_scroll_fade,
+    panel, placeholder_fill, pressed_fill, progress_bar_fill, section_head_status, section_status,
     spinner, status_text, type_body, type_control, type_display, type_label, type_mono, type_read,
     type_section, warn,
 };
@@ -266,14 +266,7 @@ fn detail_hero(
         420.0,
         scale,
     );
-    let poster = art_placeholder_box(
-        &detail.name,
-        &detail.kind,
-        180.0,
-        270.0,
-        RADIUS_FLOAT,
-        poster_img,
-    );
+    let poster = art_box(180.0, 270.0, RADIUS_FLOAT, poster_img);
 
     let mut meta_parts: Vec<El> = Vec::new();
     if let Some(ref year) = detail.year
@@ -767,7 +760,7 @@ fn episode_card(
         .filter(|s| !s.is_empty())
         .unwrap_or("Untitled episode");
     let code = episode_code(ep.season, ep.episode);
-    let mut still = art_placeholder_box(ep_title, "series", 208.0, 117.0, RADIUS_SMALL, still_img);
+    let mut still = art_box(208.0, 117.0, RADIUS_SMALL, still_img);
 
     still = still.child(
         row()
@@ -776,7 +769,7 @@ fn episode_card(
             .px(7.0)
             .center_y()
             .radius(RADIUS_PILL)
-            .fill(BG.alpha(0.84))
+            .fill(on_art_fill())
             .child(text(format!("E{}", ep.episode)).font(type_mono()).color(FG)),
     );
 

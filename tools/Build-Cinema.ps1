@@ -154,7 +154,7 @@ function Get-HostLayerHash {
         $p = Join-Path $RootDir $rel
         if ([IO.File]::Exists($p)) { $files.Add($p) }
     }
-    foreach ($sub in @('src\ExoCinema', 'src\Exo.Identity')) {
+    foreach ($sub in @('src\ExoCinema')) {
         foreach ($f in (Get-FilesRecursive -BaseDir (Join-Path $RootDir $sub) -ExcludeDirNames @('bin', 'obj'))) {
             $files.Add($f)
         }

@@ -1,5 +1,5 @@
 use crate::image_cache::ArtRoom;
-use crate::state::{AppState, PlayerState};
+use crate::state::AppState;
 use crate::{player_stats, player_tracks};
 use cinema_rpc::GlassRect;
 use exo_kit::{
@@ -15,7 +15,6 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-pub const OSD_IDLE_SECS: f64 = 2.5;
 const PEEK_WIDTH: f32 = 224.0;
 const PEEK_HEIGHT: f32 = 126.0;
 const VOLUME_SLIDER_W: f32 = 76.0;
@@ -90,16 +89,6 @@ pub fn format_time(seconds: f64) -> String {
     } else {
         format!("{m}:{s:02}")
     }
-}
-
-pub fn should_auto_hide_osd(player: &PlayerState, now: f64, dragging: bool) -> bool {
-    player.osd_visible
-        && !player.paused
-        && !player.tracks_menu_open
-        && !player.stats_open
-        && !dragging
-        && player.osd_last_activity > 0.0
-        && now - player.osd_last_activity >= OSD_IDLE_SECS
 }
 
 pub fn build_glass_rects(
@@ -294,53 +283,14 @@ pub fn player_surface_fill(state: &AppState, kind: GlassSurfaceKind) -> Color {
 }
 
 fn wake_osd(state: &mut AppState, tx: &mut Tx) {
-    let now = tx.clock();
-    let was_hidden = !state.player.osd_visible;
-    state.player.osd_visible = true;
-    state.player.osd_last_activity = now;
-    if was_hidden {
-        let (scale, wh) = PLAYER_UI.with(|c| {
-            let l = c.borrow();
-            (l.scale, l.window_h)
-        });
-        sync_glass_rects(state, scale, wh);
-    }
-    tx.wake_after(Duration::from_secs_f64(OSD_IDLE_SECS + 0.1));
+    crate::shell::wake_media_chrome(state, tx);
 }
 
-pub(crate) fn hide_osd_if_idle(state: &mut AppState, now: f64) -> bool {
-    let dragging = PLAYER_UI.with(|c| {
-        let l = c.borrow();
-        l.scrub_dragging || l.volume_dragging
-    });
-    if should_auto_hide_osd(&state.player, now, dragging) {
-        state.player.osd_visible = false;
-        let (scale, wh) = PLAYER_UI.with(|c| {
-            let l = c.borrow();
-            (l.scale, l.window_h)
-        });
-        sync_glass_rects(state, scale, wh);
-        return true;
-    }
-    false
-}
-
-pub(crate) fn rearm_osd_if_visible(state: &AppState, tx: &mut Tx, now: f64) -> bool {
-    if !state.player.osd_visible
-        || state.player.paused
-        || state.player.tracks_menu_open
-        || state.player.stats_open
-        || state.player.osd_last_activity <= 0.0
-    {
-        return false;
-    }
-    let elapsed = now - state.player.osd_last_activity;
-    let remaining = OSD_IDLE_SECS - elapsed;
-    if remaining <= 0.0 {
-        return false;
-    }
-    tx.wake_after(Duration::from_secs_f64(remaining + 0.05));
-    true
+pub fn media_dragging() -> bool {
+    PLAYER_UI.with(|c| {
+        let local = c.borrow();
+        local.scrub_dragging || local.volume_dragging
+    })
 }
 
 fn toggle_pause(state: &mut AppState, tx: &mut Tx) {
@@ -489,7 +439,7 @@ fn osd_icon_button(key: &'static str, label: &'static str, active: bool, icon: E
         .build()
 }
 
-fn top_bar(state: &AppState) -> El {
+fn osd_title(state: &AppState) -> El {
     let pill_bg = player_surface_fill(state, GlassSurfaceKind::Pill);
 
     let mut title_row = row().gap(8.0).center_y().min_w(0.0).shrink().child(
@@ -513,19 +463,20 @@ fn top_bar(state: &AppState) -> El {
             );
     }
 
-    let mut left_capsule = row()
-        .key("player-top-left")
+    let mut line = row()
+        .key("player-osd-title")
+        .w_full()
+        .max_w(980.0)
         .h(38.0)
         .pl(4.0)
         .pr(14.0)
         .gap(6.0)
-        .max_w(720.0)
         .center_y()
         .radius(RADIUS_PILL)
         .fill(pill_bg)
         .hit()
         .on_layout_tx(|s: &mut AppState, rect, tx| {
-            report_glass_slot(s, "top-left", GlassSurfaceKind::Pill, rect, 19.0);
+            report_glass_slot(s, "title", GlassSurfaceKind::Pill, rect, 19.0);
             tx.live_only();
         })
         .child(
@@ -535,93 +486,17 @@ fn top_bar(state: &AppState) -> El {
         .child(title_row);
 
     if state.player.hdr {
-        left_capsule = left_capsule.child(status_text("HDR10".into(), Tone::Good));
+        line = line.child(status_text("HDR10".into(), Tone::Good));
     }
     if state.player.rtx_hdr {
-        left_capsule = left_capsule.child(status_text("RTX HDR".into(), Tone::Good));
+        line = line.child(status_text("RTX HDR".into(), Tone::Good));
     } else if state.player.rtx_vsr {
-        left_capsule = left_capsule.child(status_text("RTX VSR".into(), Tone::Good));
+        line = line.child(status_text("RTX VSR".into(), Tone::Good));
     }
     if state.player.anime {
-        left_capsule = left_capsule.child(status_text("ArtCNN".into(), Tone::Neutral));
+        line = line.child(status_text("ArtCNN".into(), Tone::Neutral));
     }
-
-    let right_capsule = row()
-        .key("player-top-right")
-        .h(38.0)
-        .px(4.0)
-        .gap(2.0)
-        .center_y()
-        .radius(RADIUS_PILL)
-        .fill(pill_bg)
-        .hit()
-        .on_layout_tx(|s: &mut AppState, rect, tx| {
-            report_glass_slot(s, "top-right", GlassSurfaceKind::Pill, rect, 19.0);
-            tx.live_only();
-        })
-        .child(
-            osd_icon_button(
-                "player-btn-tracks",
-                "Tracks and picture",
-                state.player.tracks_menu_open,
-                icon_sliders(16.0, FG),
-            )
-            .on_press_tx(|s: &mut AppState, tx| {
-                s.player.tracks_menu_open = !s.player.tracks_menu_open;
-                if s.player.tracks_menu_open {
-                    s.player.stats_open = false;
-                    if let Some(ref rpc) = s.rpc {
-                        let _ = rpc.send_tracks();
-                        let _ = rpc.send_chapters();
-                        let _ = rpc.send_get("speed");
-                    }
-                }
-                wake_osd(s, tx);
-            }),
-        )
-        .child(
-            osd_icon_button(
-                "player-btn-stats",
-                "Playback readings",
-                state.player.stats_open,
-                icon_info(16.0, FG),
-            )
-            .on_press_tx(|s: &mut AppState, tx| {
-                s.player.stats_open = !s.player.stats_open;
-                if s.player.stats_open {
-                    s.player.tracks_menu_open = false;
-                }
-                wake_osd(s, tx);
-            }),
-        )
-        .child(
-            osd_icon_button(
-                "player-btn-fullscreen",
-                if state.player.fullscreen {
-                    "Exit full screen"
-                } else {
-                    "Full screen"
-                },
-                state.player.fullscreen,
-                if state.player.fullscreen {
-                    icon_fullscreen_exit(16.0, FG)
-                } else {
-                    icon_fullscreen(16.0, FG)
-                },
-            )
-            .on_press_tx(toggle_fullscreen),
-        );
-
-    let trailing_inset = if state.player.fullscreen { 14.0 } else { 132.0 };
-    row()
-        .key("player-top-bar")
-        .pin(Some(14.0), Some(10.0), Some(trailing_inset), None)
-        .justify_between()
-        .center_y()
-        .gap(12.0)
-        .window_drag()
-        .child(left_capsule)
-        .child(right_capsule)
+    line
 }
 
 fn scrub_bar(state: &AppState) -> El {
@@ -806,7 +681,7 @@ fn scrub_bar(state: &AppState) -> El {
             .items_center()
             .radius(RADIUS_FLOAT)
             .continuous_corners()
-            .fill(BG.alpha(0.88));
+            .fill(player_surface_fill(state, GlassSurfaceKind::Panel));
 
         if let Some(img) = peek_img {
             pop = pop.child(
@@ -948,13 +823,72 @@ fn bottom_controls(state: &AppState) -> El {
                 .color(fg_secondary())
                 .min_w(54.0),
         )
+        .child(
+            osd_icon_button(
+                "player-btn-tracks",
+                "Tracks and picture",
+                state.player.tracks_menu_open,
+                icon_sliders(16.0, FG),
+            )
+            .on_press_tx(|s: &mut AppState, tx| {
+                s.player.tracks_menu_open = !s.player.tracks_menu_open;
+                if s.player.tracks_menu_open {
+                    s.player.stats_open = false;
+                    if let Some(ref rpc) = s.rpc {
+                        let _ = rpc.send_tracks();
+                        let _ = rpc.send_chapters();
+                        let _ = rpc.send_get("speed");
+                    }
+                }
+                wake_osd(s, tx);
+            }),
+        )
+        .child(
+            osd_icon_button(
+                "player-btn-stats",
+                "Playback readings",
+                state.player.stats_open,
+                icon_info(16.0, FG),
+            )
+            .on_press_tx(|s: &mut AppState, tx| {
+                s.player.stats_open = !s.player.stats_open;
+                if s.player.stats_open {
+                    s.player.tracks_menu_open = false;
+                }
+                wake_osd(s, tx);
+            }),
+        )
+        .child(
+            osd_icon_button(
+                "player-btn-fullscreen",
+                if state.player.fullscreen {
+                    "Exit full screen"
+                } else {
+                    "Full screen"
+                },
+                state.player.fullscreen,
+                if state.player.fullscreen {
+                    icon_fullscreen_exit(16.0, FG)
+                } else {
+                    icon_fullscreen(16.0, FG)
+                },
+            )
+            .on_press_tx(toggle_fullscreen),
+        )
         .child(volume_controls(state));
 
     row()
         .key("player-controls-dock")
         .pin(Some(20.0), None, Some(20.0), Some(22.0))
         .justify_center()
-        .child(bar)
+        .child(
+            col()
+                .w_full()
+                .max_w(980.0)
+                .gap(8.0)
+                .child(osd_title(state))
+                .child(bar),
+        )
 }
 
 fn skip_pill(state: &AppState) -> Option<El> {
@@ -999,7 +933,7 @@ fn skip_pill(state: &AppState) -> Option<El> {
         .child(icon_skip_forward(15.0, FG))
         .child(text(label).font(type_control()).color(FG));
 
-    Some(el().pin(None, None, Some(24.0), Some(98.0)).child(pill))
+    Some(el().pin(None, None, Some(24.0), Some(136.0)).child(pill))
 }
 
 fn up_next_card(state: &AppState) -> Option<El> {
@@ -1091,7 +1025,7 @@ fn up_next_card(state: &AppState) -> Option<El> {
                 ),
         );
 
-    Some(el().pin(None, None, Some(24.0), Some(98.0)).child(card))
+    Some(el().pin(None, None, Some(24.0), Some(136.0)).child(card))
 }
 
 fn buffering_overlay(state: &AppState) -> Option<El> {
@@ -1211,7 +1145,6 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         })
         .on_pointer_move_local(|s: &mut AppState, _ev, tx| {
             wake_osd(s, tx);
-            hide_osd_if_idle(s, tx.clock());
         })
         .on_background_press_tx(|s: &mut AppState, tx| {
             if s.player.tracks_menu_open || s.player.stats_open {
@@ -1309,7 +1242,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     }
 
     if state.player.osd_visible {
-        root = root.child(top_bar(state)).child(bottom_controls(state));
+        root = root.child(bottom_controls(state));
     }
 
     if state.player.tracks_menu_open {

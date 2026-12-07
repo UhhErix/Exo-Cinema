@@ -53,7 +53,7 @@ Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
 - **Steady over a slow link:** the player reads far ahead, waits for a few seconds of picture rather than stuttering, asks again when a host drops the film or goes quiet, and never holds the window while it waits.
 - **Media keys and Windows' media controls:** play, pause and next from the keyboard with another window in front, and what's playing, with its poster, in Windows' media controls and Exo Launcher's Now Playing.
 - **Light on your PC:** close to no CPU while idle or behind a game, and the picture's quality picked for your PC as it plays.
-- **Exo Launcher's look:** True `#000000` AMOLED void with 11 accent themes, adaptive glass or solid, Allo Variable, Hubot Sans Expanded and Mona Sans Mono typography, Exo's 672-SVG icon set, and an opening that has Home ready when it lifts.
+- **Exo Launcher's look:** the same window kit as Exo Launcher: the Void page with the art as the stage, monochrome controls, the kit's embedded type and its 672-SVG icon set, and an opening that has Home ready when it lifts.
 
 ## The player
 
@@ -85,7 +85,7 @@ Exo Cinema is a native Windows app built like Exo Launcher: a headless .NET host
 
 ## Privacy and safety
 
-- **No ads and no usage tracking.** What you watch is between this PC and your Jellyfin server; none of it goes to Exo. Crash, freeze and error reports are off until you turn them on in Settings > About > Diagnostics, then stripped of addresses, titles, file names and names ([what each holds](PRIVACY.md)).
+- **No ads and no usage tracking.** What you watch is between this PC and your Jellyfin server; none of it goes to Exo. Crash, freeze and error reports are off until you turn them on in Settings > About and privacy > Crash reports, then stripped of addresses, titles, file names and names ([what each holds](PRIVACY.md)).
 - **What leaves your PC** is what watching needs: requests to your Jellyfin server (for what you open and play) and to where it keeps a file, reports when something breaks and you have turned them on, and the update check as Exo Cinema opens (Exo's update address, `updates.getexo.app`, and nothing else). The [privacy policy](PRIVACY.md) lists every destination and what is sent.
 - **Your Jellyfin sign-in stays on this PC.** The password is never kept; the server's token is sealed with Windows' data protection and, like the server's address, is never written to the log.
 - **Nothing but your server.** Exo Cinema asks no public catalog and no picture or lookup service: every film, show and picture comes from the server you signed in to.
