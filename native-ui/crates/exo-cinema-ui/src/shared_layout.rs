@@ -40,7 +40,7 @@ pub fn poster_w(w: f32) -> f32 {
 }
 
 pub fn wide_w(w: f32) -> f32 {
-    (w * 0.15).clamp(230.0, 300.0)
+    (w * 0.15).clamp(250.0, 300.0)
 }
 
 pub fn dock_w(w: f32) -> f32 {
@@ -264,7 +264,7 @@ mod tests {
             let p = poster_w(w);
             assert!((132.0..=240.0).contains(&p), "poster {p} at {w}");
             let wide = wide_w(w);
-            assert!((230.0..=300.0).contains(&wide), "wide {wide} at {w}");
+            assert!((250.0..=300.0).contains(&wide), "wide {wide} at {w}");
         }
     }
 
