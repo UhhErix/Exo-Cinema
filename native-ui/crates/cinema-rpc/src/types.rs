@@ -245,6 +245,8 @@ pub struct AppInfoReply {
     #[serde(default)]
     pub reports_on: bool,
     #[serde(default)]
+    pub logs_on: bool,
+    #[serde(default)]
     pub server: bool,
     #[serde(default)]
     pub update: Option<UpdateState>,

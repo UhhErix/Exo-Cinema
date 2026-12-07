@@ -7,7 +7,7 @@ use cinema_rpc::{
     JellyfinAccount, MediaChapter, MediaTrack, MediaVersion, NextEpisode, RowDef, SyncItem,
     TitleDetail, UpdateProgressPayload, UpdateState, WatchData, WatchEntry, WatchPosition,
 };
-use rune::Waker;
+use rune::{TextEdit, Waker};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -46,6 +46,7 @@ pub enum SourcePickMode {
 pub enum OnboardingStep {
     Welcome,
     Server,
+    Privacy,
     Done,
 }
 
@@ -283,6 +284,7 @@ pub struct AppState {
     pub route: Route,
     pub history: Vec<Route>,
     pub settings_tab: SettingsTab,
+    pub settings_query: TextEdit,
     pub app_info: AppInfoReply,
     pub jellyfin: Option<JellyfinAccount>,
     pub signin: SignInFormState,
@@ -322,11 +324,13 @@ impl Default for AppState {
             route: Route::Home,
             history: Vec::new(),
             settings_tab: SettingsTab::General,
+            settings_query: TextEdit::new(""),
             app_info: AppInfoReply {
                 version: env!("CARGO_PKG_VERSION").to_string(),
                 onboarded: true,
                 whats_new_seen: None,
                 reports_on: false,
+                logs_on: false,
                 server: false,
                 update: None,
             },
@@ -783,6 +787,7 @@ impl AppState {
                 onboarded: true,
                 whats_new_seen: Some("1.6.0".into()),
                 reports_on: false,
+                logs_on: false,
                 server: true,
                 update: Some(UpdateState {
                     latest: None,

@@ -248,9 +248,13 @@ mod tests {
             .map(|i| format!("{} {}", i.title, i.detail))
             .collect::<Vec<_>>()
             .join(" ");
-        assert!(combined.contains("Rune"));
-        assert!(combined.contains("AMOLED") || combined.contains("#000000"));
-        assert!(combined.contains("libmpv"));
+        assert!(!combined.is_empty());
+        for stale in ["amoled", "obsidian", "webview2", "native rust rune"] {
+            assert!(
+                !combined.to_lowercase().contains(stale),
+                "What's New no longer claims {stale}: {combined}"
+            );
+        }
 
         for rel in &releases {
             assert!(!rel.version.is_empty());
@@ -280,6 +284,7 @@ mod tests {
         for step in [
             OnboardingStep::Welcome,
             OnboardingStep::Server,
+            OnboardingStep::Privacy,
             OnboardingStep::Done,
         ] {
             let mut s = AppState::demo_fixture("onboarding");
@@ -289,13 +294,18 @@ mod tests {
         }
 
         assert_eq!(step_index(OnboardingStep::Welcome), 0);
+        assert_eq!(step_index(OnboardingStep::Done), 3);
         assert_eq!(
             next_step(OnboardingStep::Welcome),
             Some(OnboardingStep::Server)
         );
         assert_eq!(
+            next_step(OnboardingStep::Server),
+            Some(OnboardingStep::Privacy)
+        );
+        assert_eq!(
             prev_step(OnboardingStep::Done),
-            Some(OnboardingStep::Server)
+            Some(OnboardingStep::Privacy)
         );
         assert_eq!(format_time(0.0), "0:00");
         assert_eq!(format_time(125.0), "2:05");

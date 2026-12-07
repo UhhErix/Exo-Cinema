@@ -906,8 +906,8 @@ mod tests {
         let sync_put = serde_json::to_value(UiMessage::SyncPut {
             sync_type: "setting".into(),
             item_type: "setting".into(),
-            id: "material".into(),
-            body: Some(json!("solid")),
+            id: "motion".into(),
+            body: Some(json!("on")),
         })
         .unwrap();
         assert_eq!(sync_put["cmd"], "sync-put");

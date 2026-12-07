@@ -15,9 +15,9 @@ public sealed class SyncedItemsTests
     public void A_change_here_is_newer_than_the_last_and_the_same_value_is_no_change()
     {
         var held = new SyncedItems("cinema");
-        var first = held.Put("setting", "material", JsonValue.Create("solid"));
-        var again = held.Put("setting", "material", JsonValue.Create("solid"));
-        var next = held.Put("setting", "material", JsonValue.Create("glass"));
+        var first = held.Put("setting", "motion", JsonValue.Create("on"));
+        var again = held.Put("setting", "motion", JsonValue.Create("on"));
+        var next = held.Put("setting", "motion", JsonValue.Create("off"));
         Assert.Same(first, again);
         Assert.True(next.Modified > first.Modified);
     }
@@ -38,7 +38,7 @@ public sealed class SyncedItemsTests
     {
         SyncBatch.Item[] items =
         [
-            Item("material", 5, Desk, "solid"), Item("material", 7, Laptop, "glass"), Item("material", 7, Desk, "solid"),
+            Item("motion", 5, Desk, "on"), Item("motion", 7, Laptop, "off"), Item("motion", 7, Desk, "on"),
             Item("autoplay", 3, Laptop, null), Item("autoplay", 2, Desk, "off"),
         ];
         var expected = SyncBatch.Merge([], items).Select(Key);
@@ -54,7 +54,7 @@ public sealed class SyncedItemsTests
     public void Changes_go_out_once_stamped_with_this_PC_and_as_a_well_formed_batch()
     {
         var held = new SyncedItems("cinema");
-        held.Put("setting", "material", JsonValue.Create("solid"));
+        held.Put("setting", "motion", JsonValue.Create("on"));
         held.Put("setting", "autoplay", null);
         var outgoing = held.Outgoing(Desk);
         Assert.Equal(2, outgoing.Count);
@@ -65,7 +65,7 @@ public sealed class SyncedItemsTests
         held.Sent(outgoing);
         Assert.Empty(held.Outgoing(Desk));
         // Changed again after it was sent: it goes again.
-        held.Put("setting", "material", JsonValue.Create("glass"));
+        held.Put("setting", "motion", JsonValue.Create("off"));
         Assert.Single(held.Outgoing(Desk));
     }
 
@@ -73,8 +73,8 @@ public sealed class SyncedItemsTests
     public void A_change_from_another_PC_is_not_sent_back()
     {
         var held = new SyncedItems("cinema");
-        held.Put("setting", "material", JsonValue.Create("solid"));
-        held.Take([Item("material", long.MaxValue / 2, Laptop, "glass")]);
+        held.Put("setting", "motion", JsonValue.Create("on"));
+        held.Take([Item("motion", long.MaxValue / 2, Laptop, "off")]);
         Assert.Empty(held.Outgoing(Desk));
     }
 
@@ -93,19 +93,19 @@ public sealed class SyncedItemsTests
     {
         var held = new SyncedItems("cinema");
         var now = 1_000L * 24 * 3600 * 1000;
-        held.Take([Item("material", now - SyncedItems.TombstoneMs + 1, Laptop, null), Item("motion", now - SyncedItems.TombstoneMs - 1, Laptop, null), Item("source", 1, Laptop, "ask")]);
-        Assert.Equal(["material", "source"], held.Snapshot(Desk, now).Select(i => i.Id));
+        held.Take([Item("autoplay", now - SyncedItems.TombstoneMs + 1, Laptop, null), Item("motion", now - SyncedItems.TombstoneMs - 1, Laptop, null), Item("source", 1, Laptop, "ask")]);
+        Assert.Equal(["autoplay", "source"], held.Snapshot(Desk, now).Select(i => i.Id));
     }
 
     [Fact]
     public void The_file_keeps_versions_writers_and_what_has_still_to_go_out()
     {
         var held = new SyncedItems("cinema");
-        held.Put("setting", "material", JsonValue.Create("solid"));
+        held.Put("setting", "motion", JsonValue.Create("on"));
         held.Take([Item("source", 9, Laptop, "ask")]);
         var back = SyncedItems.FromJson("cinema", JsonNode.Parse(held.ToJson().ToJsonString()) as JsonArray);
         Assert.Equal(held.Items.OrderBy(i => i.Id).Select(Key), back.Items.OrderBy(i => i.Id).Select(Key));
-        Assert.Equal(["material"], back.Outgoing(Desk).Select(i => i.Id));
+        Assert.Equal(["motion"], back.Outgoing(Desk).Select(i => i.Id));
     }
 
     [Fact]

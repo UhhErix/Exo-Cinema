@@ -17,10 +17,12 @@ Exo Cinema installs for your Windows user only, in `%LocalAppData%\ExoCinema\app
 
 - **Jellyfin:** Exo Cinema plays the films and shows on your Jellyfin server. The server's address starts as `https://jlly.cc`; type your own server's address over it if you have one, then your username and password, and choose **Connect**. **Create an account**, **Set up AIOStreams** and **Get PublicMetaDB** open those sites in your browser. "Connected as you on your server" means it really worked, and that one sign-in is all it takes: your library is there from then on.
 
+- **Privacy:** two switches, **Crash reports** and **Diagnostic logs**, off until you turn them on, then **Continue**. They are the same two in Settings › About and privacy › Privacy, and nothing is sent until one is on.
+
 Leave the Jellyfin step without connecting and Home, Movies and Shows show the same sign-in until you do: there is no library without a server.
 ## Jellyfin
 
-**Settings › Jellyfin**, and the sign-in that every room shows until you connect, sign you in to your server. If **Connect** can't, it says why:
+**Settings › Server**, and the sign-in that every room shows until you connect, sign you in to your server. If **Connect** can't, it says why:
 
 | It says | What to do |
 | --- | --- |
@@ -73,17 +75,17 @@ Leave the Jellyfin step without connecting and Home, Movies and Shows show the s
 
 ## Settings
 
-The gear at the top right. Five pages:
+The gear at the top right. It opens over what you're watching, as one sheet with a search box and four pages:
 
-- **Playback:** **Play next episode**, and **Smooth motion** (off unless you turn it on): each frame of a film is shown for exactly its share of your screen's refreshes, and the change from one frame to the next is blended over a single refresh, so a 24 fps film pans without the stutter a 60 Hz screen gives it. It doesn't make new frames, so films keep their look rather than taking on the "soap opera" one. The video's speed is nudged by up to 1% to match the screen. It turns off on battery, while a game runs, and for the rest of a video that keeps dropping frames once the picture has gone lighter. **I** shows it as Motion.
-- **Jellyfin:** who you're connected as, and **Sign out**; signed out, the sign-in.
-- **Storage:** the pictures and seek-bar pictures kept on this PC, and **Clear** to empty them.
-- **About:** your version, **Changelog**, **Check for updates**, **Report a problem**, **Licenses**, and **Privacy**: **Crash reports** and **Diagnostic logs**, both off until you turn them on (**Crash reports** sends the report; **Diagnostic logs** adds the log lines around the error to it, and on its own sends nothing), **What's sent** to see each report waiting or sent, exactly as it is posted, **Delete my data** to remove the reports, their counts and the logs from this PC, and the privacy policy. The privacy statement says what each report holds and how long it is kept.
+- **General:** **Reduce motion**; **Pick a version**, **Best** to let Exo Cinema choose the version this PC plays best or **Ask** to see them all; **Setup** to run the first run again for your server and privacy; and **Artwork cache**, the pictures and seek-bar pictures kept on this PC, with **Clear** to empty them.
+- **Playback:** what the picture is doing (**Decoder**, **HDR**, **RTX upscaling**, **RTX Video HDR**), **Sharpen anime**, **Play next episode**, **Smooth motion** (off unless you turn it on: each frame of a film is shown for exactly its share of your screen's refreshes, and the change from one frame to the next is blended over a single refresh, so a 24 fps film pans without the stutter a 60 Hz screen gives it; it makes no new frames, so films keep their look, and it turns off on battery, while a game runs, and for the rest of a video that keeps dropping frames), **Volume** and **Start muted**. **I** shows the same readings while a film plays.
+- **Server:** which Jellyfin server and who you're connected as, with **Reconnect** and **Sign out**; signed out, the sign-in.
+- **About and privacy:** your version with **Check for updates** (**Install update** when one is ready), **Copy details**, **What's new**, **Licenses and source** and **Help**, then **Privacy**: **Crash reports** and **Diagnostic logs**, both off until you turn them on (**Crash reports** sends the report; **Diagnostic logs** adds the log lines around the error to it, and on its own sends nothing), **What's sent** to see each report this PC has, exactly as it was sent, **Delete my data** to remove the reports, their counts and the logs from this PC, and the privacy policy. The privacy statement says what each report holds and how long it is kept.
 
 Exo Cinema follows the look and **Reduce motion** set in Exo Launcher, when Launcher is installed.
 ## Updates
 
-When a new version is out, Exo Cinema offers it as it opens: **Update available** shows the version, and **Update now** downloads it, checks it and installs it; Exo Cinema closes and opens again on the new version, with everything as you left it, and What's New shows what changed. It never interrupts while it's open: a version that comes out then is offered at the next open. If an update fails, the sheet says why, with **Copy logs** for a problem report, **Try again** and **Not now**. **Settings > About > Check for updates** looks at any time.
+When a new version is out, Exo Cinema offers it as it opens: **Update available** shows the version, and **Update now** downloads it, checks it and installs it; Exo Cinema closes and opens again on the new version, with everything as you left it, and What's New shows what changed. It never interrupts while it's open: a version that comes out then is offered at the next open. If an update fails, the sheet says why, with **Copy logs** for a problem report, **Try again** and **Not now**. **Settings > About and privacy > Check for updates** looks at any time.
 
 ## Uninstall
 
@@ -93,4 +95,4 @@ Windows **Settings > Apps > Installed apps > Exo Cinema > Uninstall**. Your sign
 
 [Ask for help or report a problem](https://getexo.app/help). Say what you were watching (the kind of file, not its name, is enough) and attach the end of `%LocalAppData%\ExoCinema\app.log`. Exo Cinema keeps your server's address, links, keys and titles out of it.
 
-With **Settings > About > Privacy > Crash reports** on, Exo Cinema sends a crash, freeze or playback error report, with a few stripped log lines only if **Diagnostic logs** is on too (the PRIVACY.md section "Crash, freeze and error reports" lists every field and what is removed). Both are off until you turn them on. Such a report is never a usage record, and a crash is reported at the next start.
+With **Settings > About and privacy > Privacy > Crash reports** on, Exo Cinema sends a crash, freeze or playback error report, with a few stripped log lines only if **Diagnostic logs** is on too (the PRIVACY.md section "Crash, freeze and error reports" lists every field and what is removed). Both are off until you turn them on. Such a report is never a usage record, and a crash is reported at the next start.
