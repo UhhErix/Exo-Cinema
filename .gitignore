@@ -11,3 +11,5 @@ setup/build/
 setup/out/
 # make-discord.py's check sheet, for looking at by eye only.
 tools/discord-check.png
+# The UI crate's build out; the proof renders inside it are looked at, not committed.
+target/
