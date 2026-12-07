@@ -101,12 +101,18 @@ mod tests {
         );
     }
 
+    fn assert_opaque_sheet(fills: &[[f32; 4]], what: &str) {
+        assert!(
+            fills.iter().any(|f| f[3] >= 0.95 && f[0] <= 0.02),
+            "{what} must be an opaque sheet over the dim: {fills:?}"
+        );
+    }
+
     #[test]
     fn void_fill_is_opaque_across_sheets() {
         let checks = [
             ("settings", "cinema-settings"),
             ("onboarding", "cinema-onboarding"),
-            ("whats-new", "whats-new-dialog"),
         ];
         for (screen, key) in checks {
             let rt = render_screen(AppState::demo_fixture(screen));
@@ -115,11 +121,15 @@ mod tests {
             assert_void_sheet(&fills, &format!("{screen}/{key}"));
         }
 
+        let rt = render_screen(AppState::demo_fixture("whats-new"));
+        let fills = rect_fills_for_key(&rt, "whats-new-dialog");
+        assert_opaque_sheet(&fills, "whats-new-dialog");
+
         let mut upd_state = AppState::demo_fixture("home");
         upd_state.updates.sheet_open = true;
         let rt = render_screen(upd_state);
         let fills = rect_fills_for_key(&rt, "update-offer-dialog");
-        assert_void_sheet(&fills, "update-offer-dialog");
+        assert_opaque_sheet(&fills, "update-offer-dialog");
     }
 
     #[test]

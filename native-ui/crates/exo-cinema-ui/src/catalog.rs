@@ -2,11 +2,10 @@ use crate::shell::{effective_catalog, effective_rows, poster_card};
 use crate::state::{AppState, Route};
 use cinema_rpc::CatalogCard;
 use exo_kit::{
-    BG, Btn, Chip, EmptyTone, ExoScrollBar, FG, PAGE_X, RADIUS_PILL, chip_row, empty_state,
-    fg_secondary, icon_film, icon_tv, page_scroll_fade, spinner, type_body, type_label,
-    type_page_title,
+    Btn, Chip, EmptyTone, FG, GRID_GAP_X, GRID_GAP_Y, bad, chip_row, empty_state, fg_secondary,
+    page_frame, spinner, type_body, type_label,
 };
-use rune::{Cx, El, ScrollSpec, col, el, row, text};
+use rune::{Cx, El, col, row, text};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -174,18 +173,6 @@ fn catalog_view(
         (items_arc, genres_arc)
     };
 
-    let count_text = if items.len() == 1 {
-        "1 title".to_string()
-    } else {
-        format!("{} titles", items.len())
-    };
-
-    let heading_icon = if is_movies {
-        icon_film(20.0, fg_secondary())
-    } else {
-        icon_tv(20.0, fg_secondary())
-    };
-
     let sort_chips = chip_row(CatalogSort::ALL.into_iter().map(|opt| {
         Chip::new(
             format!("cat-sort-{kind}-{}", opt.key()),
@@ -204,34 +191,11 @@ fn catalog_view(
         })
     }));
 
-    let header = row()
-        .w_full()
-        .justify_between()
-        .center_y()
-        .gap(16.0)
-        .flex_wrap()
-        .child(
-            row()
-                .gap(10.0)
-                .center_y()
-                .child(heading_icon)
-                .child(text(title).font(type_page_title()).color(FG))
-                .child(
-                    el().h(24.0)
-                        .px(9.0)
-                        .radius(RADIUS_PILL)
-                        .center()
-                        .fill(BG)
-                        .child(text(count_text).font(type_label()).color(fg_secondary())),
-                ),
-        )
-        .child(sort_chips);
-
-    let mut inner = col().w_full().gap(18.0).child(header);
+    let mut filters: Vec<El> = vec![sort_chips];
 
     if room_rows.len() > 1 {
         let active_room = room_idx.min(room_rows.len() - 1);
-        let room_tabs = chip_row(room_rows.iter().enumerate().map(|(i, r)| {
+        filters.push(chip_row(room_rows.iter().enumerate().map(|(i, r)| {
             Chip::new(
                 format!("cat-room-{kind}-{i}"),
                 r.title.clone(),
@@ -250,8 +214,7 @@ fn catalog_view(
                     }
                 });
             })
-        }));
-        inner = inner.child(room_tabs);
+        })));
     }
 
     if !genres.is_empty() {
@@ -291,31 +254,41 @@ fn catalog_view(
                 ),
             );
         }
-        inner = inner.child(row().w_full().pb(4.0).child(chip_row(genre_chips)));
+        filters.push(chip_row(genre_chips));
+    }
+
+    let mut page = page_frame(title)
+        .key(format!("cinema-catalog-{title}"))
+        .title_key(format!("cat-title-{kind}"))
+        .count(Some(items.len().to_string()))
+        .gap(GRID_GAP_Y)
+        .child(col().w_full().gap(10.0).children(filters));
+
+    if let Some(err) = state.library.error.clone() {
+        page = page.child(text(err).font(type_label()).color(bad()).w_full().wrap());
     }
 
     if state.library.loading && items.is_empty() {
-        inner = inner.child(
+        page = page.child(
             row()
                 .w_full()
-                .py(72.0)
+                .py(40.0)
                 .center()
                 .gap(12.0)
                 .child(spinner(format!("cat-spin-{kind}"), 18.0, FG))
                 .child(
-                    text(format!("Loading {title}..."))
+                    text(format!("Loading {title}…"))
                         .font(type_body())
                         .color(fg_secondary()),
                 ),
         );
     } else if items.is_empty() {
         let has_genre_filter = active_genre.is_some();
-        let (empty_title, empty_body, actions) = if has_genre_filter {
+        let (empty_words, actions) = if has_genre_filter {
             (
-                "No titles match this genre",
-                "Clear the active filter to see everything in this library.",
+                "No titles match",
                 vec![
-                    Btn::primary(format!("cat-clear-filter-{kind}"), "Show all genres").on_press(
+                    Btn::quiet(format!("cat-clear-filter-{kind}"), "Show all").on_press(
                         move |_: &mut AppState| {
                             CATALOG_PREFS.with(|cell| {
                                 let mut p = cell.borrow_mut();
@@ -332,20 +305,19 @@ fn catalog_view(
         } else {
             (
                 if is_movies {
-                    "No movies found"
+                    "No movies in your library"
                 } else {
-                    "No shows found"
+                    "No shows in your library"
                 },
-                "Titles added to your Jellyfin library will appear here automatically.",
                 vec![
-                    Btn::quiet(format!("cat-back-home-{kind}"), "Back to Home")
+                    Btn::quiet(format!("cat-back-home-{kind}"), "Go home")
                         .on_press(|s: &mut AppState| s.navigate(Route::Home)),
                 ],
             )
         };
-        inner = inner.child(el().w_full().pt(48.0).child(empty_state(
-            empty_title,
-            Some(empty_body),
+        page = page.child(col().w_full().py(40.0).center().child(empty_state(
+            empty_words,
+            None,
             None,
             EmptyTone::Neutral,
             actions,
@@ -357,32 +329,17 @@ fn catalog_view(
             .map(|(i, card)| poster_card(state, card, format!("cat-card-{kind}-{i}"), 168.0, scale))
             .collect();
 
-        inner = inner.child(
+        page = page.child(
             row()
                 .key(format!("cat-grid-{kind}"))
                 .w_full()
                 .flex_wrap()
-                .gaps(20.0, 16.0)
+                .gaps(GRID_GAP_Y, GRID_GAP_X)
                 .children(grid_cards),
         );
     }
 
-    if let Some(ref err) = state.library.error {
-        inner = inner.child(text(err.clone()).font(type_label()).color(exo_kit::bad()));
-    }
-
-    col()
-        .key(format!("cinema-catalog-{title}"))
-        .w_full()
-        .h_full()
-        .min_h(0.0)
-        .fill(BG)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .scroll_fade(page_scroll_fade())
-        .child(col().w_full().px(PAGE_X).pt(20.0).pb(48.0).child(inner))
-        .exo_page_scroll_bar()
+    page.build()
 }
 
 fn sort_cards(items: &mut [CatalogCard], sort: CatalogSort) {
@@ -417,4 +374,63 @@ fn parse_year(raw: Option<&str>) -> i32 {
     raw.and_then(|s| s.trim().get(0..4))
         .and_then(|s| s.parse::<i32>().ok())
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CatalogSort, parse_rating, parse_year, sort_cards};
+    use cinema_rpc::CatalogCard;
+
+    fn card(name: &str, rating: Option<&str>, year: Option<&str>) -> CatalogCard {
+        CatalogCard {
+            id: name.to_string(),
+            name: name.to_string(),
+            imdb_rating: rating.map(str::to_string),
+            year: year.map(str::to_string),
+            ..Default::default()
+        }
+    }
+
+    fn names(items: &[CatalogCard]) -> Vec<String> {
+        items.iter().map(|c| c.name.clone()).collect()
+    }
+
+    #[test]
+    fn sorts_put_missing_ratings_and_years_last() {
+        let mut items = vec![
+            card("No score", None, None),
+            card("Seven", Some("7.1"), Some("1999")),
+            card("Nine", Some("9.0"), Some("2010")),
+        ];
+        sort_cards(&mut items, CatalogSort::Rating);
+        assert_eq!(names(&items), ["Nine", "Seven", "No score"]);
+
+        sort_cards(&mut items, CatalogSort::Year);
+        assert_eq!(names(&items), ["Nine", "Seven", "No score"]);
+
+        sort_cards(&mut items, CatalogSort::TitleAz);
+        assert_eq!(names(&items), ["Nine", "No score", "Seven"]);
+    }
+
+    #[test]
+    fn title_sort_ignores_case_and_rating_sort_is_stable_on_ties() {
+        let mut items = vec![
+            card("beta", Some("8.0"), None),
+            card("Alpha", Some("8.0"), None),
+            card("gamma", Some("8.0"), None),
+        ];
+        sort_cards(&mut items, CatalogSort::TitleAz);
+        assert_eq!(names(&items), ["Alpha", "beta", "gamma"]);
+
+        sort_cards(&mut items, CatalogSort::Rating);
+        assert_eq!(names(&items), ["Alpha", "beta", "gamma"]);
+    }
+
+    #[test]
+    fn parsers_read_the_first_four_digits_of_a_year() {
+        assert_eq!(parse_year(Some("2019-04-26")), 2019);
+        assert_eq!(parse_year(Some("unknown")), 0);
+        assert!((parse_rating(Some("7.4")) - 7.4).abs() < 1.0e-5);
+        assert!(parse_rating(None) < 0.0);
+    }
 }

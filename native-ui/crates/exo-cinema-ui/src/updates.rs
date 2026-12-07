@@ -1,13 +1,12 @@
-use crate::shell::card;
 use crate::state::{AppState, WhatsNewItem, WhatsNewRelease};
 use cinema_rpc::UpdateProgressPayload;
 use exo_kit::{
-    BG, Btn, ExoScrollBar, FG, IconBtn, RADIUS_PILL, RADIUS_RAISED, RADIUS_SMALL, Tone, bad,
-    controls, divider, exo_cinema_app_icon, fg_secondary, fg_tertiary, icon_close, icon_copy,
-    icon_download, icon_film, icon_home, icon_lock, icon_play, icon_search, icon_skip_forward,
-    icon_sliders, icon_sparkles, icon_tv, icon_volume, progress_bar_fill,
-    progress_bar_indeterminate, scrim_fill, status_text, type_body, type_control, type_label,
-    type_mono, type_section, type_title,
+    BG, Btn, ExoScrollBar, FG, Ground, IconBtn, Material, RADIUS_SMALL, Tone, bad, controls,
+    divider, exo_cinema_app_icon, fg_secondary, fg_tertiary, icon_close, icon_copy, icon_download,
+    icon_film, icon_home, icon_lock, icon_play, icon_search, icon_skip_forward, icon_sliders,
+    icon_sparkles, icon_tv, icon_volume, material, progress_bar_fill, progress_bar_indeterminate,
+    scrim_fill, status_text, type_body, type_control, type_dialog_title, type_label, type_section,
+    type_title,
 };
 use rune::{Cx, El, ScrollSpec, col, el, row, text};
 use std::cell::Cell;
@@ -134,20 +133,11 @@ fn whats_new_dialog(state: &AppState) -> El {
                 .center_y()
                 .child(exo_cinema_app_icon(38.0))
                 .child(
-                    col()
-                        .gap(2.0)
-                        .child(
-                            row()
-                                .gap(8.0)
-                                .center_y()
-                                .child(text("What's New").font(type_title()).color(FG))
-                                .child(status_text(format!("v{latest_version}"), Tone::Good)),
-                        )
-                        .child(
-                            text("Exo Cinema Changelog")
-                                .font(type_label())
-                                .color(fg_secondary()),
-                        ),
+                    row()
+                        .gap(8.0)
+                        .center_y()
+                        .child(text("What's New").font(type_title()).color(FG))
+                        .child(status_text(format!("v{latest_version}"), Tone::Good)),
                 ),
         )
         .child(
@@ -167,9 +157,9 @@ fn whats_new_dialog(state: &AppState) -> El {
 
     let mut foot_buttons = Vec::new();
     if can_install {
-        foot_buttons.push(Btn::quiet("whats-new-later", "Close").on_press(close_whats_new));
+        foot_buttons.push(Btn::quiet("whats-new-later", "Not now").on_press(close_whats_new));
         foot_buttons.push(
-            Btn::primary("whats-new-install", "Install & Restart")
+            Btn::primary("whats-new-install", "Install update")
                 .icon(icon_download(14.0, BG))
                 .on_press(start_install),
         );
@@ -185,38 +175,38 @@ fn whats_new_dialog(state: &AppState) -> El {
         .center_y()
         .child(
             text(format!("{} releases", state.updates.releases.len()))
-                .font(type_mono())
+                .font(type_label())
                 .color(fg_tertiary()),
         )
         .child(controls(foot_buttons));
 
-    col()
-        .key("whats-new-dialog")
-        .role("dialog")
-        .label("What's New in Exo Cinema")
-        .w(580.0)
-        .max_h(660.0)
-        .radius(RADIUS_RAISED)
-        .continuous_corners()
-        .clip_rounded(RADIUS_RAISED)
-        .fill(BG)
-        .hit()
-        .child(header)
-        .child(divider())
-        .child(
-            col()
-                .key("whats-new-scroll")
-                .w_full()
-                .shrink()
-                .min_h(0.0)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                })
-                .child(list)
-                .exo_scroll_bar(),
-        )
-        .child(divider())
-        .child(footer)
+    material(
+        col()
+            .key("whats-new-dialog")
+            .role("dialog")
+            .label("What's New")
+            .w(580.0)
+            .max_h(660.0)
+            .hit()
+            .child(header)
+            .child(divider())
+            .child(
+                col()
+                    .key("whats-new-scroll")
+                    .w_full()
+                    .shrink()
+                    .min_h(0.0)
+                    .scroll(ScrollSpec {
+                        stick_bottom: false,
+                    })
+                    .child(list)
+                    .exo_scroll_bar(),
+            )
+            .child(divider())
+            .child(footer),
+        Material::Dialog,
+        Ground::Void,
+    )
 }
 
 fn update_sheet_dialog(state: &AppState) -> El {
@@ -238,15 +228,9 @@ fn update_sheet_dialog(state: &AppState) -> El {
                 .w_full()
                 .gap(10.0)
                 .child(
-                    row()
-                        .w_full()
-                        .justify_between()
-                        .child(text("Downloading update").font(type_control()).color(FG))
-                        .child(
-                            text(format!("{pct}%"))
-                                .font(type_mono())
-                                .color(fg_secondary()),
-                        ),
+                    text(format!("Downloading · {pct}%"))
+                        .font(type_control())
+                        .color(fg_secondary()),
                 )
                 .child(progress_bar_fill(pct as f32 / 100.0))
         }
@@ -254,9 +238,9 @@ fn update_sheet_dialog(state: &AppState) -> El {
             .w_full()
             .gap(10.0)
             .child(
-                text("Installing and restarting Exo Cinema...")
+                text("Installing…")
                     .font(type_control())
-                    .color(FG),
+                    .color(fg_secondary()),
             )
             .child(progress_bar_indeterminate()),
         "failed" => {
@@ -266,11 +250,7 @@ fn update_sheet_dialog(state: &AppState) -> El {
             col()
                 .w_full()
                 .gap(12.0)
-                .child(
-                    card(RADIUS_SMALL)
-                        .padding(12.0)
-                        .child(text(reason).font(type_label()).color(bad()).wrap()),
-                )
+                .child(text(reason).font(type_body()).color(bad()).wrap())
                 .child(
                     row()
                         .w_full()
@@ -312,83 +292,75 @@ fn update_sheet_dialog(state: &AppState) -> El {
             if retry {
                 offer = offer.child(
                     text(format!(
-                        "Exo Cinema {target_ver} did not finish installing last time."
-                    ))
-                    .font(type_label())
-                    .color(bad())
-                    .wrap(),
-                );
-            } else {
-                offer = offer.child(
-                    text(format!(
-                        "Exo Cinema {target_ver} is ready to download and install. Playback is never interrupted."
+                        "The last install of Exo Cinema {target_ver} did not finish."
                     ))
                     .font(type_body())
-                    .color(fg_secondary())
+                    .color(bad())
                     .wrap(),
                 );
             }
             offer.child(row().w_full().justify_end().child(controls(vec![
-                    Btn::quiet("update-dismiss", "Not now").on_press(|s: &mut AppState| {
-                        s.updates.sheet_open = false;
-                    }),
-                    Btn::primary("update-install-now", "Install & Restart")
-                        .icon(icon_download(14.0, BG))
-                        .on_press(start_install),
-                ])))
+                Btn::quiet("update-dismiss", "Not now").on_press(|s: &mut AppState| {
+                    s.updates.sheet_open = false;
+                }),
+                Btn::primary("update-install-now", "Install update")
+                    .icon(icon_download(14.0, BG))
+                    .on_press(start_install),
+            ])))
         }
     };
 
-    col()
-        .key("update-offer-dialog")
-        .role("dialog")
-        .label("Software Update")
-        .w(480.0)
-        .padding(24.0)
-        .gap(16.0)
-        .radius(RADIUS_RAISED)
-        .continuous_corners()
-        .fill(BG)
-        .hit()
-        .child(
-            row()
-                .w_full()
-                .justify_between()
-                .center_y()
-                .child(
-                    row()
-                        .gap(12.0)
-                        .center_y()
-                        .child(exo_cinema_app_icon(36.0))
-                        .child(
-                            col()
-                                .gap(2.0)
-                                .child(
-                                    text(format!("Exo Cinema {target_ver}"))
-                                        .font(type_title())
-                                        .color(FG),
-                                )
-                                .child(
-                                    text("Software Update")
-                                        .font(type_label())
-                                        .color(fg_secondary()),
-                                ),
-                        ),
-                )
-                .child(
-                    IconBtn::quiet(
-                        "update-sheet-close",
-                        "Close update dialog",
-                        icon_close(14.0, fg_secondary()),
+    material(
+        col()
+            .key("update-offer-dialog")
+            .role("dialog")
+            .label("Update available")
+            .w(480.0)
+            .padding(24.0)
+            .gap(16.0)
+            .hit()
+            .child(
+                row()
+                    .w_full()
+                    .justify_between()
+                    .center_y()
+                    .child(
+                        row()
+                            .gap(12.0)
+                            .center_y()
+                            .child(exo_cinema_app_icon(36.0))
+                            .child(
+                                col()
+                                    .gap(3.0)
+                                    .child(
+                                        text("Update available")
+                                            .font(type_dialog_title())
+                                            .color(FG),
+                                    )
+                                    .child(
+                                        text(format!("Exo Cinema {target_ver}"))
+                                            .font(type_body())
+                                            .color(fg_secondary()),
+                                    ),
+                            ),
                     )
-                    .compact()
-                    .on_press(|s: &mut AppState| {
-                        s.updates.sheet_open = false;
-                    }),
-                ),
-        )
-        .child(divider())
-        .child(body)
+                    .child(
+                        IconBtn::quiet(
+                            "update-sheet-close",
+                            "Close update dialog",
+                            icon_close(14.0, fg_secondary()),
+                        )
+                        .compact()
+                        .on_press(|s: &mut AppState| {
+                            s.updates.sheet_open = false;
+                        }),
+                    ),
+            )
+            .child(divider())
+            .child(body),
+        Material::Dialog,
+        Ground::Void,
+    )
 }
 
 pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
@@ -417,9 +389,4 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
             }
         })
         .child(dialog)
-}
-
-#[allow(dead_code)]
-fn _updates_radius_ref() -> f32 {
-    RADIUS_PILL
 }

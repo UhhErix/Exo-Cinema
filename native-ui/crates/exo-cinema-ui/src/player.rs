@@ -3,13 +3,12 @@ use crate::state::{AppState, PlayerState};
 use crate::{player_stats, player_tracks};
 use cinema_rpc::GlassRect;
 use exo_kit::{
-    BG, Btn, FG, IconBtn, MOTION_IN, MOTION_OUT, PRIMARY_FG, RADIUS_FLOAT, RADIUS_PILL,
+    BG, Btn, FG, Ground, IconBtn, MOTION_IN, MOTION_OUT, PRIMARY_FG, RADIUS_FLOAT, RADIUS_PILL,
     RADIUS_RAISED, RADIUS_SMALL, TRANSPARENT, Tone, bad, fg_secondary, fg_tertiary, hover_fill,
     icon_back, icon_close, icon_fullscreen, icon_fullscreen_exit, icon_info, icon_pause, icon_play,
     icon_skip_forward, icon_sliders, icon_volume, icon_volume_low, icon_volume_off, pressed_fill,
-    primary_hover_fill, primary_press_fill, progress_bar_fill, selected_fill, slider_drag_fraction,
-    slider_range, slider_track, spinner, status_text, track_fill, type_control, type_label,
-    type_mono, type_section, warn,
+    progress_bar_fill, slider_drag_fraction, slider_range, slider_track, spinner, status_text,
+    track_fill, type_control, type_label, type_mono, type_section, warn,
 };
 use rune::{Color, Cursor, Cx, El, Image, Key, Phase, SurfaceFit, Tx, col, el, row, text};
 use std::cell::RefCell;
@@ -484,22 +483,10 @@ fn chapter_at(state: &AppState, time: f64) -> Option<&str> {
 }
 
 fn osd_icon_button(key: &'static str, label: &'static str, active: bool, icon: El) -> El {
-    el().key(key)
-        .role("button")
-        .label(label)
-        .size(34.0, 30.0)
-        .center()
-        .radius(RADIUS_PILL)
-        .fill(if active { selected_fill() } else { TRANSPARENT })
-        .hover(hover_fill())
-        .press(pressed_fill())
-        .hover_motion(MOTION_OUT, MOTION_IN)
-        .hit()
-        .focusable(true)
-        .cursor(Cursor::Pointer)
-        .press_on_down()
-        .press_scale(0.96)
-        .child(icon)
+    IconBtn::quiet(key, label, icon)
+        .checked(active)
+        .ground(Ground::Glass)
+        .build()
 }
 
 fn top_bar(state: &AppState) -> El {
@@ -916,28 +903,18 @@ fn volume_controls(state: &AppState) -> El {
 fn bottom_controls(state: &AppState) -> El {
     let pill_bg = player_surface_fill(state, GlassSurfaceKind::Pill);
 
-    let play_btn = el()
-        .key("player-btn-play")
-        .role("button")
-        .label(if state.player.paused { "Play" } else { "Pause" })
-        .size(40.0, 40.0)
-        .center()
-        .radius(RADIUS_PILL)
-        .fill(FG)
-        .hover(primary_hover_fill())
-        .press(primary_press_fill())
-        .hover_motion(MOTION_OUT, MOTION_IN)
-        .hit()
-        .focusable(true)
-        .cursor(Cursor::Pointer)
-        .press_on_down()
-        .press_scale(0.96)
-        .on_press_tx(toggle_pause)
-        .child(if state.player.paused {
-            icon_play(16.0, PRIMARY_FG)
+    let play_btn = IconBtn::primary(
+        "player-btn-play",
+        if state.player.paused { "Play" } else { "Pause" },
+        if state.player.paused {
+            el().pl(1.0).child(icon_play(16.0, PRIMARY_FG))
         } else {
             icon_pause(16.0, PRIMARY_FG)
-        });
+        },
+    )
+    .size_px(40.0)
+    .ground(Ground::Glass)
+    .on_press_tx(toggle_pause);
 
     let bar = row()
         .key("player-osd-bar")
@@ -1059,7 +1036,7 @@ fn up_next_card(state: &AppState) -> Option<El> {
                 .w_full()
                 .justify_between()
                 .center_y()
-                .child(text("Up Next").font(type_label()).color(fg_secondary()))
+                .child(text("Up next").font(type_label()).color(fg_secondary()))
                 .child(
                     text(format!("Playing in {:.0}s", countdown.ceil().max(0.0)))
                         .font(type_mono())
@@ -1150,9 +1127,9 @@ fn buffering_overlay(state: &AppState) -> Option<El> {
                 .child(spinner("player-buffering-spin", 18.0, FG))
                 .child(
                     text(if state.player.seeking {
-                        "Seeking..."
+                        "Seeking…"
                     } else {
-                        "Loading ahead so it won't stop"
+                        "Buffering…"
                     })
                     .font(type_control())
                     .color(FG),
@@ -1164,7 +1141,7 @@ fn buffering_overlay(state: &AppState) -> Option<El> {
     }
     if stats.buffer_slow {
         card = card.child(
-            text("Your connection or source is slower than this video")
+            text("Your connection is slower than this video")
                 .font(type_label())
                 .color(warn())
                 .wrap(),

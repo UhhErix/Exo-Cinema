@@ -153,19 +153,19 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
     let mut rows = col()
         .w_full()
         .gap(7.0)
-        .child(reading_row("VIDEO", res_line))
-        .child(reading_row("TRANSFER", color_line))
-        .child(reading_row("DECODER", decoder_line))
+        .child(reading_row("Video", res_line))
+        .child(reading_row("Transfer", color_line))
+        .child(reading_row("Decoder", decoder_line))
         .child(reading_row("GPU", gpu_adapter_label(&state.tuning_summary)))
-        .child(reading_row("FRAME RATE", fps_line))
-        .child(reading_row("CACHE", cache_line))
-        .child(reading_row("AUDIO", audio_line));
+        .child(reading_row("Frame rate", fps_line))
+        .child(reading_row("Cache", cache_line))
+        .child(reading_row("Audio", audio_line));
 
     if !stats.picture_text.is_empty() {
-        rows = rows.child(reading_row("PICTURE", stats.picture_text.clone()));
+        rows = rows.child(reading_row("Picture", stats.picture_text.clone()));
     }
     if !stats.motion_text.is_empty() {
-        rows = rows.child(reading_row("MOTION", stats.motion_text.clone()));
+        rows = rows.child(reading_row("Motion", stats.motion_text.clone()));
     }
 
     let mut panel = col()
@@ -187,7 +187,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                 .py(12.0)
                 .justify_between()
                 .center_y()
-                .child(text("Playback Readings").font(type_section()).color(FG))
+                .child(text("Playback readings").font(type_section()).color(FG))
                 .child(
                     IconBtn::quiet(
                         "player-stats-close",
@@ -215,7 +215,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
     if stats.buffer_slow {
         panel = panel.child(
             el().w_full().px(16.0).pb(12.0).child(
-                text("Slow link detected · buffering ahead")
+                text("Slow link — buffering ahead")
                     .font(type_label())
                     .color(warn()),
             ),

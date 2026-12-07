@@ -4,9 +4,10 @@ use crate::player::{
 use crate::state::AppState;
 use cinema_rpc::{MediaTrack, SyncItem};
 use exo_kit::{
-    Chip, ExoScrollBar, FG, IconBtn, MOTION_IN, MOTION_OUT, RADIUS_RAISED, RADIUS_SMALL, Switch,
-    TRANSPARENT, divider, fg_secondary, fg_tertiary, hover_fill, icon_check, icon_close,
-    pressed_fill, selected_fill, type_control, type_label, type_mono, type_section,
+    Chip, ExoScrollBar, FG, IconBtn, MENU_ROW_H, MENU_ROW_PAD_X, MOTION_IN, MOTION_OUT,
+    RADIUS_RAISED, RADIUS_SMALL, Switch, TRANSPARENT, divider, fg_secondary, fg_tertiary,
+    hover_fill, icon_check, icon_close, menu_section_label, pressed_fill, selected_fill,
+    type_control, type_mono, type_section,
 };
 use rune::{Cursor, Cx, El, ScrollSpec, col, el, row, text};
 use std::cell::Cell;
@@ -83,14 +84,6 @@ pub fn format_track_label(track: &MediaTrack) -> String {
     parts.join(" · ")
 }
 
-fn section_label(label: &'static str) -> El {
-    el().w_full()
-        .px(10.0)
-        .pt(8.0)
-        .pb(4.0)
-        .child(text(label).font(type_label()).color(fg_tertiary()))
-}
-
 fn selectable_row(key: String, label: String, selected: bool, detail: Option<String>) -> El {
     let mut r = row()
         .key(key)
@@ -98,8 +91,8 @@ fn selectable_row(key: String, label: String, selected: bool, detail: Option<Str
         .label(label.clone())
         .checked(selected)
         .w_full()
-        .min_h(34.0)
-        .px(10.0)
+        .min_h(MENU_ROW_H)
+        .px(MENU_ROW_PAD_X)
         .py(6.0)
         .gap(10.0)
         .center_y()
@@ -183,7 +176,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
     let mut content = col().w_full().gap(2.0);
 
     if !audio_tracks.is_empty() {
-        content = content.child(section_label("AUDIO"));
+        content = content.child(menu_section_label("Audio"));
         for track in &audio_tracks {
             let id = track.id.clone();
             let lang = track.lang.clone();
@@ -212,7 +205,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         content = content.child(el().py(4.0).child(divider()));
     }
 
-    content = content.child(section_label("SUBTITLES")).child(
+    content = content.child(menu_section_label("Subtitles")).child(
         selectable_row("track-sub-off".into(), "Off".into(), subs_off, None).on_press(
             |s: &mut AppState| {
                 for t in &mut s.player.tracks {
@@ -254,7 +247,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
     }
 
     content = content.child(el().py(4.0).child(divider()));
-    content = content.child(section_label("PLAYBACK SPEED")).child(
+    content = content.child(menu_section_label("Playback speed")).child(
         row()
             .w_full()
             .px(8.0)
@@ -281,26 +274,17 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
 
     content = content.child(el().py(4.0).child(divider()));
     content = content
-        .child(section_label("PICTURE & AUDIO"))
+        .child(menu_section_label("Picture and sound"))
         .child(
             row()
                 .w_full()
-                .px(10.0)
+                .px(MENU_ROW_PAD_X)
                 .py(6.0)
                 .justify_between()
                 .center_y()
+                .child(text("Anime").font(type_control()).color(FG))
                 .child(
-                    col()
-                        .gap(1.0)
-                        .child(text("Anime / ArtCNN").font(type_control()).color(FG))
-                        .child(
-                            text("Sharper lines and texture on 1080p anime")
-                                .font(type_label())
-                                .color(fg_secondary()),
-                        ),
-                )
-                .child(
-                    Switch::new("tracks-anime-toggle", "Anime ArtCNN", state.player.anime)
+                    Switch::new("tracks-anime-toggle", "Anime", state.player.anime)
                         .compact()
                         .on_press(|s: &mut AppState| {
                             s.player.anime = !s.player.anime;
@@ -313,22 +297,13 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         .child(
             row()
                 .w_full()
-                .px(10.0)
+                .px(MENU_ROW_PAD_X)
                 .py(6.0)
                 .justify_between()
                 .center_y()
+                .child(text("Smooth motion").font(type_control()).color(FG))
                 .child(
-                    col()
-                        .gap(1.0)
-                        .child(text("Smooth Motion").font(type_control()).color(FG))
-                        .child(
-                            text("Sync frame cadence to display refresh")
-                                .font(type_label())
-                                .color(fg_secondary()),
-                        ),
-                )
-                .child(
-                    Switch::new("tracks-smooth-toggle", "Smooth Motion", state.player.smooth)
+                    Switch::new("tracks-smooth-toggle", "Smooth motion", state.player.smooth)
                         .compact()
                         .on_press(|s: &mut AppState| {
                             s.player.smooth = !s.player.smooth;
@@ -351,24 +326,15 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         .child(
             row()
                 .w_full()
-                .px(10.0)
+                .px(MENU_ROW_PAD_X)
                 .py(6.0)
                 .justify_between()
                 .center_y()
-                .child(
-                    col()
-                        .gap(1.0)
-                        .child(text("Dialogue Enhancement").font(type_control()).color(FG))
-                        .child(
-                            text("Lift vocal clarity in wide dynamic mixes")
-                                .font(type_label())
-                                .color(fg_secondary()),
-                        ),
-                )
+                .child(text("Dialogue enhancement").font(type_control()).color(FG))
                 .child(
                     Switch::new(
                         "tracks-dialogue-toggle",
-                        "Dialogue Enhancement",
+                        "Dialogue enhancement",
                         dialogue_on,
                     )
                     .compact()
@@ -388,7 +354,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
     if !state.player.chapters.is_empty() {
         content = content
             .child(el().py(4.0).child(divider()))
-            .child(section_label("CHAPTERS"));
+            .child(menu_section_label("Chapters"));
         for (idx, chapter) in state.player.chapters.iter().enumerate() {
             let t = chapter.time;
             let next_t = state
@@ -440,7 +406,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                 .py(12.0)
                 .justify_between()
                 .center_y()
-                .child(text("Tracks & Picture").font(type_section()).color(FG))
+                .child(text("Tracks and picture").font(type_section()).color(FG))
                 .child(
                     IconBtn::quiet(
                         "player-tracks-close",
@@ -469,4 +435,56 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         );
 
     el().pin(None, Some(58.0), Some(14.0), None).child(panel)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{format_track_label, language_label};
+    use cinema_rpc::MediaTrack;
+
+    fn track(kind: &str, lang: Option<&str>, title: Option<&str>) -> MediaTrack {
+        MediaTrack {
+            id: "1".into(),
+            kind: kind.into(),
+            lang: lang.map(str::to_string),
+            title: title.map(str::to_string),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn language_codes_become_lowercase_names() {
+        assert_eq!(language_label("eng"), "English");
+        assert_eq!(language_label("JPN"), "Japanese");
+        assert_eq!(language_label("und"), "");
+        assert_eq!(language_label("tlh"), "TLH");
+    }
+
+    #[test]
+    fn a_track_label_never_repeats_its_language() {
+        assert_eq!(
+            format_track_label(&track("sub", Some("eng"), None)),
+            "English"
+        );
+        assert_eq!(
+            format_track_label(&track("sub", Some("eng"), Some("English SDH"))),
+            "English SDH"
+        );
+        assert_eq!(
+            format_track_label(&track("audio", Some("jpn"), Some("Japanese 5.1"))),
+            "Japanese 5.1"
+        );
+    }
+
+    #[test]
+    fn audio_channels_and_accessibility_flags_stay_data() {
+        let mut audio = track("audio", Some("eng"), Some("Main"));
+        audio.channels = Some("6".into());
+        assert_eq!(format_track_label(&audio), "Main · English · 5.1");
+
+        let mut subs = track("sub", Some("eng"), Some("Signs"));
+        subs.forced = true;
+        subs.hearing = true;
+        assert_eq!(format_track_label(&subs), "Signs · English · Forced · SDH");
+    }
 }

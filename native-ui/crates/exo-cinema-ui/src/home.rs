@@ -2,16 +2,16 @@ use crate::image_cache::ArtRoom;
 use crate::shell::{
     adaptive_hero_button, effective_catalog, effective_jellyfin, effective_rows, effective_watch,
     find_catalog_card, format_remaining_ms, hero_badge_pill, open_detail, play_item, poster_card,
-    progress_fraction, resolve_art, split_episode_title, title_accent_tint, toggle_favorite,
-    wide_watch_card,
+    progress_fraction, resolve_art, split_episode_title, toggle_favorite, wide_watch_card,
 };
 use crate::state::{AppState, Route};
 use cinema_rpc::{CatalogCard, WatchEntry};
 use exo_kit::{
-    BG, Btn, EmptyTone, ExoScrollBar, FG, PAGE_X, PRIMARY_FG, RADIUS_PILL, empty_state,
-    fg_secondary, hex, icon_bookmark, icon_bookmark_filled, icon_chevron_right, icon_info,
-    icon_play, icon_star_filled, page_scroll_fade, primary_button, progress_bar_fill, type_display,
-    type_label, type_mono, type_read, type_title, warn,
+    BG, Btn, EmptyTone, ExoScrollBar, FG, PAGE_BOTTOM, PAGE_X, PRIMARY_FG, SECTION_GAP,
+    SHELF_EDGE_FADE, SHELF_GAP, empty_state, fg_secondary, fg_tertiary, icon_bookmark,
+    icon_bookmark_filled, icon_info, icon_play, icon_star_filled, page_scroll_fade,
+    placeholder_fill, primary_button, progress_bar_fill, section_action, type_display, type_label,
+    type_mono, type_read, type_section, warn,
 };
 use rune::{Cx, El, ScrollSpec, SurfaceFit, col, el, row, text};
 
@@ -142,7 +142,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         ));
     }
 
-    let mut content = col().w_full().pb(48.0).gap(28.0);
+    let mut content = col().w_full().pb(PAGE_BOTTOM).gap(SECTION_GAP);
 
     if let Some(hero) = hero_model {
         content = content.child(hero_banner(state, hero, scale, window_width));
@@ -150,34 +150,32 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
 
     if shelves.is_empty() {
         let server_connected = effective_jellyfin(state).is_some() || state.app_info.server;
-        let (title, body, actions) = if !server_connected {
+        let (title, actions) = if !server_connected {
             (
-                "Connect your Jellyfin server",
-                "Sign in to browse your movies, shows, and watch progress.",
+                "No server yet",
                 vec![
-                    Btn::primary("home-empty-signin", "Sign in to Jellyfin")
+                    Btn::primary("home-empty-signin", "Sign in")
                         .on_press(|s: &mut AppState| s.navigate(Route::SignIn)),
                 ],
             )
         } else {
             (
-                "Your library is quiet",
-                "Add movies or shows to your Jellyfin server and they will appear here.",
+                "Nothing here yet",
                 vec![
-                    Btn::quiet("home-empty-movies", "Browse Movies")
+                    Btn::quiet("home-empty-movies", "Browse movies")
                         .on_press(|s: &mut AppState| s.navigate(Route::Movies)),
                 ],
             )
         };
-        content = content.child(el().w_full().pt(80.0).child(empty_state(
+        content = content.child(el().w_full().py(40.0).child(empty_state(
             title,
-            Some(body),
+            None,
             None,
             EmptyTone::Neutral,
             actions,
         )));
     } else {
-        content = content.child(col().w_full().px(PAGE_X).gap(28.0).children(shelves));
+        content = content.child(col().w_full().px(PAGE_X).gap(SECTION_GAP).children(shelves));
     }
 
     col()
@@ -229,7 +227,7 @@ fn pick_hero(
                 .or_else(|| catalog_hit.as_ref().map(|c| c.kind.clone()))
                 .unwrap_or_else(|| "movie".into()),
             title: show_title.to_string(),
-            kicker: "CONTINUE WATCHING".into(),
+            kicker: "Continue watching".into(),
             subtitle_line,
             year: catalog_hit.as_ref().and_then(|c| c.year.clone()),
             runtime: catalog_hit.as_ref().and_then(|c| c.runtime.clone()),
@@ -269,9 +267,9 @@ fn pick_hero(
                 kind: card.kind.clone(),
                 title: card.name.clone(),
                 kicker: if card.kind == "series" {
-                    "FEATURED SERIES".into()
+                    "Featured series".into()
                 } else {
-                    "FEATURED MOVIE".into()
+                    "Featured movie".into()
                 },
                 subtitle_line: None,
                 year: card.year.clone(),
@@ -299,22 +297,12 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32, window_width: f3
         (window_width * scale).ceil().clamp(1440.0, 3840.0),
         scale,
     );
-    let tint = title_accent_tint(&hero.title);
-
     let art_layer = if let Some(image) = backdrop_img {
         el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .pixels_fit(image.pixels(), SurfaceFit::Fill)
     } else {
         el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .linear_gradient(
-                135.0,
-                [
-                    (0.0, hex(0x0c1524, 1.0)),
-                    (0.45, tint),
-                    (0.82, hex(0x070a10, 1.0)),
-                    (1.0, BG),
-                ],
-            )
+            .fill(placeholder_fill())
     };
 
     let bottom_scrim = el()
@@ -520,12 +508,7 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32, window_width: f3
         .child(left_scrim)
         .child(
             row()
-                .pin(
-                    Some(PAGE_X + 8.0),
-                    Some(28.0),
-                    Some(PAGE_X + 8.0),
-                    Some(28.0),
-                )
+                .pin(Some(PAGE_X), Some(28.0), Some(PAGE_X), Some(28.0))
                 .items_end()
                 .justify_between()
                 .gap(24.0)
@@ -535,37 +518,38 @@ fn hero_banner(state: &AppState, hero: HeroContent, scale: f32, window_width: f3
 }
 
 fn shelf_header(title: &str, count: usize, action: Option<(&'static str, Route)>) -> El {
-    let mut left = row()
-        .gap(10.0)
+    let label = row()
+        .gap(6.0)
         .center_y()
-        .child(text(title.to_string()).font(type_title()).color(FG))
         .child(
-            el().h(20.0)
-                .px(7.0)
-                .radius(RADIUS_PILL)
-                .center()
-                .fill(BG)
-                .child(
-                    text(count.to_string())
-                        .font(type_label())
-                        .color(fg_secondary()),
-                ),
+            text(title.to_string())
+                .font(type_section())
+                .color(fg_secondary()),
+        )
+        .child(
+            text(count.to_string())
+                .font(rune::TextStyle {
+                    weight: 500.0,
+                    ..type_section()
+                })
+                .color(fg_tertiary()),
         );
-    left = left.grow(1.0).min_w(0.0);
 
     let mut header = row()
         .w_full()
         .justify_between()
         .center_y()
         .gap(12.0)
-        .child(left);
+        .child(label.grow(1.0).min_w(0.0));
 
-    if let Some((label, route)) = action {
+    if let Some((action_label, route)) = action {
         header = header.child(
-            Btn::quiet(format!("shelf-act-{title}"), label)
-                .compact()
-                .icon(icon_chevron_right(13.0, fg_secondary()))
-                .on_press(move |s: &mut AppState| s.navigate(route.clone())),
+            section_action(
+                format!("shelf-act-{title}"),
+                action_label,
+                action_label.to_string(),
+            )
+            .on_press(move |s: &mut AppState| s.navigate(route.clone())),
         );
     }
     header
@@ -604,10 +588,10 @@ fn watch_shelf(
             row()
                 .key(format!("{key}-rail"))
                 .w_full()
-                .gap(14.0)
+                .gap(SHELF_GAP)
                 .pb(10.0)
                 .scroll_x()
-                .scroll_edge_fade(24.0)
+                .scroll_edge_fade(SHELF_EDGE_FADE)
                 .children(cards)
                 .exo_scroll_bar_horizontal(),
         )
@@ -636,10 +620,10 @@ fn poster_shelf(
             row()
                 .key(format!("{key}-rail"))
                 .w_full()
-                .gap(14.0)
+                .gap(SHELF_GAP)
                 .pb(10.0)
                 .scroll_x()
-                .scroll_edge_fade(24.0)
+                .scroll_edge_fade(SHELF_EDGE_FADE)
                 .children(cards)
                 .exo_scroll_bar_horizontal(),
         )
