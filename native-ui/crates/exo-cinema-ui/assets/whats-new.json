@@ -4,23 +4,23 @@
     "items": [
       {
         "icon": "Play",
-        "title": "Native Rust Rune engine — zero WebView2",
-        "detail": "Rebuilt from the ground up in Rust on DirectX 12 for instant startup, silky 120 Hz input, and a fraction of the memory footprint."
+        "title": "A new window, drawn by Exo",
+        "detail": "Exo Cinema draws its own window now, so it opens at once and keeps up with the pointer."
       },
       {
         "icon": "Glass",
-        "title": "True #000000 AMOLED Obsidian Void",
-        "detail": "Matches Exo Launcher v4.1.0 with pure #000000 surfaces, crisp 1px architectural borders, and zero resting gray backgrounds."
+        "title": "The dark look of Exo Launcher",
+        "detail": "Pure black behind everything, quiet hairlines between rows, and the same buttons, switches and type."
       },
       {
         "icon": "Skip",
-        "title": "Zero-copy transparent stage over libmpv",
-        "detail": "DirectComposition layers native player pills directly over hardware-decoded 4K HDR10/PQ, NVIDIA RTX VSR & Video HDR, ArtCNN, and GPU exo-glass.glsl blur."
+        "title": "Controls over the picture",
+        "detail": "The player's controls sit on top of the video and blur only what is behind them, at the picture's own rate."
       },
       {
         "icon": "Tracks",
-        "title": "Unified native controls, FramePeek, and live readings",
-        "detail": "Interactive scrub previews, chapter jumps, Audio/Subtitles/Picture popover, and the CommitMono telemetry overlay."
+        "title": "Settings in one sheet",
+        "detail": "A sidebar, a search box and rows grouped the same way as Exo Launcher's, so a setting is where you expect it."
       }
     ]
   },
@@ -29,8 +29,8 @@
     "items": [
       {
         "icon": "Glass",
-        "title": "True AMOLED black and adaptive glass",
-        "detail": "Pure #000000 surfaces everywhere, refined liquid glass that activates only over live art and video, cleaner motion, and a custom floating scrollbar."
+        "title": "A darker window, glass only over art",
+        "detail": "Pure black surfaces everywhere, blur that appears only over live art and video, cleaner motion, and a floating scrollbar."
       },
       {
         "icon": "Play",
@@ -109,8 +109,8 @@
     "items": [
       {
         "icon": "Glass",
-        "title": "Your look follows you",
-        "detail": "Glass or Solid and Reduce motion, chosen on one PC, show on the others once you sign in."
+        "title": "Reduce motion follows you",
+        "detail": "Reduce motion, chosen on one PC, showed on the others once you signed in."
       },
       {
         "icon": "Home",

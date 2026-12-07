@@ -1,18 +1,18 @@
 use crate::settings::jellyfin_connect_card;
-use crate::shell::card;
 use crate::state::{AppState, OnboardingStep, Route};
 use exo_kit::{
-    BG, Btn, ExoScrollBar, FG, ListRow, PRIMARY_FG, RADIUS_PILL, RADIUS_RAISED, Tone, control_fill,
-    controls, divider, exo_cinema_app_icon, fg_secondary, fg_tertiary, good, icon_back, icon_check,
-    icon_film, icon_play, icon_server, icon_sparkles, list_section, progress_bar_fill, status_text,
-    type_body, type_control, type_display, type_label, type_mono, type_section, type_title,
+    BG, Btn, ExoScrollBar, FG, Ground, ListRow, Material, RADIUS_PILL, RADIUS_RAISED, Shape,
+    Switch, divider, exo_cinema_app_icon, fg_secondary, fg_tertiary, good, icon_back, icon_check,
+    icon_server, list_section, material, progress_bar_fill, type_body, type_display, type_label,
+    type_title,
 };
 use rune::{Align, Cx, El, ScrollSpec, col, el, row, text};
 use std::time::Duration;
 
-const STEPS: [(OnboardingStep, &str); 3] = [
+const STEPS: [(OnboardingStep, &str); 4] = [
     (OnboardingStep::Welcome, "Welcome"),
     (OnboardingStep::Server, "Jellyfin"),
+    (OnboardingStep::Privacy, "Privacy"),
     (OnboardingStep::Done, "Ready"),
 ];
 
@@ -20,14 +20,16 @@ pub fn step_index(step: OnboardingStep) -> usize {
     match step {
         OnboardingStep::Welcome => 0,
         OnboardingStep::Server => 1,
-        OnboardingStep::Done => 2,
+        OnboardingStep::Privacy => 2,
+        OnboardingStep::Done => 3,
     }
 }
 
 pub fn next_step(step: OnboardingStep) -> Option<OnboardingStep> {
     match step {
         OnboardingStep::Welcome => Some(OnboardingStep::Server),
-        OnboardingStep::Server => Some(OnboardingStep::Done),
+        OnboardingStep::Server => Some(OnboardingStep::Privacy),
+        OnboardingStep::Privacy => Some(OnboardingStep::Done),
         OnboardingStep::Done => None,
     }
 }
@@ -36,7 +38,8 @@ pub fn prev_step(step: OnboardingStep) -> Option<OnboardingStep> {
     match step {
         OnboardingStep::Welcome => None,
         OnboardingStep::Server => Some(OnboardingStep::Welcome),
-        OnboardingStep::Done => Some(OnboardingStep::Server),
+        OnboardingStep::Privacy => Some(OnboardingStep::Server),
+        OnboardingStep::Done => Some(OnboardingStep::Privacy),
     }
 }
 
@@ -52,6 +55,39 @@ fn finish_onboarding(state: &mut AppState) {
         });
     }
     state.navigate(Route::Home);
+}
+
+fn privacy_switch(key: &'static str, label: &'static str, on: bool, setting: &'static str) -> El {
+    row()
+        .key(key)
+        .w_full()
+        .items_center()
+        .gap(12.0)
+        .py(6.0)
+        .child(text(label).font(type_body()).color(FG).grow(1.0))
+        .child(
+            Switch::new(key, label, on).on_press(move |s: &mut AppState| {
+                let on = match setting {
+                    "crash" => {
+                        s.app_info.reports_on = !s.app_info.reports_on;
+                        s.app_info.reports_on
+                    }
+                    _ => {
+                        s.app_info.logs_on = !s.app_info.logs_on;
+                        s.app_info.logs_on
+                    }
+                };
+                if let Some(client) = s.rpc.clone() {
+                    std::thread::spawn(move || {
+                        if setting == "crash" {
+                            let _ = client.app_set(None, None, Some(on), Duration::from_secs(8));
+                        } else {
+                            let _ = client.app_set_logs(on, Duration::from_secs(8));
+                        }
+                    });
+                }
+            }),
+        )
 }
 
 fn step_indicator(current: OnboardingStep) -> El {
@@ -75,14 +111,14 @@ fn step_indicator(current: OnboardingStep) -> El {
                     } else if active {
                         FG
                     } else {
-                        control_fill()
+                        exo_kit::control_fill()
                     })
                     .child(if done {
-                        icon_check(12.0, PRIMARY_FG)
+                        icon_check(12.0, BG)
                     } else {
                         text(format!("{}", i + 1))
                             .font(type_label())
-                            .color(if active { PRIMARY_FG } else { fg_secondary() })
+                            .color(if active { BG } else { fg_secondary() })
                     });
                 row()
                     .gap(8.0)
@@ -106,31 +142,6 @@ fn step_indicator(current: OnboardingStep) -> El {
 }
 
 fn welcome_step(state: &AppState) -> El {
-    let highlights = list_section(
-        None,
-        None,
-        vec![
-            ListRow::new("Zero-copy 4K HDR playback")
-                .detail(Some(
-                    "Hardware-decoded libmpv with HDR10, RTX VSR, RTX Video HDR, and ArtCNN",
-                ))
-                .icon(icon_play(16.0, FG))
-                .build(),
-            ListRow::new("True #000000 AMOLED interface")
-                .detail(Some(
-                    "Native Rust Rune engine on DirectX 12 with adaptive GPU video glass",
-                ))
-                .icon(icon_sparkles(16.0, FG))
-                .build(),
-            ListRow::new("Your Jellyfin library, unified")
-                .detail(Some(
-                    "Home, Movies, Shows, Continue Watching, and your watch history",
-                ))
-                .icon(icon_film(16.0, FG))
-                .build(),
-        ],
-    );
-
     col()
         .key("onboarding-step-welcome")
         .w_full()
@@ -149,33 +160,40 @@ fn welcome_step(state: &AppState) -> El {
                         .align(Align::Center),
                 )
                 .child(
-                    text(format!(
-                        "Version {} · Native Rust Rune Edition",
-                        state.app_info.version
-                    ))
-                    .font(type_body())
-                    .color(fg_secondary())
-                    .align(Align::Center),
+                    text(format!("Version {}", state.app_info.version))
+                        .font(type_body())
+                        .color(fg_secondary())
+                        .align(Align::Center),
+                )
+                .child(
+                    text("It plays the films and shows on your Jellyfin server.")
+                        .font(type_body())
+                        .color(fg_secondary())
+                        .align(Align::Center)
+                        .wrap(),
                 ),
         )
-        .child(highlights)
 }
 
 fn server_step(state: &AppState) -> El {
     let body = if let Some(ref jf) = state.jellyfin {
         list_section(
-            Some("Jellyfin Connected"),
-            Some(status_text("Ready".into(), Tone::Good)),
+            None,
+            None,
             vec![
-                ListRow::new(jf.server_name.clone())
-                    .detail(Some(jf.server.clone()))
-                    .icon(icon_server(16.0, FG))
-                    .control(text(jf.user_name.clone()).font(type_mono()).color(FG))
+                ListRow::new("Server")
+                    .key("onboarding-server-name")
+                    .detail(Some(jf.server.as_str()))
+                    .control(text(jf.server_name.clone()).font(type_label()).color(FG))
+                    .build(),
+                ListRow::new("Signed in as")
+                    .key("onboarding-server-user")
+                    .control(text(jf.user_name.clone()).font(type_body()).color(FG))
                     .build(),
             ],
         )
     } else {
-        jellyfin_connect_card(state, "Connect your Jellyfin server")
+        jellyfin_connect_card(state, "Jellyfin")
     };
 
     col()
@@ -185,15 +203,50 @@ fn server_step(state: &AppState) -> El {
         .child(
             col()
                 .gap(4.0)
-                .child(text("Jellyfin Server").font(type_title()).color(FG))
+                .child(text("Jellyfin").font(type_title()).color(FG))
                 .child(
-                    text("Exo Cinema streams directly from your Jellyfin server with full hardware playback.")
+                    text("Connect to the server that holds your library.")
                         .font(type_body())
                         .color(fg_secondary())
                         .wrap(),
                 ),
         )
         .child(body)
+}
+
+fn privacy_step(state: &AppState) -> El {
+    col()
+        .key("onboarding-step-privacy")
+        .w_full()
+        .gap(12.0)
+        .child(
+            col()
+                .gap(4.0)
+                .child(text("Privacy").font(type_title()).color(FG))
+                .child(
+                    text("Exo Cinema sends nothing unless you turn it on. Both switches are also in Settings, About and privacy.")
+                        .font(type_body())
+                        .color(fg_secondary())
+                        .wrap(),
+                ),
+        )
+        .child(
+            col()
+                .w_full()
+                .gap(2.0)
+                .child(privacy_switch(
+                    "set-setup-privacy-crash",
+                    "Crash reports",
+                    state.app_info.reports_on,
+                    "crash",
+                ))
+                .child(privacy_switch(
+                    "set-setup-privacy-logs",
+                    "Diagnostic logs",
+                    state.app_info.logs_on,
+                    "logs",
+                )),
+        )
 }
 
 fn done_step(state: &AppState) -> El {
@@ -220,16 +273,18 @@ fn done_step(state: &AppState) -> El {
                 .gap(4.0)
                 .child(text("You're ready to watch").font(type_title()).color(FG))
                 .child(
-                    text("Everything is configured for native 4K HDR playback.")
+                    text("Home fills from your server when you start.")
                         .font(type_body())
-                        .color(fg_secondary()),
+                        .color(fg_secondary())
+                        .wrap(),
                 ),
         )
         .child(list_section(
-            Some("Setup Summary"),
+            None,
             None,
             vec![
-                ListRow::new("Jellyfin Server")
+                ListRow::new("Server")
+                    .key("onboarding-summary-server")
                     .icon(icon_server(15.0, fg_secondary()))
                     .control(text(server_val).font(type_label()).color(FG))
                     .build(),
@@ -242,19 +297,19 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
     let body = match step {
         OnboardingStep::Welcome => welcome_step(state),
         OnboardingStep::Server => server_step(state),
+        OnboardingStep::Privacy => privacy_step(state),
         OnboardingStep::Done => done_step(state),
     };
 
     let primary_label = match step {
         OnboardingStep::Welcome => "Get started",
         OnboardingStep::Server => "Continue",
+        OnboardingStep::Privacy => "Continue",
         OnboardingStep::Done => "Start watching",
     };
 
-    let can_skip = matches!(step, OnboardingStep::Server);
-
     let mut right_actions = Vec::new();
-    if can_skip {
+    if step == OnboardingStep::Server {
         right_actions.push(Btn::quiet("onboarding-skip", "Skip").on_press(
             move |s: &mut AppState| {
                 if let Some(next) = next_step(step) {
@@ -284,19 +339,23 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                     s.onboarding.step = prev;
                 })
         })))
-        .child(controls(right_actions));
+        .child(exo_kit::controls(right_actions));
 
-    let card = card(RADIUS_RAISED)
-        .key("onboarding-card")
-        .w_full()
-        .max_w(600.0)
-        .padding(28.0)
-        .gap(22.0)
-        .child(step_indicator(step))
-        .child(divider())
-        .child(body)
-        .child(divider())
-        .child(footer);
+    let card = material(
+        col()
+            .key("onboarding-card")
+            .w_full()
+            .max_w(600.0)
+            .padding(28.0)
+            .gap(22.0)
+            .child(step_indicator(step))
+            .child(divider())
+            .child(body)
+            .child(divider())
+            .child(footer),
+        Material::Raised.shaped(Shape::Radius(RADIUS_RAISED)),
+        Ground::Void,
+    );
 
     el().key("cinema-onboarding")
         .w_full()
@@ -315,10 +374,4 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                 .child(card)
                 .exo_scroll_bar(),
         )
-}
-
-#[allow(dead_code)]
-fn _onboarding_style_ref() -> rune::TextStyle {
-    let _ = type_control;
-    type_section()
 }

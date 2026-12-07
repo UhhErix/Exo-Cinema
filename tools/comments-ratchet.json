@@ -57,7 +57,7 @@
     "src/ExoCinema/Watch/WatchStore.cs": 4,
     "tests/ExoCinema.Tests/AppLogTests.cs": 10,
     "tests/ExoCinema.Tests/CacheStateTests.cs": 3,
-    "tests/ExoCinema.Tests/CinemaSettingsTests.cs": 5,
+    "tests/ExoCinema.Tests/CinemaSettingsTests.cs": 4,
     "tests/ExoCinema.Tests/CrashReportTests.cs": 20,
     "tests/ExoCinema.Tests/EgressTests.cs": 8,
     "tests/ExoCinema.Tests/FileUpdateTests.cs": 24,

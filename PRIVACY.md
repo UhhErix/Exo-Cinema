@@ -1,6 +1,6 @@
 # Exo Cinema privacy statement
 
-**Exo Cinema plays the films and shows on your Jellyfin server. It has no ads, no usage tracking and no online account: everything it keeps stays on this PC. Crash reports and the log lines inside them are two switches, both off until you turn them on in Settings > About > Privacy; the section "Crash, freeze and error reports" says exactly what each one holds.**
+**Exo Cinema plays the films and shows on your Jellyfin server. It has no ads, no usage tracking and no online account: everything it keeps stays on this PC. Crash reports and the log lines inside them are two switches, both off until you turn them on in Settings > About and privacy > Privacy; the section "Crash, freeze and error reports" says exactly what each one holds.**
 
 Exo's servers that Exo Cinema talks to are its update address, which tells it when a new version is out, and, if you turned reports on, the report service. What you watch is between this PC and your Jellyfin server: none of it is sent to Exo or its developer.
 
@@ -11,7 +11,7 @@ Exo Cinema keeps its data in `%LocalAppData%\ExoCinema`, beside the app (in `app
 - `settings.json`: whether the first run is done, the last version whose What's New you saw, and the two report switches (whether a report may be sent, and whether one may carry its log lines), both off until you turn them on;
 - `hdr-films.json`: only while Exo Cinema has switched a screen's HDR on for a film, that screen's device name, so the next start can switch HDR back off if this run ended before it could. It is removed once HDR is back off;
 - the interface's own storage: your choices in Settings, the volume, the languages you picked for each show, and a copy of Home and the title pages you opened, so they draw at once next time (`settings.json` and the cache beside it);
-- the pictures of films and shows from your server (`cache\images`), so Home draws at once, and the seek bar's pictures of the videos you played (`cache\scrub`, 256 MB at most), so they show at once next time. **Settings > Storage > Clear** empties both;
+- the pictures of films and shows from your server (`cache\images`), so Home draws at once, and the seek bar's pictures of the videos you played (`cache\scrub`, 256 MB at most), so they show at once next time. **Settings > General > Artwork cache > Clear** empties both;
 - the player's shaders built for your graphics card (`cache\shaders`), so it doesn't build them again at every start, and the poster of what's playing (`cache\now-playing-…jpg`) for Windows' media controls, replaced with each title;
 - `link.txt`: how fast films have come in on your connection, one number, so Play picks a version your connection carries smoothly;
 - `jellyfin.json`: your server's address and name, your user name and ID, an ID for this PC, and the key the server hands back, sealed with Windows' own protection for your Windows user. Your password is never kept;
@@ -50,7 +50,7 @@ Up to 1.4, Exo Cinema could also take films from other sources, and kept its own
 
 ### Crash, freeze and error reports (two switches, both off until you turn them on)
 
-**Settings > About > Privacy** has three rows: **Crash reports**, **Diagnostic logs** and **What's sent**, then **Delete my data** and the privacy policy. **Crash reports** decides whether a report may leave this PC at all. **Diagnostic logs** decides whether one carries the log lines around the error: with it off, a report is sent with an empty `excerpt` and the four other fields alone, and its text stays on this PC. **Diagnostic logs** on its own sends nothing: there is no separate log upload, and `app.log`, `app.prev.log` and `crash.log` never leave this PC by themselves.
+**Settings > About and privacy > Privacy** has three rows: **Crash reports**, **Diagnostic logs** and **What's sent**, then **Delete my data** and the privacy policy. **Crash reports** decides whether a report may leave this PC at all. **Diagnostic logs** decides whether one carries the log lines around the error: with it off, a report is sent with an empty `excerpt` and the four other fields alone, and its text stays on this PC. **Diagnostic logs** on its own sends nothing: there is no separate log upload, and `app.log`, `app.prev.log` and `crash.log` never leave this PC by themselves.
 
 **What's sent** shows two lists, each entry exactly as it is posted: the reports waiting to be sent (as they would be posted now, so an excerpt that the switches keep out shows empty), and the last 20 reports the service stored, as they were posted.
 
@@ -73,7 +73,7 @@ Both Exo Cinema (`exo-cinema-ui.exe`) and Exo Cinema Setup (`ExoSetup.exe`) are 
 
 ## Updates
 
-As Exo Cinema opens, and only then, it asks Exo's update address (`updates.getexo.app`, run by Exo on Cloudflare) which release is the newest, and when a newer one is out, reads that release's list of changes (`whats-new.json`). If that address doesn't answer, nothing else is asked and there is no update that time. **Settings > About > Check for updates** asks at once. The update address sees your IP address while it answers, and "ExoCinema/" with the version you run; nothing else is sent. The update address keeps no logs and stores nothing about you.
+As Exo Cinema opens, and only then, it asks Exo's update address (`updates.getexo.app`, run by Exo on Cloudflare) which release is the newest, and when a newer one is out, reads that release's list of changes (`whats-new.json`). If that address doesn't answer, nothing else is asked and there is no update that time. **Settings > About and privacy > Check for updates** asks at once. The update address sees your IP address while it answers, and "ExoCinema/" with the version you run; nothing else is sent. The update address keeps no logs and stores nothing about you.
 
 When you choose **Install update**, Exo Cinema downloads that release's Setup and its SHA-256 from the update address, which hands the files over from Exo's own copy on Cloudflare. No other host is asked. It checks the file against that checksum and against its own version details, keeps it in `%LocalAppData%\ExoCinema\updates` and runs it. Setup installs over the version you have and keeps your data; the downloaded Setup is deleted the next time Exo Cinema starts.
 
