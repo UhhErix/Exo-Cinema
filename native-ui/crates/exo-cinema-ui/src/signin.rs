@@ -5,9 +5,9 @@ use crate::state::{AppState, Route};
 use exo_kit::{
     BG, Btn, FG, IconBtn, back_pill, bad, divider, exo_cinema_mark, fg_secondary, icon_alert,
     icon_external, icon_eye, icon_eye_off, icon_lock, icon_server, icon_user, text_field,
-    type_body, type_control, type_page_title,
+    type_body, type_control, type_label, type_page_title,
 };
-use rune::{Cx, El, col, row, text};
+use rune::{Cursor, Cx, El, col, row, text};
 
 const SERVER_SLOT: &str = "signin-server";
 const USER_SLOT: &str = "signin-username";
@@ -125,7 +125,7 @@ pub fn jellyfin_form(state: &AppState) -> El {
         );
     }
 
-    form.child(
+    let form = form.child(
         row()
             .w_full()
             .justify_between()
@@ -140,7 +140,38 @@ pub fn jellyfin_form(state: &AppState) -> El {
                     .busy(connecting)
                     .on_press(submit_signin),
             ),
+    );
+
+    if !matches!(state.route, Route::Onboarding) {
+        return form;
+    }
+    form.child(
+        row()
+            .key("signin-help-links")
+            .w_full()
+            .gap(18.0)
+            .center_y()
+            .child(help_link(
+                "signin-help-aiostreams",
+                "Set up AIOStreams",
+                "aiostreams-setup",
+            ))
+            .child(help_link(
+                "signin-help-metadb",
+                "Get PublicMetaDB",
+                "publicmetadb",
+            )),
     )
+}
+
+fn help_link(key: &'static str, label: &'static str, link_id: &'static str) -> El {
+    row()
+        .key(key)
+        .role("link")
+        .label(label)
+        .cursor(Cursor::Pointer)
+        .on_press(move |s: &mut AppState| open_allowlisted_link(s, link_id))
+        .child(text(label).font(type_label()).color(fg_secondary()))
 }
 
 pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
