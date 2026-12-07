@@ -17,6 +17,8 @@ Exo Cinema installs for your Windows user only, in `%LocalAppData%\ExoCinema\app
 
 - **Jellyfin:** Exo Cinema plays the films and shows on your Jellyfin server. The server's address starts as `https://jlly.cc`; type your own server's address over it if you have one, then your username and password, and choose **Connect**. **Create an account**, **Set up AIOStreams** and **Get PublicMetaDB** open those sites in your browser. "Connected as you on your server" means it really worked, and that one sign-in is all it takes: your library is there from then on.
 
+- **Privacy:** two switches, **Crash reports** and **Diagnostic logs**, off until you turn them on, then **Continue**. They are the same two in Settings › About and privacy › Privacy, and nothing is sent until one is on.
+
 Leave the Jellyfin step without connecting and Home, Movies and Shows show the same sign-in until you do: there is no library without a server.
 ## Jellyfin
 
