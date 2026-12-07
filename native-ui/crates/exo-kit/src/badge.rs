@@ -1,7 +1,8 @@
 use crate::material::{Ground, Material, material};
 use crate::tokens::{
     FG, MOTION_IN, MOTION_OUT, PRESS_SCALE, PRIMARY_FG, RADIUS_MENU_ROW, RADIUS_PILL, RADIUS_TAG,
-    TAG_H, hairline_strong, hover_fill, pressed_fill, type_count, type_tag,
+    TAG_H, control_fill, fg_secondary, hairline_strong, hover_fill, pressed_fill, type_count,
+    type_tag,
 };
 use rune::{Color, Cursor, El, el, row, text};
 
@@ -66,10 +67,10 @@ pub fn live_tag() -> El {
     el().h(TAG_H)
         .px(7.0)
         .radius(RADIUS_TAG)
-        .fill(FG)
+        .fill(control_fill())
         .center()
         .label("Live")
-        .child(text("Live").font(type_tag()).color(PRIMARY_FG))
+        .child(text("Live").font(type_tag()).color(fg_secondary()))
 }
 
 pub fn quick_bar(key: impl Into<String>, label: impl Into<String>) -> El {

@@ -8,7 +8,7 @@ use crate::tokens::{
     segment_selected, shadow_contact, switch_off_fill, switch_off_knob, switch_on_knob,
     type_control, type_detail, type_label, type_row_title,
 };
-use rune::{Cursor, El, Shadow, TextEdit, Tx, el, row, text, text_input};
+use rune::{Color, Cursor, El, Shadow, TextEdit, Tx, el, row, text, text_input};
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,6 +157,20 @@ pub fn switch_pill(key: &'static str, label: &'static str, on: bool) -> El {
 
 pub fn switch_pill_keyed(key: impl Into<String>, label: impl Into<String>, on: bool) -> El {
     Switch::new(key, label, on).build()
+}
+
+pub trait IdlePlaceholder {
+    fn placeholder_when_idle(self, edit: &TextEdit, words: impl Into<String>, ink: Color) -> El;
+}
+
+impl IdlePlaceholder for El {
+    fn placeholder_when_idle(self, edit: &TextEdit, words: impl Into<String>, ink: Color) -> El {
+        if edit.focused && edit.text.is_empty() {
+            self
+        } else {
+            self.placeholder(words, ink)
+        }
+    }
 }
 
 pub fn text_field(input: El) -> El {
@@ -311,7 +325,7 @@ impl<'a> SearchField<'a> {
         .min_w(0.0)
         .single_line()
         .color(FG)
-        .placeholder(placeholder, self.ground.muted_ink());
+        .placeholder_when_idle(self.edit, placeholder, self.ground.muted_ink());
         if self.autofocus {
             input.autofocus()
         } else {

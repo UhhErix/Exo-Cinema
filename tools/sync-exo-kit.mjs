@@ -38,23 +38,6 @@ export const GENERATED = {
 }
 
 export const LINE_EDITS = {
-  [KIT + '/src/kit_proof.rs']: [
-    {
-      why: 'one type alias instead of a repeated boxed closure type (clippy::type_complexity)',
-      upstream: 'struct ToggleStack {',
-      local: 'type Warp = Box<dyn Fn([f32; 3]) -> [f32; 3]>;\n\nstruct ToggleStack {',
-    },
-    {
-      why: 'the same array type through the alias',
-      upstream: "    on: [(&'static str, Box<dyn Fn([f32; 3]) -> [f32; 3]>); 3],",
-      local: "    on: [(&'static str, Warp); 3],",
-    },
-    {
-      why: 'no deref of an immutable reference (clippy::borrow_deref_ref)',
-      upstream: '.contains(&&*e.role)',
-      local: '.contains(&e.role)',
-    },
-  ],
   [KIT + '/src/material.rs']: [
     {
       why: "the sibling crate that draws with the kit is Cinema's, not the Launcher's",
