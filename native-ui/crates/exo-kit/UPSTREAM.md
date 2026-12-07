@@ -3,8 +3,8 @@
 Cinema ships the Launcher's design kit verbatim instead of a drifted copy of it.
 
 - Source: `C:\Exo Projects\Exo Launcher\Exo-Launcher`, crate `apps/launcher/native-ui/crates/exo-kit`
-- Commit: `57f9828eb5668ba963219cd7ee43e0166683b5a1` (2026-12-07, "profile banner: clip the cover-fit art to the card, square bottom edge, prove it", on `fix/ui-pass-3`)
-- Synced on 2026-12-07
+- Commit: `2ce766eb0dd7e58ae5866866324dded70e6c0def` (2026-12-07, "Discord: a watched stream is only asked for once, and closes without a freed key (#340)", on `main`)
+- Synced on 2026-12-07 (second sync: the `sticker` glyphs and the menu checkbox and subtitle rows)
 - Rune pin taken with it: `b6b6ce3da8d012a48f46f361b4c07cb84802f738` (`native-ui/Cargo.toml`, `rune`, `rune-kit` and the `[patch.crates-io]` table)
 - Generator taken with it: `tools/gen-icons.mjs`, `tools/icons/geometry.mjs`, `tools/icons/verify.mjs`
 

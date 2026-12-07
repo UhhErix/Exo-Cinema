@@ -1,6 +1,6 @@
-// Generated from tools/gen-icons.mjs 760086d3d8cba875
+// Generated from tools/gen-icons.mjs bc34972108b2e995
 
-pub const GENERATED_FNV: u64 = 0x10c35c1ad6c77318;
+pub const GENERATED_FNV: u64 = 0xece69257a22ee06f;
 
 pub static SOURCES: &[(&str, &str, u64)] = &[
     ("16/album-fill.svg", include_str!("../../assets/icons/16/album-fill.svg"), 0x8f7adc0fdbb3512c),
@@ -275,6 +275,8 @@ pub static SOURCES: &[(&str, &str, u64)] = &[
     ("16/spinner.svg", include_str!("../../assets/icons/16/spinner.svg"), 0x520a6d3a7e47f1df),
     ("16/star-fill.svg", include_str!("../../assets/icons/16/star-fill.svg"), 0x5ca472e7d6b7dc5b),
     ("16/star.svg", include_str!("../../assets/icons/16/star.svg"), 0xd491422b612e9b7c),
+    ("16/sticker-fill.svg", include_str!("../../assets/icons/16/sticker-fill.svg"), 0x9cfcb585253b19d4),
+    ("16/sticker.svg", include_str!("../../assets/icons/16/sticker.svg"), 0x9cfcb585253b19d4),
     ("16/stop-fill.svg", include_str!("../../assets/icons/16/stop-fill.svg"), 0x8ac259ec487daeb5),
     ("16/stop.svg", include_str!("../../assets/icons/16/stop.svg"), 0xbbaf595e1260dc42),
     ("16/store-fill.svg", include_str!("../../assets/icons/16/store-fill.svg"), 0xa75bc9a1e728976a),
@@ -610,6 +612,8 @@ pub static SOURCES: &[(&str, &str, u64)] = &[
     ("spinner.svg", include_str!("../../assets/icons/spinner.svg"), 0x04a794e853593994),
     ("star-fill.svg", include_str!("../../assets/icons/star-fill.svg"), 0x0b43284c408ecacf),
     ("star.svg", include_str!("../../assets/icons/star.svg"), 0x9142e2febb8d05c0),
+    ("sticker-fill.svg", include_str!("../../assets/icons/sticker-fill.svg"), 0x91f7a138e11e4974),
+    ("sticker.svg", include_str!("../../assets/icons/sticker.svg"), 0x91f7a138e11e4974),
     ("stop-fill.svg", include_str!("../../assets/icons/stop-fill.svg"), 0x10adcde4b5ffae63),
     ("stop.svg", include_str!("../../assets/icons/stop.svg"), 0xbce4fdad70cd617a),
     ("store-fill.svg", include_str!("../../assets/icons/store-fill.svg"), 0x13691b30a1c8dcb8),

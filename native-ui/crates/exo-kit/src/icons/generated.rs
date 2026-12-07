@@ -1,4 +1,4 @@
-// Generated from tools/gen-icons.mjs 760086d3d8cba875
+// Generated from tools/gen-icons.mjs bc34972108b2e995
 
 use super::weighted;
 use rune::{Color, El, Icon, icon};
@@ -462,6 +462,8 @@ glyph!(ICON_EXO_STAR_20, "exo-star-20", 20.0, r#"<g fill="none" stroke="currentC
 glyph!(ICON_EXO_STAR_FILL_20, "exo-star-fill-20", 20.0, r#"<path d="M9.15 3.02A1.57 1.57 0 0 0 8.56 3.68L7.13 6.65L3.87 7.09A1.6 1.6 0 0 0 2.53 9.07A1.57 1.57 0 0 0 2.98 9.83L5.35 12.11L4.77 15.35A1.6 1.6 0 0 0 6.24 17.23A1.57 1.57 0 0 0 7.1 17.04L10 15.48L12.9 17.04A1.6 1.6 0 0 0 15.14 16.23A1.57 1.57 0 0 0 15.23 15.35L14.65 12.11L17.02 9.83A1.6 1.6 0 0 0 16.94 7.45A1.57 1.57 0 0 0 16.13 7.09L12.87 6.65L11.44 3.68A1.6 1.6 0 0 0 9.15 3.02Z" fill="currentColor" stroke="none"/>"#);
 glyph!(ICON_EXO_STAR_16, "exo-star-16", 16.0, r#"<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2L9.8 5.9L14 6.4L10.9 9.3L11.7 13.5L8 11.4L4.3 13.5L5.1 9.3L2 6.4L6.2 5.9Z"/></g>"#);
 glyph!(ICON_EXO_STAR_FILL_16, "exo-star-fill-16", 16.0, r#"<path d="M10.39 5.09L8.79 1.63A0.87 0.87 0 0 0 8.37 1.21A0.88 0.88 0 0 0 7.21 1.63L5.61 5.09L1.9 5.53A0.87 0.87 0 0 0 1.36 5.8A0.88 0.88 0 0 0 1.4 7.04L4.15 9.61L3.44 13.34A0.87 0.87 0 0 0 3.54 13.93A0.87 0.87 0 0 0 4.73 14.26L8 12.41L11.27 14.26A0.87 0.87 0 0 0 11.86 14.36A0.88 0.88 0 0 0 12.56 13.34L11.85 9.61L14.6 7.04A0.87 0.87 0 0 0 14.69 5.86A0.87 0.87 0 0 0 14.1 5.53Z" fill="currentColor" stroke="none"/>"#);
+glyph!(ICON_EXO_STICKER_20, "exo-sticker-20", 20.0, r#"<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3H14A3 3 0 0 1 17 6V11.5L11.5 17H6A3 3 0 0 1 3 14V6A3 3 0 0 1 6 3Z"/><path d="M8.5 13.5L13.5 8.5"/></g>"#);
+glyph!(ICON_EXO_STICKER_16, "exo-sticker-16", 16.0, r#"<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.75 2H11.25A2.75 2.75 0 0 1 14 4.75V9L9 14H4.75A2.75 2.75 0 0 1 2 11.25V4.75A2.75 2.75 0 0 1 4.75 2Z"/><path d="M6.5 10.5L10.5 6.5"/></g>"#);
 glyph!(ICON_EXO_STOP_20, "exo-stop-20", 20.0, r#"<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7A3 3 0 0 1 7 4L13 4A3 3 0 0 1 16 7L16 13A3 3 0 0 1 13 16L7 16A3 3 0 0 1 4 13L4 7Z"/></g>"#);
 glyph!(ICON_EXO_STOP_FILL_20, "exo-stop-fill-20", 20.0, r#"<path d="M3.28 5.53A3.96 3.96 0 0 0 3 7L3 13A4 4 0 0 0 7 17L13 17A4 4 0 0 0 17 13L17 7A4 4 0 0 0 13 3L7 3A4 4 0 0 0 3.28 5.53Z" fill="currentColor" stroke="none"/>"#);
 glyph!(ICON_EXO_STOP_16, "exo-stop-16", 16.0, r#"<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5A2 2 0 0 1 5.5 3.5H10.5A2 2 0 0 1 12.5 5.5V10.5A2 2 0 0 1 10.5 12.5H5.5A2 2 0 0 1 3.5 10.5Z"/></g>"#);
@@ -853,6 +855,8 @@ pub static GLYPHS: &[(&str, &Icon, &Icon)] = &[
     ("spinner-fill", &ICON_EXO_SPINNER_16, &ICON_EXO_SPINNER_20),
     ("star", &ICON_EXO_STAR_16, &ICON_EXO_STAR_20),
     ("star-fill", &ICON_EXO_STAR_FILL_16, &ICON_EXO_STAR_FILL_20),
+    ("sticker", &ICON_EXO_STICKER_16, &ICON_EXO_STICKER_20),
+    ("sticker-fill", &ICON_EXO_STICKER_16, &ICON_EXO_STICKER_20),
     ("stop", &ICON_EXO_STOP_16, &ICON_EXO_STOP_20),
     ("stop-fill", &ICON_EXO_STOP_FILL_16, &ICON_EXO_STOP_FILL_20),
     ("store", &ICON_EXO_STORE_16, &ICON_EXO_STORE_20),
@@ -1190,6 +1194,8 @@ icon_fn!(icon_spinner, ICON_EXO_SPINNER_16, ICON_EXO_SPINNER_20);
 icon_fn!(icon_spinner_filled, ICON_EXO_SPINNER_16, ICON_EXO_SPINNER_20);
 icon_fn!(icon_star, ICON_EXO_STAR_16, ICON_EXO_STAR_20);
 icon_fn!(icon_star_filled, ICON_EXO_STAR_FILL_16, ICON_EXO_STAR_FILL_20);
+icon_fn!(icon_sticker, ICON_EXO_STICKER_16, ICON_EXO_STICKER_20);
+icon_fn!(icon_sticker_filled, ICON_EXO_STICKER_16, ICON_EXO_STICKER_20);
 icon_fn!(icon_stop, ICON_EXO_STOP_FILL_16, ICON_EXO_STOP_FILL_20);
 icon_fn!(icon_stop_outline, ICON_EXO_STOP_16, ICON_EXO_STOP_20);
 icon_fn!(icon_store, ICON_EXO_STORE_16, ICON_EXO_STORE_20);
@@ -1528,6 +1534,8 @@ pub static ICON_FNS: &[(&str, IconFn)] = &[
     ("icon_spinner_filled", icon_spinner_filled),
     ("icon_star", icon_star),
     ("icon_star_filled", icon_star_filled),
+    ("icon_sticker", icon_sticker),
+    ("icon_sticker_filled", icon_sticker_filled),
     ("icon_stop", icon_stop),
     ("icon_stop_outline", icon_stop_outline),
     ("icon_store", icon_store),
