@@ -67,7 +67,13 @@ public sealed class CrashReportTests
         var previous = AppLog.Shared;
         AppLog.Shared = new AppLog(Path.Combine(folder, "app.log"));
         CrashReport.ForgetKeptThisRun();
-        return new Restore(() => AppLog.Shared = previous);
+        var allowed = CrashReport.UserAllows;
+        CrashReport.UserAllows = true;
+        return new Restore(() =>
+        {
+            AppLog.Shared = previous;
+            CrashReport.UserAllows = allowed;
+        });
     }
 
     private sealed class Restore(Action undo) : IDisposable
@@ -273,6 +279,27 @@ public sealed class CrashReportTests
         Assert.Equal("cinema", (string?)body["app"]);
         Assert.Contains("SmokeTest", (string?)body["errorType"]);
         Assert.Empty(Directory.GetFiles(CrashReport.PendingDir(folder)));
+    }
+
+    [Fact]
+    public async Task Reports_are_off_until_the_person_turns_them_on()
+    {
+        using var _ = Isolated(out var folder);
+        var transport = new FakeTransport(HttpStatusCode.Accepted);
+        using var __ = FakeNetwork(transport);
+        CrashReport.UserAllows = false;
+        try
+        {
+            Assert.True(CrashReport.SendingOff);
+            CrashReport.Keep(null, "xaml: SmokeTestException: boom", [], folder, sendNow: true);
+            await Task.Delay(150, TestContext.Current.CancellationToken);
+            Assert.Empty(transport.Posts);
+            Assert.Equal(0, await CrashReport.SendPendingAsync(folder, DateTime.UtcNow, TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            CrashReport.UserAllows = true;
+        }
     }
 
     [Fact]

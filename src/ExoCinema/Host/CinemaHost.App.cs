@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Exo.Identity;
 
 namespace ExoCinema.Host;
 
@@ -46,7 +45,7 @@ internal sealed partial class CinemaHost
             case "set":
                 if (args?["onboarded"] is { } onboarded) _settings.Onboarded = (bool)onboarded;
                 if (args?["whatsNewSeen"] is { } seen) _settings.WhatsNewSeen = (string?)seen;
-                if (args?["accountOffered"] is { } offered) _settings.AccountOffered = (bool)offered;
+                if (args?["reportsOn"] is { } reports) { _settings.ReportsOn = (bool)reports; CrashReport.UserAllows = _settings.ReportsOn; }
                 _settings.Save();
                 return Info();
             case "check-update":
@@ -62,14 +61,6 @@ internal sealed partial class CinemaHost
             case "open":
                 OpenAllowedLink((string?)args?["link"] ?? (string?)args?["url"]);
                 return null;
-            case "profile-get":
-                return ReadProfile();
-            case "profile-save":
-                return SaveProfile(args);
-            case "profile-avatar-path":
-                return ResolveProfileAvatarPath(args);
-            case var account when account.StartsWith("account", StringComparison.Ordinal):
-                return await AccountAsync(account, args);
         }
         throw new InvalidOperationException("Unknown request: " + op);
     }
@@ -96,74 +87,12 @@ internal sealed partial class CinemaHost
         }
     }
 
-    private static string ProfileFilePath => Path.Combine(AppInfo.Data, "profile.json");
-
-    internal static JsonObject ReadProfile()
-    {
-        JsonObject profile;
-        try
-        {
-            profile = File.Exists(ProfileFilePath) && JsonNode.Parse(File.ReadAllText(ProfileFilePath)) is JsonObject existing
-                ? existing
-                : new JsonObject();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
-        {
-            profile = new JsonObject();
-        }
-        var avatarPath = ProfileMedia.FileOf(profile["avatar"], Sync.ProfileMedia.Folder);
-        profile["avatarPath"] = avatarPath;
-        return profile;
-    }
-
-    internal static JsonObject SaveProfile(JsonNode? args)
-    {
-        var profile = ReadProfile();
-        profile.Remove("avatarPath");
-        var input = args?["profile"] as JsonObject ?? args as JsonObject;
-        if (input is not null)
-        {
-            if (input["displayName"] is { } dn) profile["displayName"] = dn?.DeepClone();
-            if (input["handle"] is { } handle) profile["handle"] = handle?.DeepClone();
-            if (input["bio"] is { } bio) profile["bio"] = bio?.DeepClone();
-            if (input["accent"] is { } accent) profile["accent"] = accent?.DeepClone();
-            if (input["badge"] is { } badge) profile["badge"] = badge?.DeepClone();
-            if (input["avatar"] is { } avatar) profile["avatar"] = avatar?.DeepClone();
-            if (input["banner"] is { } banner) profile["banner"] = banner?.DeepClone();
-            if (input["bannerPath"] is { } bannerPath) profile["bannerPath"] = bannerPath?.DeepClone();
-            if ((string?)input["avatarSourcePath"] is { Length: > 0 } sourcePath && File.Exists(sourcePath))
-            {
-                if (ProfileMedia.Keep(sourcePath, Sync.ProfileMedia.Folder) is { } kept)
-                    profile["avatar"] = ProfileItems.Media(kept.Sha, kept.Type, kept.Bytes);
-            }
-        }
-        AtomicFile.WriteAllText(ProfileFilePath, profile.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-        profile["avatarPath"] = ProfileMedia.FileOf(profile["avatar"], Sync.ProfileMedia.Folder);
-        return profile;
-    }
-
-    internal static JsonObject ResolveProfileAvatarPath(JsonNode? args)
-    {
-        JsonNode? media = args?["media"];
-        if (media is null && (string?)args?["sha"] is { Length: > 0 } sha && (string?)args?["type"] is { Length: > 0 } type)
-        {
-            var bytes = (long?)args?["bytes"] ?? 1L;
-            media = ProfileItems.Media(sha, type, bytes);
-        }
-        if (media is null)
-        {
-            var saved = ReadProfile();
-            return new JsonObject { ["path"] = (string?)saved["avatarPath"] };
-        }
-        return new JsonObject { ["path"] = ProfileMedia.FileOf(media, Sync.ProfileMedia.Folder) };
-    }
-
     private JsonObject Info() => new()
     {
         ["version"] = AppInfo.Version,
         ["onboarded"] = _settings.Onboarded,
         ["whatsNewSeen"] = _settings.WhatsNewSeen,
-        ["accountOffered"] = _settings.AccountOffered,
+        ["reportsOn"] = _settings.ReportsOn,
         ["server"] = _library.Jellyfin.SignedIn,
         ["update"] = UpdateState(),
     };
@@ -235,7 +164,7 @@ internal sealed partial class CinemaHost
     private static string Plain(Exception e) => e switch
     {
         HttpRequestException { StatusCode: null } => "The update couldn't be reached. Check your connection and try again.",
-        HttpRequestException or InvalidDataException or InvalidOperationException or ArgumentException or AccountClient.AccountException => e.Message,
+        HttpRequestException or InvalidDataException or InvalidOperationException or ArgumentException => e.Message,
         TaskCanceledException => "That took too long to answer. Try again.",
         _ => "Something went wrong: " + e.Message,
     };

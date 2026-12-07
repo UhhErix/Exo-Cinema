@@ -147,11 +147,6 @@
           "body": "json | null"
         }
       },
-      "sync-seed": {
-        "fields": {
-          "items": "SyncItem[] ({ type, id, body })"
-        }
-      },
       "open-url": {
         "fields": {
           "link": "string? (allowlisted link id)",
@@ -193,28 +188,12 @@
         },
         "ops": {
           "settings": { "args": {}, "returns": "AppInfoReply" },
-          "set": { "args": { "onboarded": "bool?", "whatsNewSeen": "string?", "accountOffered": "bool?" }, "returns": "AppInfoReply" },
+          "set": { "args": { "onboarded": "bool?", "whatsNewSeen": "string?", "reportsOn": "bool?" }, "returns": "AppInfoReply" },
           "check-update": { "args": {}, "returns": "UpdateState" },
           "open-check": { "args": {}, "returns": "UpdateState | null" },
           "install-update": { "args": {}, "returns": "null" },
           "logs": { "args": {}, "returns": "{ text: string }" },
-          "open": { "args": { "link": "string (allowlisted link id)" }, "returns": "null" },
-          "account": { "args": {}, "returns": "ExoAccountInfo" },
-          "account-create": { "args": { "email": "string", "password": "string" }, "returns": "AccountOutcome" },
-          "account-signin": { "args": { "email": "string", "password": "string" }, "returns": "AccountOutcome" },
-          "account-sync-status": { "args": {}, "returns": "AccountSyncStatus" },
-          "account-sync-now": { "args": {}, "returns": "AccountSyncStatus" },
-          "account-signout": { "args": {}, "returns": "{ ok: bool }" },
-          "account-sessions": { "args": {}, "returns": "json" },
-          "account-revoke": { "args": { "device": "string" }, "returns": "AccountOutcome" },
-          "account-password": { "args": { "current": "string", "password": "string" }, "returns": "AccountOutcome" },
-          "account-recovery": { "args": { "password": "string" }, "returns": "AccountOutcome" },
-          "account-delete": { "args": { "password": "string" }, "returns": "AccountOutcome" },
-          "account-export": { "args": {}, "returns": "{ ok: bool, cancelled?: bool, message?: string }" },
-          "account-reset": { "args": { "email": "string", "code": "string", "password": "string" }, "returns": "AccountOutcome" },
-          "profile-get": { "args": {}, "returns": "ProfileState" },
-          "profile-save": { "args": { "profile": "json" }, "returns": "ProfileState" },
-          "profile-avatar-path": { "args": { "file": "string?" }, "returns": "{ path: string | null }" }
+          "open": { "args": { "link": "string (allowlisted link id)" }, "returns": "null" }
         }
       }
     }

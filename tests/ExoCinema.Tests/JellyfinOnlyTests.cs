@@ -20,7 +20,6 @@ public sealed partial class JellyfinOnlyTests
     private static readonly (string File, string Holds, string Why)[] Justified =
     [
         ("CinemaHost.App.cs", "aiostreams.elfhosted.com/stremio/configure", "AIOStreams' own set-up address, opened in the browser from the first run for a jlly.cc account"),
-        ("AccountSync.cs", "addons", "the account service's own name for the list an account from before 1.5 holds; read so it isn't an error, used by nothing"),
         ("whats-new.json", "", "the notes of versions already published say what those versions did"),
     ];
 
@@ -70,7 +69,6 @@ public sealed partial class JellyfinOnlyTests
     {
         var expected = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
-            ["Account/ExoAccountClient.cs"] = "Account",
             ["AppUpdater.cs"] = "Updates",
             ["CrashReport.cs"] = "Reports",
             ["Jellyfin/JellyfinClient.cs"] = "Server",

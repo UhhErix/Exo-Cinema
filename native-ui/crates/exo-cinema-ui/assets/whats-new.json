@@ -20,7 +20,7 @@
       {
         "icon": "Tracks",
         "title": "Unified native controls, FramePeek, and live readings",
-        "detail": "Interactive scrub previews, chapter jumps, Audio/Subtitles/Picture popover, CommitMono telemetry overlay, and full Exo Account & Profile management."
+        "detail": "Interactive scrub previews, chapter jumps, Audio/Subtitles/Picture popover, and the CommitMono telemetry overlay."
       }
     ]
   },
@@ -40,7 +40,7 @@
       {
         "icon": "Private",
         "title": "Upgraded to .NET 11 and hardened",
-        "detail": "Matches Exo Launcher's security hardening across networking, atomic writes, updates, and account sessions, with cleaner diagnostics and logging."
+        "detail": "Matches Exo Launcher's security hardening across networking, atomic writes and updates, with cleaner diagnostics and logging."
       }
     ]
   },
@@ -95,7 +95,7 @@
       {
         "icon": "Private",
         "title": "Your recovery code, shown in setup",
-        "detail": "A new account's code now appears in the first run, where it was being skipped."
+        "detail": "A first-run step that was being skipped now appears."
       },
       {
         "icon": "Glass",
@@ -114,18 +114,18 @@
       },
       {
         "icon": "Home",
-        "title": "One account sync",
-        "detail": "Your watch history, settings and add-ons sync through your Exo account; the old mailbox sync is off."
+        "title": "Everything local",
+        "detail": "Your watch history, settings and add-ons stay on this PC and never leave it."
       },
       {
         "icon": "Home",
-        "title": "Your account keeps Cinema in step",
-        "detail": "Watch history, watchlist, settings and add-ons follow you to every PC you sign in on."
+        "title": "Cinema keeps itself in step",
+        "detail": "Watch history, watchlist, settings and add-ons stay with the app on this PC."
       },
       {
         "icon": "Home",
-        "title": "Set up with your account",
-        "detail": "Setup asks for your account right after Welcome, and goes on offline if the service can't be reached."
+        "title": "Set up with your server",
+        "detail": "Setup asks for your Jellyfin server right after Welcome, and your library is there once it connects."
       }
     ]
   },

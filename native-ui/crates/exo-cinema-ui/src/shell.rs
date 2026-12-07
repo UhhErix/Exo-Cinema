@@ -1,8 +1,7 @@
 use crate::image_cache::{ArtRoom, CinemaImageCache};
 use crate::state::{AppState, Route};
 use crate::{
-    catalog, detail, home, onboarding, player, profile, search_palette, settings, signin, updates,
-    watch,
+    catalog, detail, home, onboarding, player, search_palette, settings, signin, updates, watch,
 };
 use cinema_rpc::{
     CatalogCard, JellyfinAccount, MediaVersion, RowDef, TitleDetail, WatchData, WatchEntry,
@@ -1409,7 +1408,6 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         Route::Detail(id) => detail::view(state, id, cx),
         Route::Player => player::view(state, cx),
         Route::Settings => settings::view(state, cx),
-        Route::Profile => profile::view(state, cx),
         Route::SignIn => signin::view(state, cx),
         Route::Onboarding => onboarding::view(state, cx),
     };
@@ -1463,7 +1461,7 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
         row().center_y()
     } else {
         let mut left_row = row().gap(8.0).center_y();
-        if matches!(state.route, Route::Settings | Route::Profile) {
+        if matches!(state.route, Route::Settings) {
             left_row = left_row.child(
                 IconBtn::secondary("nav-back", "Back", icon_back(15.0, FG))
                     .size_px(36.0)
@@ -1547,11 +1545,10 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
     };
 
     let profile_name = state
-        .profile
-        .display_name
-        .as_deref()
-        .or_else(|| state.jellyfin.as_ref().map(|j| j.user_name.as_str()))
-        .unwrap_or("A");
+        .jellyfin
+        .as_ref()
+        .map(|j| j.user_name.as_str())
+        .unwrap_or("E");
     let initials: String = profile_name
         .split_whitespace()
         .take(2)
@@ -1564,7 +1561,6 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
         initials
     };
 
-    let is_profile = state.route == Route::Profile;
     let is_settings = state.route == Route::Settings;
     let has_update = state
         .updates
@@ -1604,15 +1600,12 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
             .child(
                 el().key("nav-profile")
                     .role("button")
-                    .label("Profile")
+                    .label("Settings for your server")
                     .size(28.0, 28.0)
                     .radius(RADIUS_PILL)
                     .center()
                     .fill(avatar_palette_fill(profile_name))
-                    .border(
-                        if is_profile { 1.5 } else { 1.0 },
-                        if is_profile { FG } else { control_border() },
-                    )
+                    .border(1.0, control_border())
                     .hit()
                     .focusable(true)
                     .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
@@ -1620,7 +1613,7 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
                     .press_on_down()
                     .press_scale(0.95)
                     .motion(SPRING_QUICK)
-                    .on_press(|s: &mut AppState| s.navigate(Route::Profile))
+                    .on_press(|s: &mut AppState| s.navigate(Route::Settings))
                     .child(text(initials).font(TextStyle::new(11.0, 650.0)).color(FG)),
             );
     }

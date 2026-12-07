@@ -1,19 +1,17 @@
 use crate::settings::jellyfin_connect_card;
-use crate::settings_account::{has_unconfirmed_recovery_code, onboarding_account_view};
 use crate::state::{AppState, OnboardingStep, Route};
 use exo_kit::{
     BG, BadgeTone, Btn, ExoScrollBar, FG, ListRow, PRIMARY_FG, RADIUS_PILL, RADIUS_SHEET,
     amoled_card, card_border, controls, divider, exo_cinema_app_icon, fg_faint, fg_muted, good,
-    icon_back, icon_check, icon_film, icon_play, icon_server, icon_sparkles, icon_user, list_card,
+    icon_back, icon_check, icon_film, icon_play, icon_server, icon_sparkles, list_card,
     progress_bar_fill, status_badge, type_body, type_control, type_first_run, type_label,
     type_mono, type_section, type_small, type_title,
 };
 use rune::{Align, Cx, El, ScrollSpec, col, el, row, text};
 use std::time::Duration;
 
-const STEPS: [(OnboardingStep, &str); 4] = [
+const STEPS: [(OnboardingStep, &str); 3] = [
     (OnboardingStep::Welcome, "Welcome"),
-    (OnboardingStep::Account, "Exo Account"),
     (OnboardingStep::Server, "Jellyfin"),
     (OnboardingStep::Done, "Ready"),
 ];
@@ -21,16 +19,14 @@ const STEPS: [(OnboardingStep, &str); 4] = [
 pub fn step_index(step: OnboardingStep) -> usize {
     match step {
         OnboardingStep::Welcome => 0,
-        OnboardingStep::Account => 1,
-        OnboardingStep::Server => 2,
-        OnboardingStep::Done => 3,
+        OnboardingStep::Server => 1,
+        OnboardingStep::Done => 2,
     }
 }
 
 pub fn next_step(step: OnboardingStep) -> Option<OnboardingStep> {
     match step {
-        OnboardingStep::Welcome => Some(OnboardingStep::Account),
-        OnboardingStep::Account => Some(OnboardingStep::Server),
+        OnboardingStep::Welcome => Some(OnboardingStep::Server),
         OnboardingStep::Server => Some(OnboardingStep::Done),
         OnboardingStep::Done => None,
     }
@@ -39,22 +35,20 @@ pub fn next_step(step: OnboardingStep) -> Option<OnboardingStep> {
 pub fn prev_step(step: OnboardingStep) -> Option<OnboardingStep> {
     match step {
         OnboardingStep::Welcome => None,
-        OnboardingStep::Account => Some(OnboardingStep::Welcome),
-        OnboardingStep::Server => Some(OnboardingStep::Account),
+        OnboardingStep::Server => Some(OnboardingStep::Welcome),
         OnboardingStep::Done => Some(OnboardingStep::Server),
     }
 }
 
 fn finish_onboarding(state: &mut AppState) {
     state.app_info.onboarded = true;
-    state.app_info.account_offered = true;
     state.app_info.whats_new_seen = Some(state.app_info.version.clone());
     state.onboarding.visible = false;
     state.onboarding.step = OnboardingStep::Done;
     if let Some(client) = state.rpc.clone() {
         let ver = state.app_info.version.clone();
         std::thread::spawn(move || {
-            let _ = client.app_set(Some(true), Some(&ver), Some(true), Duration::from_secs(8));
+            let _ = client.app_set(Some(true), Some(&ver), None, Duration::from_secs(8));
         });
     }
     state.navigate(Route::Home);
@@ -131,7 +125,7 @@ fn welcome_step(state: &AppState) -> El {
                 .build(),
             ListRow::new("Your Jellyfin library, unified")
                 .detail(Some(
-                    "Home, Movies, Shows, Continue Watching, and synced watch history",
+                    "Home, Movies, Shows, Continue Watching, and your watch history",
                 ))
                 .icon(icon_film(16.0, FG))
                 .build(),
@@ -166,25 +160,6 @@ fn welcome_step(state: &AppState) -> El {
                 ),
         )
         .child(highlights)
-}
-
-fn account_step(state: &AppState) -> El {
-    col()
-        .key("onboarding-step-account")
-        .w_full()
-        .gap(14.0)
-        .child(
-            col()
-                .gap(4.0)
-                .child(text("Exo Account").font(type_title()).color(FG))
-                .child(
-                    text("Sign in once to sync your settings, watch progress, and Exo profile across your PCs.")
-                        .font(type_body())
-                        .color(fg_muted())
-                        .wrap(),
-                ),
-        )
-        .child(onboarding_account_view(state))
 }
 
 fn server_step(state: &AppState) -> El {
@@ -223,15 +198,6 @@ fn server_step(state: &AppState) -> El {
 }
 
 fn done_step(state: &AppState) -> El {
-    let account_val = if state.exo_account.signed_in {
-        state
-            .exo_account
-            .email
-            .clone()
-            .unwrap_or_else(|| "Signed in".into())
-    } else {
-        "Skipped (you can sign in anytime in Settings)".into()
-    };
     let server_val = match state.jellyfin {
         Some(ref jf) => format!("{} ({})", jf.server_name, jf.user_name),
         None => "Not connected yet".into(),
@@ -265,10 +231,6 @@ fn done_step(state: &AppState) -> El {
             Some("Setup Summary"),
             None,
             vec![
-                ListRow::new("Exo Account")
-                    .icon(icon_user(15.0, fg_muted()))
-                    .control(text(account_val).font(type_small()).color(FG))
-                    .build(),
                 ListRow::new("Jellyfin Server")
                     .icon(icon_server(15.0, fg_muted()))
                     .control(text(server_val).font(type_small()).color(FG))
@@ -281,22 +243,17 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
     let step = state.onboarding.step;
     let body = match step {
         OnboardingStep::Welcome => welcome_step(state),
-        OnboardingStep::Account => account_step(state),
         OnboardingStep::Server => server_step(state),
         OnboardingStep::Done => done_step(state),
     };
 
-    let blocked_by_code = step == OnboardingStep::Account
-        && (has_unconfirmed_recovery_code() || state.onboarding.recovery_code.is_some());
-
     let primary_label = match step {
         OnboardingStep::Welcome => "Get started",
-        OnboardingStep::Account | OnboardingStep::Server => "Continue",
+        OnboardingStep::Server => "Continue",
         OnboardingStep::Done => "Start watching",
     };
 
-    let can_skip =
-        matches!(step, OnboardingStep::Account | OnboardingStep::Server) && !blocked_by_code;
+    let can_skip = matches!(step, OnboardingStep::Server);
 
     let mut right_actions = Vec::new();
     if can_skip {
@@ -309,15 +266,13 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         ));
     }
     right_actions.push(
-        Btn::primary("onboarding-continue", primary_label)
-            .disabled(blocked_by_code)
-            .on_press(move |s: &mut AppState| {
-                if let Some(next) = next_step(step) {
-                    s.onboarding.step = next;
-                } else {
-                    finish_onboarding(s);
-                }
-            }),
+        Btn::primary("onboarding-continue", primary_label).on_press(move |s: &mut AppState| {
+            if let Some(next) = next_step(step) {
+                s.onboarding.step = next;
+            } else {
+                finish_onboarding(s);
+            }
+        }),
     );
 
     let footer = row()

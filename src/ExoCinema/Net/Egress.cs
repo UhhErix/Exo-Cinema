@@ -4,18 +4,14 @@ namespace ExoCinema.Net;
 /// Everywhere Exo Cinema connects (platform plan §2.8), in one place. Every web request it makes passes a checkpoint for
 /// what the request is for, which lets it through only to where that may go:
 /// <list type="bullet">
-/// <item>Fixed destinations, by name, over https only: Exo's update address, for updates; Exo's
-/// account service; Exo's crash-report service. Each is named in PRIVACY.md (EgressTests checks), so a new one can't
-/// come in without it being said there.</item>
+/// <item>Fixed destinations, by name, over https only: Exo's update address, for updates; Exo's crash-report service.
+/// Each is named in PRIVACY.md (EgressTests checks), so a new one can't come in without it being said there.</item>
 /// <item>Your Jellyfin server (Jellyfin/): only the one you're signed in to, and for a call that's connecting, the one
 /// that call was given (<see cref="TryServer"/>), by its scheme, host and port; never a fixed host or Exo's own. The
 /// library, its pictures and what is reported back all go there.</item>
 /// <item>Where the server's films are kept, when that is another address (<see cref="Purpose.Stream"/>): the links the
 /// server hands out for a file, over http or https, and never one of the fixed hosts or Exo's own, so nothing meant for
 /// a file's host reaches Exo. These connections go over IPv6 first (Net/Ipv6First.cs).</item>
-/// <item>Exo's account service, for the Exo account (Account/): the live host over https, or one on this PC
-/// (loopback, <c>http://</c>) that EXO_ACCOUNT names; on a PC set up for Exo's own development (Exo.Identity's
-/// DevServers: while %LOCALAPPDATA%\Exo\dev.json names it), the dev one over https.</item>
 /// <item>Exo's crash-report service (CrashReport.cs), for the reports the app sends: its one host, over https, for the
 /// one POST a report makes. Nothing else goes there.</item>
 /// </list>
@@ -23,7 +19,7 @@ namespace ExoCinema.Net;
 /// </summary>
 internal static class Egress
 {
-    public enum Purpose { Updates, Stream, Account, Server, Reports }
+    public enum Purpose { Updates, Stream, Server, Reports }
 
     private static volatile Uri? _signedIn;
     private static readonly AsyncLocal<Uri?> Trying = new();
@@ -41,14 +37,14 @@ internal static class Egress
     [
         ("updates.getexo.app", Purpose.Updates),
         ("reports.getexo.app", Purpose.Reports),
-        ("accounts.getexo.app", Purpose.Account),
     ];
 
     /// <summary>Whether a request for <paramref name="purpose"/> may go to <paramref name="uri"/>.</summary>
-    public static bool Allowed(Uri? uri, Purpose purpose) => Allowed(uri, purpose, devServers: Exo.Identity.DevServers.Current is not null);
+    public static bool Allowed(Uri? uri, Purpose purpose) => Allowed(uri, purpose, devServers: false);
 
     internal static bool Allowed(Uri? uri, Purpose purpose, bool devServers)
     {
+        _ = devServers;
         if (uri is not { IsAbsoluteUri: true } || uri.Host.Length == 0) return false;
         var host = uri.IdnHost.TrimEnd('.');
         var fixedFor = Fixed.Where(f => string.Equals(f.Host, host, StringComparison.OrdinalIgnoreCase)).Select(f => f.For).ToList();
@@ -56,10 +52,6 @@ internal static class Egress
         return purpose switch
         {
             Purpose.Updates => uri.Scheme == Uri.UriSchemeHttps && fixedFor.Contains(Purpose.Updates),
-            // The Exo account: the live service over https, or one on this PC, or the dev one.
-            // A query only on the sync pull and the export, which page by cursor (CLIENT.md 7.6, 7.7); no other account route takes one.
-            Purpose.Account => (uri.UserInfo.Length == 0 && (plain || uri.AbsolutePath is "/v1/sync" or "/v1/export")) && ((uri.Scheme == Uri.UriSchemeHttps && fixedFor.Contains(Purpose.Account)) || uri.Scheme == "http" && uri.IsLoopback || devServers && Dev(uri, "https", Exo.Identity.DevServers.AccountHost) ||
-                AccountEndpoint.Override is { } test && uri.Scheme == test.Scheme && uri.Host.Equals(test.Host, StringComparison.OrdinalIgnoreCase)),
             // Crash and error reports: Exo's report service over https, with no query and no user info.
             Purpose.Reports => uri.Scheme == Uri.UriSchemeHttps && fixedFor.Contains(Purpose.Reports) && plain,
             // The Jellyfin server you signed in to or are signing in to, and no other.
@@ -72,9 +64,6 @@ internal static class Egress
 
     private static bool IsServer(Uri uri, Uri? server) =>
         server is not null && uri.Scheme == server.Scheme && uri.Port == server.Port && string.Equals(uri.IdnHost, server.IdnHost, StringComparison.OrdinalIgnoreCase);
-
-    private static bool Dev(Uri uri, string scheme, string host) =>
-        uri.Scheme == scheme && string.Equals(uri.IdnHost, host, StringComparison.OrdinalIgnoreCase) && uri.IsDefaultPort;
 
     private static bool IsExo(string host) =>
         host.Equals("getexo.app", StringComparison.OrdinalIgnoreCase) || host.EndsWith(".getexo.app", StringComparison.OrdinalIgnoreCase);

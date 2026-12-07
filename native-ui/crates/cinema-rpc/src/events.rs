@@ -140,8 +140,6 @@ pub enum HostMessage {
     UpdateProgress(UpdateProgressPayload),
     #[serde(rename = "synced")]
     Synced { items: Vec<SyncItem> },
-    #[serde(rename = "watch-synced")]
-    WatchSynced {},
     #[serde(rename = "media-key")]
     MediaKey { key: String },
     #[serde(rename = "game")]
@@ -274,7 +272,6 @@ impl<'de> Deserialize<'de> for HostMessage {
                     .unwrap_or_default();
                 Ok(HostMessage::Synced { items })
             }
-            "watch-synced" => Ok(HostMessage::WatchSynced {}),
             "media-key" => Ok(HostMessage::MediaKey {
                 key: raw
                     .get("key")

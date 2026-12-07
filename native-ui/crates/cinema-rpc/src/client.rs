@@ -1,9 +1,8 @@
 use crate::events::HostMessage;
 use crate::types::{
-    AccountExportResult, AccountOutcome, AccountSyncStatus, AppInfoReply, ArtFetchResult,
-    CacheBytes, CatalogCard, ExoAccountInfo, GlassRect, JellyfinAccount, LogsReply, MediaInfo,
-    MediaVersion, NextEpisode, PlayResult, ProfileAvatarPath, ProfileState, RowDef, SavedResult,
-    SyncItem, TitleDetail, UiMessage, UpdateState, ViewportRect, WatchData, WatchedResult,
+    AppInfoReply, ArtFetchResult, CacheBytes, CatalogCard, GlassRect, JellyfinAccount, LogsReply,
+    MediaInfo, MediaVersion, NextEpisode, PlayResult, RowDef, SavedResult, SyncItem, TitleDetail,
+    UiMessage, UpdateState, ViewportRect, WatchData, WatchedResult,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -334,8 +333,7 @@ impl CinemaRpcClient {
             UiMessage::Viewport { .. } => (OutKind::Viewport, None),
             UiMessage::Heartbeat {}
             | UiMessage::Ready { .. }
-            | UiMessage::SyncPut { .. }
-            | UiMessage::SyncSeed { .. } => (OutKind::Control, None),
+            | UiMessage::SyncPut { .. } => (OutKind::Control, None),
             _ => (OutKind::Stream, None),
         };
         self.inner.queue.push(
@@ -460,10 +458,6 @@ impl CinemaRpcClient {
             id: item.id,
             body: item.body,
         })
-    }
-
-    pub fn send_sync_seed(&self, items: Vec<SyncItem>) -> Result<(), RpcError> {
-        self.send(&UiMessage::SyncSeed { items })
     }
 
     pub fn send_open_url(&self, url: impl Into<String>) -> Result<(), RpcError> {
@@ -700,7 +694,7 @@ impl CinemaRpcClient {
         &self,
         onboarded: Option<bool>,
         whats_new_seen: Option<&str>,
-        account_offered: Option<bool>,
+        reports_on: Option<bool>,
         timeout: Duration,
     ) -> Result<AppInfoReply, RpcError> {
         let mut obj = serde_json::Map::new();
@@ -710,8 +704,8 @@ impl CinemaRpcClient {
         if let Some(v) = whats_new_seen {
             obj.insert("whatsNewSeen".into(), Value::String(v.to_string()));
         }
-        if let Some(v) = account_offered {
-            obj.insert("accountOffered".into(), Value::Bool(v));
+        if let Some(v) = reports_on {
+            obj.insert("reportsOn".into(), Value::Bool(v));
         }
         self.call_app("set", Some(Value::Object(obj)), timeout)
     }
@@ -738,142 +732,6 @@ impl CinemaRpcClient {
         Ok(())
     }
 
-    pub fn app_account(&self, timeout: Duration) -> Result<ExoAccountInfo, RpcError> {
-        self.call_app("account", None, timeout)
-    }
-
-    pub fn app_account_create(
-        &self,
-        email: &str,
-        password: &str,
-        timeout: Duration,
-    ) -> Result<AccountOutcome, RpcError> {
-        self.call_app(
-            "account-create",
-            Some(json!({ "email": email, "password": password })),
-            timeout,
-        )
-    }
-
-    pub fn app_account_signin(
-        &self,
-        email: &str,
-        password: &str,
-        timeout: Duration,
-    ) -> Result<AccountOutcome, RpcError> {
-        self.call_app(
-            "account-signin",
-            Some(json!({ "email": email, "password": password })),
-            timeout,
-        )
-    }
-
-    pub fn app_account_sync_status(
-        &self,
-        timeout: Duration,
-    ) -> Result<AccountSyncStatus, RpcError> {
-        self.call_app("account-sync-status", None, timeout)
-    }
-
-    pub fn app_account_sync_now(&self, timeout: Duration) -> Result<AccountSyncStatus, RpcError> {
-        self.call_app("account-sync-now", None, timeout)
-    }
-
-    pub fn app_account_signout(&self, timeout: Duration) -> Result<Value, RpcError> {
-        self.call_app("account-signout", None, timeout)
-    }
-
-    pub fn app_account_sessions(&self, timeout: Duration) -> Result<Value, RpcError> {
-        self.call_app("account-sessions", None, timeout)
-    }
-
-    pub fn app_account_revoke(
-        &self,
-        device: &str,
-        timeout: Duration,
-    ) -> Result<AccountOutcome, RpcError> {
-        self.call_app("account-revoke", Some(json!({ "device": device })), timeout)
-    }
-
-    pub fn app_account_password(
-        &self,
-        current: &str,
-        password: &str,
-        timeout: Duration,
-    ) -> Result<AccountOutcome, RpcError> {
-        self.call_app(
-            "account-password",
-            Some(json!({ "current": current, "password": password })),
-            timeout,
-        )
-    }
-
-    pub fn app_account_recovery(
-        &self,
-        password: &str,
-        timeout: Duration,
-    ) -> Result<AccountOutcome, RpcError> {
-        self.call_app(
-            "account-recovery",
-            Some(json!({ "password": password })),
-            timeout,
-        )
-    }
-
-    pub fn app_account_delete(
-        &self,
-        password: &str,
-        timeout: Duration,
-    ) -> Result<AccountOutcome, RpcError> {
-        self.call_app(
-            "account-delete",
-            Some(json!({ "password": password })),
-            timeout,
-        )
-    }
-
-    pub fn app_account_export(&self, timeout: Duration) -> Result<AccountExportResult, RpcError> {
-        self.call_app("account-export", None, timeout)
-    }
-
-    pub fn app_account_reset(
-        &self,
-        email: &str,
-        code: &str,
-        password: &str,
-        timeout: Duration,
-    ) -> Result<AccountOutcome, RpcError> {
-        self.call_app(
-            "account-reset",
-            Some(json!({ "email": email, "code": code, "password": password })),
-            timeout,
-        )
-    }
-
-    pub fn app_profile_get(&self, timeout: Duration) -> Result<ProfileState, RpcError> {
-        self.call_app("profile-get", None, timeout)
-    }
-
-    pub fn app_profile_save(
-        &self,
-        profile: &ProfileState,
-        timeout: Duration,
-    ) -> Result<ProfileState, RpcError> {
-        let args = serde_json::to_value(profile)?;
-        self.call_app("profile-save", Some(args), timeout)
-    }
-
-    pub fn app_profile_avatar_path(
-        &self,
-        file: Option<&str>,
-        timeout: Duration,
-    ) -> Result<ProfileAvatarPath, RpcError> {
-        self.call_app(
-            "profile-avatar-path",
-            Some(json!({ "file": file })),
-            timeout,
-        )
-    }
 }
 
 fn dispatch_host_message(pending: &Arc<PendingMap>, on_event: &EventHandler, msg: HostMessage) {

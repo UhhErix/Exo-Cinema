@@ -72,9 +72,6 @@ internal sealed partial class CinemaHost : IPlayerSurface, IDisposable
         _library.Jellyfin.Log += message => _log.Write(message);
         _library.Jellyfin.PlayFailed += text => OnUi(() => Post(new { type = "event", name = "end-file", data = new { error = text } }));
 
-        lock (SyncedSettings.Items)
-            if (SyncedSettings.Items.Get("server", "last") is { Body: not null }) SyncedSettings.Items.Put("server", "last", null);
-
         _transport.MessageReceived += json => OnUi(() => OnTransportMessage(json));
     }
 
@@ -88,6 +85,7 @@ internal sealed partial class CinemaHost : IPlayerSurface, IDisposable
         if (_launch.Media is { } media && TryStartMpv()) Play(media, null, 0, null);
 
         _ = StartBackgroundAsync().ContinueWith(t => AppCrash.Write("start", t.Exception), TaskContinuationOptions.OnlyOnFaulted);
+        CrashReport.UserAllows = _settings.ReportsOn;
         _ = CrashReport.SendPendingAsync(AppInfo.Data, DateTime.UtcNow).ContinueWith(_ => _log.Write("report: sending failed"), TaskContinuationOptions.OnlyOnFaulted);
         _watchThread = UiWatchdog.Start(
             run => _dispatcher.Post(run),
@@ -130,7 +128,6 @@ internal sealed partial class CinemaHost : IPlayerSurface, IDisposable
                     catch (Exception e) { _log.Write($"installed apps: {AppLog.Kind(e)}"); }
                 }
                 LegacyData.Clear(AppInfo.Data);
-                StartAccountSync();
             }).ConfigureAwait(false);
             if (_launch.Media is { } later && _playing is null && TryStartMpv()) Play(later, null, 0, null);
             _ = Task.Delay(20_000).ContinueWith(_ => OnUi(StartWarmup));
@@ -343,9 +340,6 @@ internal sealed partial class CinemaHost : IPlayerSurface, IDisposable
                 case "sync-put":
                     SyncPut(msg);
                     break;
-                case "sync-seed":
-                    SyncSeed(msg);
-                    break;
                 case "anime":
                     SetAnime((bool?)msg["on"] == true);
                     break;
@@ -397,6 +391,7 @@ internal sealed partial class CinemaHost : IPlayerSurface, IDisposable
             ["timings"] = JsonSerializer.SerializeToNode(_log.Marks),
         };
         PostJson(hello.ToJsonString());
+        PostStoredSettings();
         if (_playing != null) Post(new { type = "playing", title = _playingTitle ?? "", started = _firstFrameSeen });
         Post(new { type = "game", on = _gameOn });
         if (_streaming) Post(new { type = "streaming", on = true });

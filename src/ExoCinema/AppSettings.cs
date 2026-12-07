@@ -12,8 +12,7 @@ internal sealed class AppSettings
     private static readonly string FilePath = Path.Combine(AppInfo.Data, "settings.json");
 
     public bool Onboarded { get; set; }
-    /// <summary>The one-time "Exo now has accounts" sheet was shown (or the first run made the choice).</summary>
-    public bool AccountOffered { get; set; }
+    public bool ReportsOn { get; set; }
     public string? WhatsNewSeen { get; set; }
     public string? UpdateTried { get; set; }
 

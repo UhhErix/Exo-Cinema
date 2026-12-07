@@ -3,10 +3,9 @@
 use crate::image_cache::CinemaImageCache;
 use crate::video_sync::{ViewportBridge, install_window_hook};
 use cinema_rpc::{
-    AccountSyncStatus, AppInfoReply, CatalogCard, CinemaRpcClient, EpisodeItem, ExoAccountInfo,
-    GlassRect, HostMessage, JellyfinAccount, MediaChapter, MediaTrack, MediaVersion, NextEpisode,
-    ProfileState, RowDef, SyncItem, TitleDetail, UpdateProgressPayload, UpdateState, WatchData,
-    WatchEntry, WatchPosition,
+    AppInfoReply, CatalogCard, CinemaRpcClient, EpisodeItem, GlassRect, HostMessage, JellyfinAccount,
+    MediaChapter, MediaTrack, MediaVersion, NextEpisode, RowDef, SyncItem, TitleDetail,
+    UpdateProgressPayload, UpdateState, WatchData, WatchEntry, WatchPosition,
 };
 use rune::Waker;
 use serde::{Deserialize, Serialize};
@@ -26,7 +25,6 @@ pub enum Route {
     Detail(String),
     Player,
     Settings,
-    Profile,
     SignIn,
     Onboarding,
 }
@@ -36,7 +34,6 @@ pub enum SettingsTab {
     General,
     Playback,
     Server,
-    Account,
     About,
 }
 
@@ -55,7 +52,6 @@ pub enum SourcePickMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OnboardingStep {
     Welcome,
-    Account,
     Server,
     Done,
 }
@@ -110,7 +106,6 @@ pub struct SignInFormState {
 pub struct OnboardingState {
     pub visible: bool,
     pub step: OnboardingStep,
-    pub recovery_code: Option<String>,
 }
 
 impl Default for OnboardingState {
@@ -118,7 +113,6 @@ impl Default for OnboardingState {
         Self {
             visible: false,
             step: OnboardingStep::Welcome,
-            recovery_code: None,
         }
     }
 }
@@ -297,9 +291,6 @@ pub struct AppState {
     pub app_info: AppInfoReply,
     pub jellyfin: Option<JellyfinAccount>,
     pub signin: SignInFormState,
-    pub exo_account: ExoAccountInfo,
-    pub account_sync: AccountSyncStatus,
-    pub profile: ProfileState,
     pub prefs: SyncPreferences,
     pub library: LibraryState,
     pub search: SearchPaletteState,
@@ -335,15 +326,12 @@ impl Default for AppState {
                 version: env!("CARGO_PKG_VERSION").to_string(),
                 onboarded: true,
                 whats_new_seen: None,
-                account_offered: false,
+                reports_on: false,
                 server: false,
                 update: None,
             },
             jellyfin: None,
             signin: SignInFormState::default(),
-            exo_account: ExoAccountInfo::default(),
-            account_sync: AccountSyncStatus::default(),
-            profile: ProfileState::default(),
             prefs: SyncPreferences {
                 theme: "black".to_string(),
                 material: Some(MaterialMode::Glass),
@@ -608,7 +596,6 @@ impl AppState {
             HostMessage::Reply(_)
             | HostMessage::Value { .. }
             | HostMessage::Timing { .. }
-            | HostMessage::WatchSynced {}
             | HostMessage::Streaming { .. }
             | HostMessage::Unknown { .. } => {}
         }
@@ -776,7 +763,7 @@ impl AppState {
                 version: "2.0.0".into(),
                 onboarded: true,
                 whats_new_seen: Some("1.6.0".into()),
-                account_offered: true,
+                reports_on: false,
                 server: true,
                 update: Some(UpdateState {
                     latest: None,
@@ -795,19 +782,6 @@ impl AppState {
                 offline: false,
                 expired: false,
             }),
-            exo_account: ExoAccountInfo {
-                enabled: true,
-                signed_in: true,
-                email: Some("alex@example.invalid".into()),
-                account_id: Some("acct-demo-01".into()),
-            },
-            profile: ProfileState {
-                enabled: true,
-                display_name: Some("Alex".into()),
-                handle: Some("alex".into()),
-                bio: Some("4K HDR enthusiast".into()),
-                ..Default::default()
-            },
             ..Default::default()
         };
 
@@ -1165,11 +1139,6 @@ impl AppState {
                 s.player.active = true;
             }
             "settings" => s.route = Route::Settings,
-            "settings-account" => {
-                s.route = Route::Settings;
-                s.settings_tab = SettingsTab::Account;
-            }
-            "profile" => s.route = Route::Profile,
             "player-tracks" => {
                 s.route = Route::Player;
                 s.player.active = true;
@@ -1228,7 +1197,6 @@ mod tests {
             "detail",
             "player",
             "settings",
-            "profile",
             "onboarding",
             "signin",
             "search",

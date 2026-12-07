@@ -15,7 +15,6 @@ Exo Cinema installs for your Windows user only, in `%LocalAppData%\ExoCinema\app
 
 ## First run
 
-- **Exo account:** sign in, or choose **Create an account**: one email and password for every Exo app. A new account shows its recovery code once; keep it, type it back and choose **Confirm**. If the account service can't be reached, **Continue offline** goes on without one and Exo Cinema asks again next time.
 - **Jellyfin:** Exo Cinema plays the films and shows on your Jellyfin server. The server's address starts as `https://jlly.cc`; type your own server's address over it if you have one, then your username and password, and choose **Connect**. **Create an account**, **Set up AIOStreams** and **Get PublicMetaDB** open those sites in your browser. "Connected as you on your server" means it really worked, and that one sign-in is all it takes: your library is there from then on.
 
 Leave the Jellyfin step without connecting and Home, Movies and Shows show the same sign-in until you do: there is no library without a server.
@@ -76,7 +75,6 @@ Leave the Jellyfin step without connecting and Home, Movies and Shows show the s
 
 The gear at the top right. Five pages:
 
-- **Account:** your Exo account. Signed out, sign in or create one. Signed in: **Sync now**, **Change password** (other PCs are signed out), **New recovery code** (the old one stops working), **Signed-in PCs**, **Export my data**, **Sign out** and **Delete account**.
 - **Playback:** **Play next episode**, and **Smooth motion** (off unless you turn it on): each frame of a film is shown for exactly its share of your screen's refreshes, and the change from one frame to the next is blended over a single refresh, so a 24 fps film pans without the stutter a 60 Hz screen gives it. It doesn't make new frames, so films keep their look rather than taking on the "soap opera" one. The video's speed is nudged by up to 1% to match the screen. It turns off on battery, while a game runs, and for the rest of a video that keeps dropping frames once the picture has gone lighter. **I** shows it as Motion.
 - **Jellyfin:** who you're connected as, and **Sign out**; signed out, the sign-in.
 - **Storage:** the pictures and seek-bar pictures kept on this PC, and **Clear** to empty them.

@@ -6,7 +6,6 @@ mod tests {
     };
     use crate::player_stats::gpu_adapter_label;
     use crate::settings::format_bytes;
-    use crate::settings_account::normalize_recovery_code;
     use crate::shell;
     use crate::state::{
         AppState, OnboardingStep, PlayerState, Route, SettingsTab, load_whats_new_releases,
@@ -51,8 +50,6 @@ mod tests {
             "player-tracks",
             "player-stats",
             "settings",
-            "settings-account",
-            "profile",
             "onboarding",
             "signin",
             "search",
@@ -94,8 +91,6 @@ mod tests {
     fn amoled_obsidian_void_invariant_holds_across_sheets() {
         let checks = [
             ("settings", "cinema-settings"),
-            ("settings-account", "cinema-settings"),
-            ("profile", "cinema-profile"),
             ("onboarding", "cinema-onboarding"),
             ("whats-new", "whats-new-dialog"),
         ];
@@ -260,7 +255,6 @@ mod tests {
             SettingsTab::General,
             SettingsTab::Playback,
             SettingsTab::Server,
-            SettingsTab::Account,
             SettingsTab::About,
         ] {
             let mut s = AppState::demo_fixture("settings");
@@ -271,7 +265,6 @@ mod tests {
 
         for step in [
             OnboardingStep::Welcome,
-            OnboardingStep::Account,
             OnboardingStep::Server,
             OnboardingStep::Done,
         ] {
@@ -284,7 +277,7 @@ mod tests {
         assert_eq!(step_index(OnboardingStep::Welcome), 0);
         assert_eq!(
             next_step(OnboardingStep::Welcome),
-            Some(OnboardingStep::Account)
+            Some(OnboardingStep::Server)
         );
         assert_eq!(
             prev_step(OnboardingStep::Done),
@@ -295,7 +288,6 @@ mod tests {
         assert_eq!(format_time(3661.0), "1:01:01");
         assert_eq!(format_bytes(512), "512 B");
         assert_eq!(format_bytes(2 * 1024 * 1024), "2.0 MB");
-        assert_eq!(normalize_recovery_code("exo2-ol10"), "EX020110");
         assert_eq!(
             gpu_adapter_label(r#"{"gpu":"NVIDIA GeForce RTX 4090"}"#),
             "NVIDIA GeForce RTX 4090"

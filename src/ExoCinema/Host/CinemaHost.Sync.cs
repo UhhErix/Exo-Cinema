@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using Exo.Identity;
 using ExoCinema.Sync;
 
 namespace ExoCinema.Host;
@@ -28,22 +27,13 @@ internal sealed partial class CinemaHost
         lock (SyncedSettings.Items) SyncedSettings.Items.Put(type, id, body?.DeepClone());
     }
 
-    private void SyncSeed(JsonNode msg)
+    private void PostStoredSettings()
     {
+        var items = new JsonArray();
         lock (SyncedSettings.Items)
-            foreach (var n in msg["items"] as JsonArray ?? [])
-                if ((string?)n?["type"] is { } type && (string?)n["id"] is { } id && n["body"] is { } body && CinemaSettings.Accept(type, id, body))
-                    SyncedSettings.Items.Seed(type, id, body.DeepClone());
-    }
-
-    private void SyncTaken(SyncedItems holder, IReadOnlyList<SyncBatch.Item> items)
-    {
-        if (holder.App == CinemaSettings.App)
-        {
-            var accepted = new JsonArray([.. items.Where(i => CinemaSettings.Accept(i.Type, i.Id, i.Body))
-                .Select(i => (JsonNode)new JsonObject { ["type"] = i.Type, ["id"] = i.Id, ["body"] = i.Body?.DeepClone() })]);
-            if (accepted.Count > 0) OnUi(() => PostJson(new JsonObject { ["type"] = "synced", ["items"] = accepted }.ToJsonString()));
-        }
-        else if (holder.App == Watch.WatchLedger.App) OnUi(() => Post(new { type = "watch-synced" }));
+            foreach (var stored in SyncedSettings.Items.Items)
+                if (stored.Body is not null && CinemaSettings.Accept(stored.Type, stored.Id, stored.Body))
+                    items.Add(new JsonObject { ["type"] = stored.Type, ["id"] = stored.Id, ["body"] = stored.Body.DeepClone() });
+        if (items.Count > 0) PostJson(new JsonObject { ["type"] = "synced", ["items"] = items }.ToJsonString());
     }
 }

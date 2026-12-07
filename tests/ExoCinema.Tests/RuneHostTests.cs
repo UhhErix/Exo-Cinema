@@ -230,7 +230,7 @@ public sealed class RuneHostTests
     }
 
     [Fact]
-    public async Task CinemaHost_handles_ready_viewport_app_profile_sync_and_art_fetch_over_transport()
+    public async Task CinemaHost_handles_ready_viewport_app_settings_sync_and_art_fetch_over_transport()
     {
         var ct = TestContext.Current.CancellationToken;
         var controller = DispatcherQueueController.CreateOnDedicatedThread();
@@ -269,44 +269,6 @@ public sealed class RuneHostTests
             Assert.True((bool?)logsReply["ok"]);
             Assert.NotNull(logsReply["data"]?["text"]);
 
-            transport.Inject("{\"type\":\"app\",\"id\":3,\"op\":\"profile-save\",\"args\":{\"displayName\":\"Cinema Tester\",\"bio\":\"Synthetic bio\",\"accent\":\"#112233\"}}");
-            var savedProfile = await transport.WaitForReplyAsync(3, ct);
-            Assert.True((bool?)savedProfile["ok"]);
-            Assert.Equal("Cinema Tester", (string?)savedProfile["data"]?["displayName"]);
-
-            transport.Inject("{\"type\":\"app\",\"id\":4,\"op\":\"profile-get\"}");
-            var loadedProfile = await transport.WaitForReplyAsync(4, ct);
-            Assert.True((bool?)loadedProfile["ok"]);
-            Assert.Equal("Cinema Tester", (string?)loadedProfile["data"]?["displayName"]);
-
-            var samplePng = Path.Combine(Path.GetTempPath(), $"exo-cinema-avatar-{Guid.NewGuid():N}.png");
-            try
-            {
-                File.WriteAllBytes(samplePng, [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4]);
-                var saveWithAvatar = new JsonObject
-                {
-                    ["type"] = "app",
-                    ["id"] = 5,
-                    ["op"] = "profile-save",
-                    ["args"] = new JsonObject { ["avatarSourcePath"] = samplePng },
-                };
-                transport.Inject(saveWithAvatar.ToJsonString());
-                var avatarSaved = await transport.WaitForReplyAsync(5, ct);
-                Assert.True((bool?)avatarSaved["ok"]);
-                var avatarPath = (string?)avatarSaved["data"]?["avatarPath"];
-                Assert.False(string.IsNullOrWhiteSpace(avatarPath));
-                Assert.True(File.Exists(avatarPath!));
-
-                transport.Inject("{\"type\":\"app\",\"id\":6,\"op\":\"profile-avatar-path\"}");
-                var avatarPathReply = await transport.WaitForReplyAsync(6, ct);
-                Assert.True((bool?)avatarPathReply["ok"]);
-                Assert.Equal(avatarPath, (string?)avatarPathReply["data"]?["path"]);
-            }
-            finally
-            {
-                try { File.Delete(samplePng); } catch { }
-            }
-
             Directory.CreateDirectory(ArtCache.Dir);
             var fakeArtUrl = $"https://media.example.invalid/Items/{Guid.NewGuid():N}/Images/Primary";
             var cachedArtFile = Path.Combine(ArtCache.Dir, ArtCache.Key(fakeArtUrl));
@@ -336,7 +298,6 @@ public sealed class RuneHostTests
 
             transport.Inject("{\"type\":\"sync-put\",\"itemType\":\"setting\",\"id\":\"material\",\"body\":\"solid\"}");
             transport.Inject("{\"cmd\":\"sync-put\",\"syncType\":\"setting\",\"itemType\":\"setting\",\"id\":\"motion\",\"body\":\"on\"}");
-            transport.Inject("{\"type\":\"sync-seed\",\"items\":[{\"type\":\"setting\",\"id\":\"smooth\",\"body\":\"on\"}]}");
             transport.Inject("{\"cmd\":\"app\",\"id\":9,\"op\":\"unknown-op\"}");
             var unknownReply = await transport.WaitForReplyAsync(9, ct);
             Assert.False((bool?)unknownReply["ok"]);
@@ -345,7 +306,6 @@ public sealed class RuneHostTests
             {
                 Assert.Equal("solid", (string?)CinemaHost.SyncedSettings.Items.Get("setting", "material")?.Body);
                 Assert.Equal("on", (string?)CinemaHost.SyncedSettings.Items.Get("setting", "motion")?.Body);
-                Assert.Equal("on", (string?)CinemaHost.SyncedSettings.Items.Get("setting", "smooth")?.Body);
             }
 
             Assert.Equal("https://getexo.app/privacy", CinemaHost.ResolveAllowedUrl("privacy"));

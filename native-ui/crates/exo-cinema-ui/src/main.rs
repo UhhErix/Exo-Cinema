@@ -3,16 +3,15 @@
 mod catalog;
 mod cinema_proof;
 mod detail;
+mod form_field;
 mod home;
 mod image_cache;
 mod onboarding;
 mod player;
 mod player_stats;
 mod player_tracks;
-mod profile;
 mod search_palette;
 mod settings;
-mod settings_account;
 mod shell;
 mod signin;
 mod state;

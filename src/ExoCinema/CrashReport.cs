@@ -7,7 +7,7 @@ using ExoCinema.Net;
 namespace ExoCinema;
 
 /// <summary>
-/// Crash, freeze and playback error reports, sent by default (cloud/reports; PRIVACY.md). A report is the
+/// Crash, freeze and playback error reports, sent only when the person turns them on (cloud/reports; PRIVACY.md). A report is the
 /// <see cref="Payload"/> and nothing else: the app, its version, the Windows build, an error's name and a few log lines.
 /// The lines are scrubbed here, on this PC, before anything leaves it: addresses (the Jellyfin server's, a film's link,
 /// any web address), file paths and file names, titles, the user and machine names, emails, ids and tokens. A line that
@@ -452,7 +452,9 @@ internal static partial class CrashReport
     /// Test copies only: EXO_CINEMA_NO_REPORT_SEND=1 keeps every report on disk and sends none (a freeze's or a start's),
     /// so a live run on a test copy cannot send a stray report to the service.
     /// </summary>
-    internal static bool SendingOff => !MayLeave(
+    internal static volatile bool UserAllows;
+
+    internal static bool SendingOff => !UserAllows || !MayLeave(
         HostMode.IsDisposable || AppInfo.OwnData,
         HostMode.TestRun,
         FakeTransport is not null,

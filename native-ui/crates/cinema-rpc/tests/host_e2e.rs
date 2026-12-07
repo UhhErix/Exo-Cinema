@@ -1,6 +1,6 @@
 #![cfg(windows)]
 
-use cinema_rpc::{CinemaRpcClient, GlassRect, HostMessage, ProfileState, SyncItem, ViewportRect};
+use cinema_rpc::{CinemaRpcClient, GlassRect, HostMessage, SyncItem, ViewportRect};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, mpsc};
@@ -58,7 +58,7 @@ fn find_host_exe() -> Option<PathBuf> {
 }
 
 #[test]
-fn live_host_pipe_roundtrips_hello_ready_viewport_settings_watch_glass_sync_and_profile() {
+fn live_host_pipe_roundtrips_hello_ready_viewport_settings_watch_glass_and_sync() {
     let require = std::env::var("EXO_CINEMA_REQUIRE_HOST_E2E")
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
         .unwrap_or(false);
@@ -175,26 +175,6 @@ fn live_host_pipe_roundtrips_hello_ready_viewport_settings_watch_glass_sync_and_
             body: Some(serde_json::json!("solid")),
         })
         .expect("send sync-put");
-
-    let saved = client
-        .app_profile_save(
-            &ProfileState {
-                display_name: Some("E2E Viewer".into()),
-                handle: Some("e2e".into()),
-                bio: Some("Live pipe verification".into()),
-                accent: Some("#60baff".into()),
-                ..Default::default()
-            },
-            Duration::from_secs(6),
-        )
-        .expect("app:profile-save reply");
-    assert_eq!(saved.display_name.as_deref(), Some("E2E Viewer"));
-    assert_eq!(saved.handle.as_deref(), Some("e2e"));
-
-    let loaded = client
-        .app_profile_get(Duration::from_secs(6))
-        .expect("app:profile-get reply");
-    assert_eq!(loaded.display_name.as_deref(), Some("E2E Viewer"));
 
     let logs = client
         .app_logs(Duration::from_secs(6))

@@ -1,13 +1,13 @@
-use crate::settings_account::{self, FieldSpec, apply_field_edit, interactive_field};
+use crate::form_field::{FieldSpec, apply_field_edit, interactive_field};
 use crate::state::{AppState, MaterialMode, OnboardingStep, Route, SettingsTab, SourcePickMode};
 use cinema_rpc::SyncItem;
 use exo_kit::{
     BG, BadgeTone, Btn, Chip, ExoScrollBar, FG, ListRow, RADIUS_PANEL, RADIUS_PILL, RADIUS_SMALL,
     SETTINGS_COLUMN_MAX_W, SETTINGS_SIDEBAR_W, SETTINGS_SLIDER_W, SPRING_BASE, SPRING_QUICK,
-    Switch, TRANSPARENT, bad, card_border, controls, divider, exo_cinema_app_icon, fg_faint,
+    Switch, TRANSPARENT, bad, controls, exo_cinema_app_icon, fg_faint,
     fg_muted, good, hairline, hover_fill, icon_back, icon_check, icon_copy, icon_external,
     icon_info, icon_play, icon_refresh, icon_server, icon_sliders, icon_sparkles, icon_trash,
-    icon_user, list_card, page_card, pressed_fill, progress_bar_fill, selected_fill,
+    list_card, page_card, pressed_fill, progress_bar_fill, selected_fill,
     slider_control, slider_drag_fraction, slider_range, slider_track, status_badge, type_control,
     type_label, type_mono, type_page, type_section, type_small, warn,
 };
@@ -292,7 +292,7 @@ fn general_tab(state: &AppState) -> El {
                 ]))
                 .build(),
             ListRow::new("First-run onboarding")
-                .detail(Some("Replay the setup wizard for Exo Account and Jellyfin"))
+                .detail(Some("Replay the setup wizard for your Jellyfin server"))
                 .control(
                     Btn::secondary("set-replay-onboarding", "Replay wizard")
                         .compact()
@@ -991,6 +991,33 @@ fn about_tab(state: &AppState) -> El {
 
     let updates_card = list_card(Some("Software Update"), None, update_rows);
 
+    let diagnostics_card = list_card(
+        Some("Diagnostics"),
+        None,
+        vec![
+            ListRow::new("Send diagnostic reports")
+                .detail(Some(
+                    "Crash, freeze and error reports, stripped of addresses, titles and names; off until you turn it on",
+                ))
+                .control(
+                    Switch::new(
+                        "set-reports-on",
+                        "Send diagnostic reports",
+                        state.app_info.reports_on,
+                    )
+                    .on_press(|s: &mut AppState| {
+                        s.app_info.reports_on = !s.app_info.reports_on;
+                        let on = s.app_info.reports_on;
+                        if let Some(client) = s.rpc.clone() {
+                            std::thread::spawn(move || {
+                                let _ = client.app_set(None, None, Some(on), Duration::from_secs(8));
+                            });
+                        }
+                    }),
+                )
+                .build(),
+        ],
+    );
     let links_card = list_card(
         Some("Diagnostics & Links"),
         None,
@@ -1057,6 +1084,7 @@ fn about_tab(state: &AppState) -> El {
         .gap(16.0)
         .child(hero_card)
         .child(updates_card)
+        .child(diagnostics_card)
         .child(links_card);
 
     if let Some(ref p) = state.updates.progress
@@ -1069,7 +1097,7 @@ fn about_tab(state: &AppState) -> El {
     stack
 }
 
-pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
+pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
     drain_settings_events_local();
 
     let tab = state.settings_tab;
@@ -1077,7 +1105,6 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         SettingsTab::General => "General",
         SettingsTab::Playback => "Playback",
         SettingsTab::Server => "Server",
-        SettingsTab::Account => "Account",
         SettingsTab::About => "About",
     };
 
@@ -1085,7 +1112,6 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         SettingsTab::General => general_tab(state),
         SettingsTab::Playback => playback_tab(state),
         SettingsTab::Server => server_tab(state),
-        SettingsTab::Account => settings_account::view(state, cx),
         SettingsTab::About => about_tab(state),
     };
 
@@ -1155,20 +1181,6 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             ),
         ))
         .child(nav_item(
-            "settings-nav-account",
-            "Account",
-            SettingsTab::Account,
-            tab == SettingsTab::Account,
-            icon_user(
-                15.0,
-                if tab == SettingsTab::Account {
-                    FG
-                } else {
-                    fg_muted()
-                },
-            ),
-        ))
-        .child(nav_item(
             "settings-nav-about",
             "About",
             SettingsTab::About,
@@ -1182,58 +1194,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                 },
             ),
         ))
-        .child(el().grow(1.0))
-        .child(divider())
-        .child(
-            row()
-                .key("settings-open-profile")
-                .role("button")
-                .label("Open Exo Profile")
-                .w_full()
-                .h(40.0)
-                .px(10.0)
-                .gap(10.0)
-                .center_y()
-                .radius(RADIUS_SMALL)
-                .fill(BG)
-                .hover(hover_fill())
-                .press(pressed_fill())
-                .hit()
-                .focusable(true)
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut AppState| s.navigate(Route::Profile))
-                .child(
-                    el().size(24.0, 24.0)
-                        .radius(RADIUS_PILL)
-                        .center()
-                        .fill(BG)
-                        .border(1.0, card_border())
-                        .child(icon_user(13.0, FG)),
-                )
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .child(
-                            text(
-                                state
-                                    .profile
-                                    .display_name
-                                    .clone()
-                                    .unwrap_or_else(|| "Exo Profile".into()),
-                            )
-                            .font(type_control())
-                            .color(FG)
-                            .truncate(),
-                        )
-                        .child(
-                            text("Customize profile")
-                                .font(type_label())
-                                .color(fg_faint())
-                                .truncate(),
-                        ),
-                ),
-        );
+        .child(el().grow(1.0));
 
     let main_pane = col()
         .key("settings-content-scroll")

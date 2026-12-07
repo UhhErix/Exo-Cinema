@@ -150,8 +150,6 @@ pub enum UiMessage {
         id: String,
         body: Option<Value>,
     },
-    #[serde(rename = "sync-seed")]
-    SyncSeed { items: Vec<SyncItem> },
     #[serde(rename = "open-url")]
     OpenUrl { url: String },
     #[serde(rename = "jf")]
@@ -245,7 +243,7 @@ pub struct AppInfoReply {
     #[serde(default)]
     pub whats_new_seen: Option<String>,
     #[serde(default)]
-    pub account_offered: bool,
+    pub reports_on: bool,
     #[serde(default)]
     pub server: bool,
     #[serde(default)]
@@ -545,90 +543,9 @@ pub struct SavedResult {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ExoAccountInfo {
-    #[serde(default)]
-    pub enabled: bool,
-    #[serde(default)]
-    pub signed_in: bool,
-    #[serde(default)]
-    pub email: Option<String>,
-    #[serde(default)]
-    pub account_id: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountOutcome {
-    #[serde(default)]
-    pub ok: bool,
-    #[serde(default)]
-    pub message: Option<String>,
-    #[serde(default)]
-    pub error: Option<String>,
-    #[serde(default)]
-    pub offline: bool,
-    #[serde(default)]
-    pub retry_after: Option<i64>,
-    #[serde(default)]
-    pub recovery_code: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountSyncStatus {
-    #[serde(default)]
-    pub state: Option<String>,
-    #[serde(default)]
-    pub last_sync_at: Option<i64>,
-    #[serde(default)]
-    pub error: Option<String>,
-    #[serde(flatten)]
-    pub extra: serde_json::Map<String, Value>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountExportResult {
-    #[serde(default)]
-    pub ok: bool,
-    #[serde(default)]
-    pub cancelled: bool,
-    #[serde(default)]
-    pub message: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct LogsReply {
     #[serde(default)]
     pub text: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ProfileState {
-    #[serde(default)]
-    pub enabled: bool,
-    #[serde(default)]
-    pub display_name: Option<String>,
-    #[serde(default)]
-    pub handle: Option<String>,
-    #[serde(default)]
-    pub bio: Option<String>,
-    #[serde(default)]
-    pub avatar_path: Option<String>,
-    #[serde(default)]
-    pub banner_path: Option<String>,
-    #[serde(default)]
-    pub accent: Option<String>,
-    #[serde(flatten)]
-    pub extra: serde_json::Map<String, Value>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProfileAvatarPath {
-    #[serde(default)]
-    pub path: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

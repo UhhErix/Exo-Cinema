@@ -24,7 +24,7 @@ namespace Exo.Identity;
 /// </summary>
 public static class SyncBatch
 {
-    public const int MaxType = 32, MaxId = 256;
+    public const int MaxType = 32, MaxId = 256, MaxData = 65_381;
 
     /// <param name="Body">The item's value; null for a delete.</param>
     public sealed record Item(string Type, string Id, long Modified, string Device, JsonNode? Body);
@@ -43,7 +43,7 @@ public static class SyncBatch
     /// <summary>
     /// The items as batches that each fit one envelope (plan §2.7): greedily, in order, the batch's frame
     /// (<c>{"app":"…","items":[],"v":1}</c>) plus the items' canonical bytes and a comma between each two at most
-    /// <see cref="Envelope.MaxData"/> (65,381) bytes. Each batch is whole and canonical on its own, so a reader never
+    /// <see cref="MaxData"/> (65,381) bytes. Each batch is whole and canonical on its own, so a reader never
     /// reassembles anything. An item that can't go (too big for an envelope alone, or outside the format) is left out
     /// alone and answered in <c>Skipped</c>: it stays on this PC unsent, and the caller logs it; the rest go.
     /// </summary>
@@ -59,13 +59,13 @@ public static class SyncBatch
             int length;
             try { length = Read(Write(app, [item]), app) is { Count: 1 } ? CanonicalJson.Serialize(Json(item)).Length : int.MaxValue; }
             catch (ArgumentException) { length = int.MaxValue; }
-            if (length > Envelope.MaxData - frame)
+            if (length > MaxData - frame)
             {
                 skipped.Add(item);
                 continue;
             }
             var adds = length + (current.Count > 0 ? 1 : 0);
-            if (size + adds > Envelope.MaxData)
+            if (size + adds > MaxData)
             {
                 batches.Add((Write(app, current), current));
                 (current, size, adds) = ([], frame, length);

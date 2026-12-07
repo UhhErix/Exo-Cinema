@@ -327,7 +327,7 @@ public sealed class JellyfinTests : IAsyncLifetime
     [Fact]
     public void Exo_and_the_fixed_hosts_are_never_a_server_even_when_named_as_one()
     {
-        foreach (var host in new[] { "https://updates.getexo.app", "https://getexo.app", "https://accounts.getexo.app" })
+        foreach (var host in new[] { "https://updates.getexo.app", "https://getexo.app", "https://reports.getexo.app" })
         {
             Egress.SignedInTo(host);
             Assert.False(Egress.Allowed(new Uri(host + "/x"), Egress.Purpose.Server), host);
@@ -894,14 +894,12 @@ public sealed class JellyfinTests : IAsyncLifetime
     }
 
     [Fact]
-    public void The_cleanups_of_the_old_sign_in_can_t_reach_the_new_account()
+    public void The_cleanups_of_the_old_sign_in_can_t_reach_the_new_one()
     {
-        // LegacyData.cs deletes accounts.json at every start; the account is in another file.
+        // LegacyData.cs deletes accounts.json at every start; today's sign-in is in another file.
         Assert.Contains("accounts.json", Source("LegacyData.cs"));
         Assert.Contains("\"jellyfin.json\"", Source("Jellyfin", "AccountStore.cs"));
         Assert.DoesNotContain("accounts.json\")", Source("Jellyfin", "AccountStore.cs"));
-        // The synced item CinemaHost takes off every PC is nothing the account reads.
-        Assert.Contains("Put(\"server\", \"last\", null)", Source("Host", "CinemaHost.cs"));
         Assert.DoesNotContain("SyncedSettings", Source("Jellyfin", "JellyfinLibrary.cs"));
         Assert.DoesNotContain("SyncedItems", Source("Jellyfin", "JellyfinLibrary.cs"));
     }

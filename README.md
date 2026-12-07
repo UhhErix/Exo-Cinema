@@ -32,7 +32,7 @@ Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
 ## Install
 
 1. Download **ExoCinema-Setup.exe** (above) and check its hash.
-2. Run it, choose **Install**, then **Open Exo Cinema**. The first run signs you in to your Exo account, then to your Jellyfin server; Home fills from the server as soon as you connect.
+2. Run it, choose **Install**, then **Open Exo Cinema**. The first run connects to your Jellyfin server; Home fills from the server as soon as you connect.
 3. When a new version is out, Exo Cinema offers it as it opens: **Update now** downloads it, checks it and installs it over the one you have, and your sign-ins and settings stay. It never interrupts while it's open.
 
 ![First run: welcome to Exo Cinema](docs/media/first-run.jpg)
@@ -44,7 +44,6 @@ Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
 - **Your Jellyfin server, in one sign-in:** connect with its address, username and password and it's your library: Home, Movies, Shows, search, the Watchlist, History and every title. Where you left off, what's played and your favorites live on the server, so other Jellyfin apps that report to it stay in step. It plays the original file, never a conversion. Exo Cinema plays from a Jellyfin server and nothing else: until you connect, every room is the sign-in.
 - **Everything you watch, in its rows:** Continue watching, Next up, Airing soon and your Watchlist on Home; History by day; Movies and Shows as grids that grow as you scroll; Ctrl+K searches the server as you type.
 - **Kept from before 1.5:** if you used Exo Cinema when it played from other sources, the Watchlist and History it kept are still there, each title by its name; press one to find it on your server.
-- **One Exo account:** the same email and password as Exo Launcher and Exo Browser. It carries your choices to your other PCs.
 - **A native player:** mpv draws the picture with hardware decoding, HDR and Dolby Vision tone mapping and high-quality scaling, at the video's own frame rate.
 - **HDR for films, automatic:** a film or show with an HDR picture switches its screen to HDR while it plays and back after, with no setting, and stays on through a change to the next HDR episode that starts within ten seconds. _Checked in code only._
 - **Liquid Glass over the picture:** the controls blur the video under them as it plays, drawn by the player on the graphics card at no cost to playback.
@@ -70,7 +69,6 @@ Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
 
 ## Settings
 
-- **Account:** your Exo account: sign in or create one; signed in, Sync now, Change password, New recovery code, Signed-in PCs, Export my data, Sign out and Delete account.
 - **Playback:** whether the next episode plays by itself. The picture's quality and hardware decoding need no setting: Exo Cinema picks them for your PC.
 - **Jellyfin:** who's connected, and **Sign out**; signed out, your server's address, username and password, and **Connect**, which says whether it really worked.
 - **Storage:** the pictures kept on this PC, and **Clear**.
@@ -87,9 +85,9 @@ Exo Cinema is a native Windows app built like Exo Launcher: a headless .NET host
 
 ## Privacy and safety
 
-- **No ads and no usage tracking.** What you watch is between this PC and your Jellyfin server; none of it goes to Exo. Crash, freeze and error reports are sent by default, stripped of addresses, titles, file names and names ([what each holds](PRIVACY.md)). Your Exo account syncs your choices and, on a PC that used Exo Cinema before 1.5, what it kept then.
-- **What leaves your PC** is what watching needs: requests to your Jellyfin server (for what you open and play) and to where it keeps a file, the Exo account, reports when something breaks, and the update check as Exo Cinema opens (Exo's update address, `updates.getexo.app`, and nothing else). The [privacy policy](PRIVACY.md) lists every destination and what is sent.
-- **Your Jellyfin sign-in stays on this PC.** The password is never kept; the server's token is sealed with Windows' data protection, doesn't sync through your Exo account and, like the server's address, is never written to the log.
+- **No ads and no usage tracking.** What you watch is between this PC and your Jellyfin server; none of it goes to Exo. Crash, freeze and error reports are off until you turn them on in Settings > About > Diagnostics, then stripped of addresses, titles, file names and names ([what each holds](PRIVACY.md)).
+- **What leaves your PC** is what watching needs: requests to your Jellyfin server (for what you open and play) and to where it keeps a file, reports when something breaks and you have turned them on, and the update check as Exo Cinema opens (Exo's update address, `updates.getexo.app`, and nothing else). The [privacy policy](PRIVACY.md) lists every destination and what is sent.
+- **Your Jellyfin sign-in stays on this PC.** The password is never kept; the server's token is sealed with Windows' data protection and, like the server's address, is never written to the log.
 - **Nothing but your server.** Exo Cinema asks no public catalog and no picture or lookup service: every film, show and picture comes from the server you signed in to.
 - **Found a security problem?** Report it privately at [getexo.app/help](https://getexo.app/help), not in public. See [SECURITY.md](SECURITY.md).
 

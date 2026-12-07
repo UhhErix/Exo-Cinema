@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
-using ExoCinema.Account;
 using ExoCinema.Mpv;
 using ExoCinema.Updates;
 
@@ -242,91 +241,6 @@ public sealed class PropertyInvariantTests : IDisposable
         Assert.False(Directory.Exists(staging));
         Assert.True(File.Exists(sentinel));
         Assert.Equal("untouched", File.ReadAllText(sentinel));
-    }
-
-    [Fact]
-    public void AccountDevices_property_merge_and_derive_pc_id_preserve_invariants()
-    {
-        var pcIdSpec = new PropertySpec(
-            "cinema-parity",
-            "AccountDevices",
-            "deterministic-hmac-pcid",
-            "AccountDevice.DerivePcId is deterministic, valid 32-char lower hex, and changes with either input");
-
-        PropTest.ForAll(
-            pcIdSpec,
-            trials: 160,
-            seed: 0xC10E_0005UL,
-            gen: rng => (Guid: rng.AsciiString(36), Sid: rng.AsciiString(36)),
-            shrink: PropShrink.None,
-            check: pair =>
-            {
-                var a = AccountDevice.DerivePcId(pair.Guid, pair.Sid);
-                var b = AccountDevice.DerivePcId($"  {pair.Guid}  ", $" {pair.Sid}\t");
-                if (!AccountDevice.IsValid(a)) return $"invalid derived id: '{a}'";
-                if (a != b) return $"not trim-invariant: '{a}' vs '{b}'";
-                var other = AccountDevice.DerivePcId(pair.Guid + "X", pair.Sid);
-                if (a == other) return "collision on MachineGuid mutation";
-                return null;
-            });
-
-        var mergeSpec = new PropertySpec(
-            "cinema-parity",
-            "AccountDevices",
-            "session-merge-deduplication",
-            "AccountDevices.Merge places at most one ThisPc row first with min Created / max LastUsed and deduplicates other devices");
-
-        string[] pool =
-        [
-            "11111111111111111111111111111111",
-            "22222222222222222222222222222222",
-            "33333333333333333333333333333333",
-            "44444444444444444444444444444444",
-            "55555555555555555555555555555555",
-        ];
-
-        PropTest.ForAll(
-            mergeSpec,
-            trials: 200,
-            seed: 0xC10E_0006UL,
-            gen: rng =>
-            {
-                var count = rng.RangeInt(0, 12);
-                var rows = new SessionRow[count];
-                for (var i = 0; i < count; i++)
-                {
-                    var created = rng.RangeLong(1, 5000);
-                    var used = rng.RangeLong(created, 9000);
-                    var dev = rng.Choose<string>(pool);
-                    var name = rng.NextBool() ? $"PC-{rng.NextInt(10)}" : null;
-                    rows[i] = new SessionRow(dev, created, used, rng.NextInt(5) == 0, Name: name);
-                }
-                return rows;
-            },
-            shrink: PropShrink.ArrayShrink,
-            check: rows =>
-            {
-                var mine = new HashSet<string>(StringComparer.Ordinal) { pool[0], pool[1] };
-                var merged = AccountDevices.Merge(rows, mine);
-                var thisPcRows = merged.Where(r => r.ThisPc).ToList();
-                var expectedHere = rows.Where(r => r.Current || mine.Contains(r.Device)).ToList();
-                if (expectedHere.Count == 0)
-                {
-                    if (thisPcRows.Count != 0) return "unexpected ThisPc row when none belonged to this PC";
-                }
-                else
-                {
-                    if (thisPcRows.Count != 1) return $"expected 1 ThisPc row, got {thisPcRows.Count}";
-                    if (!merged[0].ThisPc) return "ThisPc row must be first";
-                    if (merged[0].Created != expectedHere.Min(r => r.Created)) return "ThisPc Created != min";
-                    if (merged[0].LastUsed != expectedHere.Max(r => r.LastUsed)) return "ThisPc LastUsed != max";
-                    if (merged[0].Current != expectedHere.Any(r => r.Current)) return "ThisPc Current mismatch";
-                }
-                var others = merged.Where(r => !r.ThisPc).ToList();
-                if (others.Select(r => r.Device).Distinct(StringComparer.Ordinal).Count() != others.Count)
-                    return "duplicate other-PC device rows after Merge";
-                return null;
-            });
     }
 
     [Fact]
