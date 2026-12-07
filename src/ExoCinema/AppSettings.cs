@@ -13,6 +13,7 @@ internal sealed class AppSettings
 
     public bool Onboarded { get; set; }
     public bool ReportsOn { get; set; }
+    public bool LogsOn { get; set; }
     public string? WhatsNewSeen { get; set; }
     public string? UpdateTried { get; set; }
 

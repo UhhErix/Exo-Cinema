@@ -86,6 +86,7 @@ internal sealed partial class CinemaHost : IPlayerSurface, IDisposable
 
         _ = StartBackgroundAsync().ContinueWith(t => AppCrash.Write("start", t.Exception), TaskContinuationOptions.OnlyOnFaulted);
         CrashReport.UserAllows = _settings.ReportsOn;
+        CrashReport.LogsOn = _settings.LogsOn;
         _ = CrashReport.SendPendingAsync(AppInfo.Data, DateTime.UtcNow).ContinueWith(_ => _log.Write("report: sending failed"), TaskContinuationOptions.OnlyOnFaulted);
         _watchThread = UiWatchdog.Start(
             run => _dispatcher.Post(run),

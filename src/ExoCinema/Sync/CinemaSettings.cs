@@ -61,6 +61,7 @@ internal static partial class CinemaSettings
         ["WhatsNewSeen"] = "Which version's What's New this copy showed.",
         ["UpdateTried"] = "Which version this copy last started installing.",
         ["ReportsOn"] = "Whether this PC sends diagnostic reports when something breaks; a choice made here.",
+        ["LogsOn"] = "Whether a report carries the log lines around the error; a choice made here.",
         ["exo:volume"] = "Speakers and headphones differ from PC to PC.",
         ["exo:lib:"] = "Rows kept to draw Home at once, not a choice.",
         ["exo:lib-kept"] = "Which version last cleared this PC's kept rows (1.5 did, once).",

@@ -1,6 +1,6 @@
 # Exo Cinema privacy statement
 
-**Exo Cinema plays the films and shows on your Jellyfin server. It has no ads, no usage tracking and no online account: everything it keeps stays on this PC. Diagnostic reports are off until you turn them on in Settings; the section "Crash, freeze and error reports" says exactly what each one holds.**
+**Exo Cinema plays the films and shows on your Jellyfin server. It has no ads, no usage tracking and no online account: everything it keeps stays on this PC. Crash reports and the log lines inside them are two switches, both off until you turn them on in Settings > About > Privacy; the section "Crash, freeze and error reports" says exactly what each one holds.**
 
 Exo's servers that Exo Cinema talks to are its update address, which tells it when a new version is out, and, if you turned reports on, the report service. What you watch is between this PC and your Jellyfin server: none of it is sent to Exo or its developer.
 
@@ -8,7 +8,7 @@ Exo's servers that Exo Cinema talks to are its update address, which tells it wh
 
 Exo Cinema keeps its data in `%LocalAppData%\ExoCinema`, beside the app (in `app`), never inside it, so updates never touch it:
 
-- `settings.json`: whether the first run is done, the last version whose What's New you saw, and whether you turned diagnostic reports on;
+- `settings.json`: whether the first run is done, the last version whose What's New you saw, and the two report switches (whether a report may be sent, and whether one may carry its log lines), both off until you turn them on;
 - `hdr-films.json`: only while Exo Cinema has switched a screen's HDR on for a film, that screen's device name, so the next start can switch HDR back off if this run ended before it could. It is removed once HDR is back off;
 - the interface's own storage: your choices in Settings, the volume, the languages you picked for each show, and a copy of Home and the title pages you opened, so they draw at once next time (`settings.json` and the cache beside it);
 - the pictures of films and shows from your server (`cache\images`), so Home draws at once, and the seek bar's pictures of the videos you played (`cache\scrub`, 256 MB at most), so they show at once next time. **Settings > Storage > Clear** empties both;
@@ -18,7 +18,8 @@ Exo Cinema keeps its data in `%LocalAppData%\ExoCinema`, beside the app (in `app
 - `sync\cinema.dat`: your choices (Play next episode, and the audio and subtitle languages you pick for films), on this PC, sealed the same way. The languages you pick for a show on your server stay in the interface's own storage;
 - `watch\ledger.dat`, only on a PC that used Exo Cinema before 1.5: Exo Watch, what you watched then and what you saved, by each title's IMDb or TMDB ID and its name. See "What Exo Cinema kept before 1.5" below;
 - `app.log`, `app.prev.log`, `crash.log` and `window-placement.json`: what Exo Cinema did (timings, buffering, errors, answers the server didn't give), what went wrong if it crashed, and where its window was. Each run starts a new `app.log`; the run before is kept as `app.prev.log`, and each file stops at 512 KB. `app.log` never holds a web address, a key, your Jellyfin server's address, a title or a file name: each address is cut to its kind of file (`https://…/*.mkv`), and a file name is replaced by `<file>`;
-- `reports` and `reports-state.json`: diagnostic reports waiting to be sent, and how many were sent today. A report is deleted once it is sent, or once it is dropped.
+- `reports` and `reports-state.json`: diagnostic reports waiting to be sent, how many were sent today, and the last 20 reports exactly as they were posted, so **What's sent** can show them. A waiting report is deleted once it is sent, or once it is dropped;
+- a start also removes what the Exo account that earlier versions had left on this PC: `account-session.bin` (its sealed session), `account-sync.json` (its copy of your settings) and `device-id.txt`. Nothing is sent anywhere for it;
 - While the player is open, the title, the show and the poster of what's playing go to Windows' media controls on this PC, which show them in Windows' media flyouts and to apps that read them, such as Exo Launcher. They don't leave the PC; closing the player clears them.
 - The interface keeps no form memory: nothing you type into Exo Cinema (your passwords above all) is kept after it is sent.
 
@@ -47,14 +48,21 @@ Up to 1.4, Exo Cinema could also take films from other sources, and kept its own
 
 1.5 asks none of the hosts those sources used: no public catalog, no picture host of theirs, no lookup service.
 
-### Crash, freeze and error reports (off until you turn them on)
-Exo Cinema sends a diagnostic report to Exo's report service (`reports.getexo.app`, on Exo's Cloudflare account) when:
+### Crash, freeze and error reports (two switches, both off until you turn them on)
+
+**Settings > About > Privacy** has three rows: **Crash reports**, **Diagnostic logs** and **What's sent**, then **Delete my data** and the privacy policy. **Crash reports** decides whether a report may leave this PC at all. **Diagnostic logs** decides whether one carries the log lines around the error: with it off, a report is sent with an empty `excerpt` and the four other fields alone, and its text stays on this PC. **Diagnostic logs** on its own sends nothing: there is no separate log upload, and `app.log`, `app.prev.log` and `crash.log` never leave this PC by themselves.
+
+**What's sent** shows two lists, each entry exactly as it is posted: the reports waiting to be sent (as they would be posted now, so an excerpt that the switches keep out shows empty), and the last 20 reports the service stored, as they were posted.
+
+**Delete my data** removes this PC's copy of that: every report waiting under `reports`, `reports-state.json` (the counts and the posted copies), `crash.log`, `app.log` and `app.prev.log`, and says which files went. It asks no server, because there is no ID to ask with: a report carries no install ID, so the report service holds nothing that names this PC, beyond the reports themselves, which it deletes after 30 days. **Delete my data** leaves your sign-in, `settings.json` and everything else alone.
+
+A diagnostic report goes to Exo's report service (`reports.getexo.app`, on Exo's Cloudflare account), and only when **Crash reports** is on, when:
 - it crashes; the report is sent at its next start;
 - its window doesn't answer for five seconds (a freeze); it is sent straight away;
 - a film ends with a playback error from the player, or every version of a film is refused by its host; sent straight away;
 - the Jellyfin server doesn't answer three times in a row; sent straight away.
 
-A report holds these five things and nothing else: the app's name (`cinema`), Exo Cinema's version, the Windows build (for example `10.0.26300.0`), the name of the error (for example `InvalidOperationException`, `Hang.Ui`, `PlaybackFailed` or `ServerUnreachable`), and up to about 8 KB of log lines from around the error. Before anything leaves this PC, the lines lose every address (your Jellyfin server's, a film's link, any web address), file paths, file names, titles, your Windows user name and your PC's name, email addresses, numbers of nine or more digits, and anything that looks like a token. A line that still looks personal is removed whole. The service checks each report again and refuses one that still holds any of these.
+A report holds these five things and nothing else: the app's name (`cinema`), Exo Cinema's version, the Windows build (for example `10.0.26300.0`), the name of the error (for example `InvalidOperationException`, `Hang.Ui`, `PlaybackFailed` or `ServerUnreachable`), and, only with **Diagnostic logs** on, up to about 8 KB of log lines from around the error; with it off, `excerpt` is sent empty. Before anything leaves this PC, the lines lose every address (your Jellyfin server's, a film's link, any web address), file paths, file names, titles, your Windows user name and your PC's name, email addresses, numbers of nine or more digits, and anything that looks like a token. A line that still looks personal is removed whole. The service checks each report again and refuses one that still holds any of these.
 
 Not sent, and not kept: an install ID, an account or an email address, a watch history, what you searched for. The report service sees the IP address a report comes from while it answers, as any server does; it does not store it. Each error name is sent at most once a day, and this PC sends at most five reports a day.
 

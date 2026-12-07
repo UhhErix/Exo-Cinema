@@ -269,6 +269,34 @@ public sealed class RuneHostTests
             Assert.True((bool?)logsReply["ok"]);
             Assert.NotNull(logsReply["data"]?["text"]);
 
+            transport.Inject("{\"type\":\"app\",\"id\":11,\"op\":\"privacy\"}");
+            var switches = await transport.WaitForReplyAsync(11, ct);
+            Assert.True((bool?)switches["ok"]);
+            Assert.False((bool?)switches["data"]?["reportsOn"]);
+            Assert.False((bool?)switches["data"]?["logsOn"]);
+
+            transport.Inject("{\"type\":\"app\",\"id\":12,\"op\":\"set\",\"args\":{\"logsOn\":true}}");
+            var setLogs = await transport.WaitForReplyAsync(12, ct);
+            Assert.True((bool?)setLogs["ok"]);
+            Assert.True((bool?)setLogs["data"]?["logsOn"]);
+            Assert.True(CrashReport.LogsOn);
+
+            transport.Inject("{\"type\":\"app\",\"id\":13,\"op\":\"whats-sent\"}");
+            var whatsSent = await transport.WaitForReplyAsync(13, ct);
+            Assert.True((bool?)whatsSent["ok"]);
+            Assert.NotNull(whatsSent["data"]?["pending"]);
+            Assert.NotNull(whatsSent["data"]?["sent"]);
+
+            transport.Inject("{\"type\":\"app\",\"id\":14,\"op\":\"delete-data\"}");
+            var deleted = await transport.WaitForReplyAsync(14, ct);
+            Assert.True((bool?)deleted["ok"]);
+            Assert.Equal("Your data was deleted.", (string?)deleted["data"]?["message"]);
+            Assert.NotNull(deleted["data"]?["removed"]);
+
+            transport.Inject("{\"type\":\"app\",\"id\":15,\"op\":\"set\",\"args\":{\"logsOn\":false}}");
+            var clearLogs = await transport.WaitForReplyAsync(15, ct);
+            Assert.True((bool?)clearLogs["ok"]);
+            Assert.False(CrashReport.LogsOn);
 
             Directory.CreateDirectory(ArtCache.Dir);
             var fakeArtUrl = $"https://media.example.invalid/Items/{Guid.NewGuid():N}/Images/Primary";

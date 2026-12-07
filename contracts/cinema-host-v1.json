@@ -13,7 +13,9 @@
   },
   "privacy": {
     "rustNetworkEgressAllowed": false,
-    "mediaDelivery": "local-disk-paths-via-host-egress-checkpoint"
+    "mediaDelivery": "local-disk-paths-via-host-egress-checkpoint",
+    "collected": "crash, freeze and error reports only, each with the app, version, Windows build, error name and, only when logsOn is on, its scrubbed log lines; no install ID, no usage data",
+    "switches": "reportsOn and logsOn, both off by default"
   },
   "uiToHost": {
     "discriminator": "cmd (or type)",
@@ -187,8 +189,11 @@
           "args": "object?"
         },
         "ops": {
-          "settings": { "args": {}, "returns": "AppInfoReply" },
-          "set": { "args": { "onboarded": "bool?", "whatsNewSeen": "string?", "reportsOn": "bool?" }, "returns": "AppInfoReply" },
+          "settings": { "args": {}, "returns": "AppInfoReply (with \"logsOn\" beside \"reportsOn\")" },
+          "set": { "args": { "onboarded": "bool?", "whatsNewSeen": "string?", "reportsOn": "bool?", "logsOn": "bool?" }, "returns": "AppInfoReply" },
+          "privacy": { "args": {}, "returns": "PrivacySwitches" },
+          "whats-sent": { "args": {}, "returns": "WhatsSentReply (pending = kept, would be sent; sent = stored by the service, as posted)" },
+          "delete-data": { "args": {}, "returns": "DeleteDataReply (removes the kept reports, their state, crash.log, app.log and app.prev.log on this PC)" },
           "check-update": { "args": {}, "returns": "UpdateState" },
           "open-check": { "args": {}, "returns": "UpdateState | null" },
           "install-update": { "args": {}, "returns": "null" },
@@ -341,6 +346,20 @@
     }
   },
   "types": {
+    "PrivacySwitches": {
+      "reportsOn": "bool (crash, freeze and error reports; off by default)",
+      "logsOn": "bool (whether a report carries its log lines; off by default)"
+    },
+    "WhatsSentReply": {
+      "ok": "bool",
+      "pending": "string[] (each a report's JSON as it would be posted, in the order it would be sent)",
+      "sent": "string[] (each a report's JSON exactly as it was posted, oldest first, at most 20)"
+    },
+    "DeleteDataReply": {
+      "ok": "bool",
+      "message": "string (what to show the person)",
+      "removed": "string[] (each file removed, relative to the data folder)"
+    },
     "GlassRect": {
       "x": "f64",
       "y": "f64",
