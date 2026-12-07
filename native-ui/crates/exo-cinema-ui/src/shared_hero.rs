@@ -1,8 +1,6 @@
 use crate::image_cache::ArtRoom;
-use crate::shared_art::{art_layer, framed, synthetic};
-use crate::shared_layout::{
-    COPY_MAX, HERO_COPY_MAX, content_w, gutter, hero_h,
-};
+use crate::shared_art::{art_layer, synthetic};
+use crate::shared_layout::{COPY_MAX, HERO_COPY_MAX, content_w, gutter, hero_h};
 use crate::shared_shelf::{chip, chips_row};
 use crate::shell::resolve_art;
 use crate::state::AppState;
@@ -91,6 +89,7 @@ impl Hero {
 
     pub fn build(self, state: &AppState, w: f32, h: f32) -> El {
         let height = hero_h(w, h);
+        let tight = height < 340.0;
         let g = gutter(w);
         let copy_w = content_w(w).min(HERO_COPY_MAX);
         let layer = match self.backdrop.as_deref() {
@@ -98,22 +97,18 @@ impl Hero {
             None => synthetic(&format!("{}|hero", self.key), 0.0, w, height),
         };
         let shade = hero_shade(self.key.as_str());
-        let mut top = row()
+        let top = row()
             .gap(10.0)
             .center_y()
             .flex_wrap()
             .child(
-                text(
-                    self.kicker
-                        .clone()
-                        .unwrap_or_else(|| "Featured".into()),
-                )
-                .font(type_section())
-                .color(FG)
-                .px(9.0)
-                .py(3.0)
-                .radius(999.0)
-                .fill(on_art_fill()),
+                text(self.kicker.clone().unwrap_or_else(|| "Featured".into()))
+                    .font(type_section())
+                    .color(FG)
+                    .px(9.0)
+                    .py(3.0)
+                    .radius(999.0)
+                    .fill(on_art_fill()),
             )
             .children(
                 self.subtitle
@@ -124,10 +119,10 @@ impl Hero {
         let mut body = col()
             .w_full()
             .max_w(copy_w)
-            .gap(14.0)
+            .gap(if tight { 8.0 } else { 14.0 })
             .child(top);
 
-        body = body.child(hero_head(state, &self, copy_w, height));
+        body = body.child(hero_head(state, &self, copy_w, height, tight));
 
         if !self.meta.is_empty() {
             body = body.child(
@@ -153,7 +148,7 @@ impl Hero {
             ));
         }
 
-        if let Some(ref overview) = self.overview {
+        if let Some(ref overview) = self.overview.filter(|_| !tight) {
             body = body.child(
                 text(overview.clone())
                     .font(type_read())
@@ -188,16 +183,14 @@ impl Hero {
             );
         }
 
-        el()
-            .key(self.key.clone())
+        el().key(self.key.clone())
             .w_full()
             .h(height)
             .clip_rounded(0.0)
             .fill(BG)
             .child(layer)
             .child(
-                el()
-                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                     .linear_gradient(
                         90.0,
                         [
@@ -210,8 +203,7 @@ impl Hero {
             )
             .child(shade)
             .child(
-                el()
-                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                     .linear_gradient(
                         180.0,
                         [
@@ -231,7 +223,7 @@ impl Hero {
     }
 }
 
-fn hero_head(state: &AppState, hero: &Hero, copy_w: f32, height: f32) -> El {
+fn hero_head(state: &AppState, hero: &Hero, copy_w: f32, height: f32, tight: bool) -> El {
     if let Some(ref url) = hero.logo
         && !state.demo_art
         && let Some(image) = resolve_art(state, Some(url), ArtRoom::Detail, 720.0, 1.0)
@@ -246,7 +238,11 @@ fn hero_head(state: &AppState, hero: &Hero, copy_w: f32, height: f32) -> El {
     }
     text(hero.title.clone())
         .key(format!("{}-title", hero.key))
-        .font(type_display())
+        .font(if tight {
+            exo_kit::type_page_title()
+        } else {
+            type_display()
+        })
         .color(FG)
         .max_w(copy_w)
         .max_lines(2)
@@ -267,12 +263,4 @@ fn hero_shade(key: &str) -> El {
         )
         .inert()
         .a11y_hidden()
-}
-
-pub fn hero_frame(state: &AppState, key: &str, radius: f32, w: f32, h: f32) -> El {
-    framed(
-        art_layer(state, None, ArtRoom::Browse, w, 1.0, radius, w, h),
-        radius,
-    )
-        .key(key.to_string())
 }

@@ -7,22 +7,19 @@ use cinema_rpc::{
     WatchEntry, WatchPosition,
 };
 use exo_kit::{
-    BG, Btn, CAPTION_BUTTON_GAP, CAPTION_BUTTON_HEIGHT, CAPTION_BUTTON_WIDTH, CAPTION_CAPSULE_PAD,
-    CAPTION_TRAILING_INSET, COVER_RATIO, CoverTile, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH,
-    Ground, GroundScope, IconBtn, Lift, MOTION_IN, MOTION_OUT, Material, PRESS_SCALE, PRIMARY_FG,
-    RADIUS_COVER, RADIUS_FLOAT, RADIUS_PILL, RADIUS_RAISED, SETTINGS_SHEET_BOTTOM,
-    SETTINGS_SHEET_H, SETTINGS_SHEET_SIDE, SETTINGS_SHEET_TOP, SETTINGS_SHEET_W, Shape,
-    TOP_BAR_CAPSULE_H, TOP_BAR_CAPSULE_Y, TOP_BAR_H, TOP_BAR_X, TRANSPARENT, art_image,
-    art_placeholder, avatar_fill, bar_capsule, fg_quiet, fg_secondary, fg_tertiary, focus_contrast,
-    focus_ring_color, hover_fill, icon_close, icon_minimize, icon_play, icon_settings,
-    icon_search, icon_settings_filled, icon_sparkles, icon_win_maximize, icon_win_restore, material,
-    modal_card_transition, modal_scrim_transition, on_art_fill, pressed_fill, primary_hover_fill,
-    primary_press_fill, progress_bar_fill, scrim_fill, top_tab, type_control, type_detail,
-    type_label, window_glyph_ink,
+    BG, CAPTION_BUTTON_GAP, CAPTION_BUTTON_HEIGHT, CAPTION_BUTTON_WIDTH, CAPTION_CAPSULE_PAD,
+    CAPTION_TRAILING_INSET, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, Ground, GroundScope, IconBtn,
+    MOTION_IN, MOTION_OUT, Material, PRESS_SCALE, PRIMARY_FG, RADIUS_PILL, RADIUS_RAISED,
+    SETTINGS_SHEET_H, SETTINGS_SHEET_W, Shape, TOP_BAR_CAPSULE_H, TOP_BAR_CAPSULE_Y, TOP_BAR_H,
+    TOP_BAR_X, TRANSPARENT, avatar_fill, bar_capsule, fg_quiet, fg_secondary, fg_tertiary,
+    focus_contrast, focus_ring_color, hover_fill, icon_close, icon_minimize, icon_search,
+    icon_settings, icon_settings_filled, icon_sparkles, icon_win_maximize, icon_win_restore,
+    material, modal_card_transition, modal_scrim_transition, pressed_fill, primary_hover_fill,
+    primary_press_fill, scrim_fill, top_tab, type_control, window_glyph_ink,
 };
 use rune::{
-    Color, Cursor, Cx, El, Image, Key, KeyEvent, SpringPair, TextEdit, TextStyle, Transition, Tx,
-    col, el, row, text,
+    Cursor, Cx, El, Image, Key, KeyEvent, SpringPair, TextEdit, TextStyle, Transition, Tx, col, el,
+    row, text,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -1087,246 +1084,6 @@ pub(crate) fn format_day(ms: i64) -> String {
         }
     }
 }
-
-pub(crate) fn art_box(w: f32, h: f32, radius: f32, img: Option<Image>) -> El {
-    let frame = el()
-        .w(w)
-        .h(h)
-        .radius(radius)
-        .continuous_corners()
-        .clip_rounded(radius);
-    match img {
-        Some(image) => frame.child(art_image(Some(image.pixels()), radius)),
-        None => frame.child(art_placeholder()),
-    }
-}
-
-fn cover_art(img: Option<Image>) -> El {
-    match img {
-        Some(image) => art_image(Some(image.pixels()), RADIUS_COVER),
-        None => art_placeholder(),
-    }
-}
-
-pub(crate) fn poster_card(
-    state: &AppState,
-    card: &CatalogCard,
-    key: String,
-    width: f32,
-    scale: f32,
-) -> El {
-    let height = (width * COVER_RATIO).round();
-    let art = cover_art(resolve_art(
-        state,
-        card.poster.as_deref(),
-        ArtRoom::Browse,
-        height * 1.25,
-        scale,
-    ));
-    let tooltip = match card.year.as_deref() {
-        Some(y) if !y.is_empty() => format!("{} ({})", card.name, y),
-        _ => card.name.clone(),
-    };
-    let open_id = card.id.clone();
-    CoverTile::new(key, card.name.clone(), art)
-        .width(width)
-        .ratio(height / width)
-        .lift(Lift::Grid)
-        .hover_ring(true)
-        .veil(false)
-        .build_with(move |surface| {
-            surface
-                .help(tooltip.clone())
-                .press_on_down()
-                .press_scale(PRESS_SCALE)
-                .on_press(move |s: &mut AppState| open_detail(s, open_id.clone(), None))
-        })
-}
-
-pub(crate) fn wide_watch_card(
-    state: &AppState,
-    entry: &WatchEntry,
-    key: String,
-    width: f32,
-    scale: f32,
-    is_airing: bool,
-) -> El {
-    let height = (width * 9.0 / 16.0).round();
-    let art_url = entry
-        .thumbnail
-        .as_deref()
-        .or(entry.background.as_deref())
-        .or(entry.poster.as_deref());
-    let img = resolve_art(state, art_url, ArtRoom::Browse, width * 1.25, scale);
-    let (show_name, ep_tail) = split_episode_title(&entry.title);
-    let kind = entry.kind.as_deref().unwrap_or("movie");
-    let mut art = el()
-        .w_full()
-        .h_full()
-        .radius(RADIUS_COVER)
-        .clip_rounded(RADIUS_COVER)
-        .child(cover_art(img));
-
-    if let Some(ref pos) = entry.position {
-        let frac = progress_fraction(pos);
-        if frac > 0.0 {
-            art = art.child(
-                col()
-                    .pin(Some(10.0), None, Some(10.0), Some(10.0))
-                    .gap(6.0)
-                    .child(progress_bar_fill(frac)),
-            );
-        }
-    }
-
-    if is_airing {
-        let mut air_parts = Vec::new();
-        if let Some(ref d) = entry.air_day
-            && !d.is_empty()
-        {
-            air_parts.push(d.clone());
-        }
-        if let Some(ref t) = entry.air_time
-            && !t.is_empty()
-        {
-            air_parts.push(t.clone());
-        }
-        if !air_parts.is_empty() {
-            art = art.child(
-                row()
-                    .pin(None, Some(10.0), Some(10.0), None)
-                    .h(22.0)
-                    .px(8.0)
-                    .center_y()
-                    .radius(RADIUS_PILL)
-                    .fill(on_art_fill())
-                    .child(text(air_parts.join(" · ")).font(type_label()).color(FG)),
-            );
-        }
-    } else if entry.position.is_some() {
-        art = art.child(
-            el().pin(None, Some(10.0), Some(10.0), None)
-                .size(28.0, 28.0)
-                .radius(RADIUS_PILL)
-                .center()
-                .fill(on_art_fill())
-                .child(icon_play(12.0, FG)),
-        );
-    }
-
-    let subtitle = if is_airing {
-        let mut parts = Vec::new();
-        if let (Some(s), Some(e)) = (entry.season, entry.episode) {
-            parts.push(episode_code(s, e));
-        }
-        if let Some(ref day) = entry.air_day {
-            let mut when = day.clone();
-            if let Some(ref time) = entry.air_time {
-                when.push(' ');
-                when.push_str(time);
-            }
-            parts.push(when);
-        }
-        parts.join(" · ")
-    } else if let (Some(s), Some(e)) = (entry.season, entry.episode) {
-        let mut parts = vec![episode_code(s, e)];
-        if let Some(tail) = ep_tail {
-            let cleaned = tail.trim_start_matches(&episode_code(s, e)).trim();
-            if !cleaned.is_empty() {
-                parts.push(cleaned.to_string());
-            }
-        }
-        if let Some(ref pos) = entry.position
-            && let Some(left) = format_remaining_ms(pos)
-        {
-            parts.push(left);
-        }
-        parts.join(" · ")
-    } else if let Some(ref pos) = entry.position
-        && let Some(left) = format_remaining_ms(pos)
-    {
-        left
-    } else if kind == "series" {
-        "Up next".to_string()
-    } else {
-        "Continue".to_string()
-    };
-
-    let target_detail_id = entry
-        .show_id
-        .clone()
-        .or_else(|| entry.id.clone())
-        .unwrap_or_else(|| entry.pid.clone());
-    let season_opt = entry.season;
-    let is_continue = !is_airing && entry.position.is_some() && entry.id.is_some();
-    let play_id = entry.id.clone().unwrap_or_default();
-    let play_title = entry.title.clone();
-    let play_show_id = entry.show_id.clone();
-
-    let cover = CoverTile::new(format!("{key}-art"), show_name.to_string(), art)
-        .width(width)
-        .ratio(height / width)
-        .lift(Lift::Grid)
-        .veil(false)
-        .build_with(|surface| surface.inert().a11y_hidden());
-
-    col()
-        .key(key)
-        .role("button")
-        .label(show_name.to_string())
-        .w(width)
-        .gap(8.0)
-        .padding(4.0)
-        .radius(RADIUS_FLOAT + 3.0)
-        .continuous_corners()
-        .fill(BG)
-        .hover(hover_fill())
-        .press(pressed_fill())
-        .hover_motion(MOTION_OUT, MOTION_IN)
-        .hit()
-        .focusable(true)
-        .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
-        .cursor(Cursor::Pointer)
-        .press_on_down()
-        .press_scale(0.985)
-        .motion(MOTION_OUT)
-        .on_press(move |s: &mut AppState| {
-            if is_continue {
-                play_item(
-                    s,
-                    play_id.clone(),
-                    true,
-                    None,
-                    play_title.clone(),
-                    play_show_id.clone(),
-                );
-            } else {
-                open_detail(s, target_detail_id.clone(), season_opt);
-            }
-        })
-        .child(cover)
-        .child(
-            col()
-                .w_full()
-                .px(2.0)
-                .gap(2.0)
-                .child(
-                    text(show_name.to_string())
-                        .font(type_control())
-                        .color(FG)
-                        .w_full()
-                        .truncate(),
-                )
-                .child(
-                    text(subtitle)
-                        .font(type_label())
-                        .color(fg_secondary())
-                        .w_full()
-                        .truncate(),
-                ),
-        )
-}
-
 pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     cx.foreground(FG);
     cx.focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color());
@@ -1566,41 +1323,40 @@ fn top_bar(state: &AppState, cx: &mut Cx<AppState>) -> El {
         } else {
             initials
         };
-        tools = tools
-            .child(
-                el().key("nav-settings")
-                    .role("button")
-                    .label("Settings")
-                    .focusable(true)
-                    .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
-                    .child(focus_contrast(RADIUS_PILL, FOCUS_RING_OFFSET))
-                    .hit()
-                    .cursor(Cursor::Pointer)
-                    .press_on_down()
-                    .press_scale(PRESS_SCALE)
-                    .size(CAPTION_BUTTON_WIDTH, CAPTION_BUTTON_HEIGHT)
-                    .center()
-                    .radius(RADIUS_PILL)
-                    .fill(if is_settings { FG } else { TRANSPARENT })
-                    .hover(if is_settings {
-                        primary_hover_fill()
-                    } else {
-                        hover_fill()
-                    })
-                    .press(if is_settings {
-                        primary_press_fill()
-                    } else {
-                        pressed_fill()
-                    })
-                    .hover_motion(MOTION_IN, MOTION_OUT)
-                    .motion(MOTION_OUT)
-                    .on_press(|s: &mut AppState| s.toggle_settings())
-                    .child(if is_settings {
-                        icon_settings_filled(16.0, PRIMARY_FG)
-                    } else {
-                        icon_settings(16.0, fg_secondary())
-                    }),
-            );
+        tools = tools.child(
+            el().key("nav-settings")
+                .role("button")
+                .label("Settings")
+                .focusable(true)
+                .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
+                .child(focus_contrast(RADIUS_PILL, FOCUS_RING_OFFSET))
+                .hit()
+                .cursor(Cursor::Pointer)
+                .press_on_down()
+                .press_scale(PRESS_SCALE)
+                .size(CAPTION_BUTTON_WIDTH, CAPTION_BUTTON_HEIGHT)
+                .center()
+                .radius(RADIUS_PILL)
+                .fill(if is_settings { FG } else { TRANSPARENT })
+                .hover(if is_settings {
+                    primary_hover_fill()
+                } else {
+                    hover_fill()
+                })
+                .press(if is_settings {
+                    primary_press_fill()
+                } else {
+                    pressed_fill()
+                })
+                .hover_motion(MOTION_IN, MOTION_OUT)
+                .motion(MOTION_OUT)
+                .on_press(|s: &mut AppState| s.toggle_settings())
+                .child(if is_settings {
+                    icon_settings_filled(16.0, PRIMARY_FG)
+                } else {
+                    icon_settings(16.0, fg_secondary())
+                }),
+        );
         if fit.show_profile {
             tools = tools.child(
                 el().key("nav-profile")
@@ -1899,26 +1655,6 @@ pub(crate) fn drain_update_check(state: &mut AppState) -> bool {
     }
     true
 }
-
-pub(crate) fn adaptive_hero_button(
-    key: impl Into<String>,
-    label: impl Into<String>,
-    icon: El,
-    active: bool,
-) -> El {
-    Btn::quiet(key, label).icon(icon).checked(active).build()
-}
-
-pub(crate) fn hero_badge_pill(label: impl Into<String>, tint: Color) -> El {
-    row()
-        .h(24.0)
-        .px(9.0)
-        .center_y()
-        .radius(RADIUS_PILL)
-        .fill(on_art_fill())
-        .child(text(label.into()).font(type_detail()).color(tint))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

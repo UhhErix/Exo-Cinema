@@ -7,11 +7,11 @@ use crate::shell::{
 use crate::state::{AppState, Route, SettingsTab};
 use cinema_rpc::CatalogCard;
 use exo_kit::{
-    ExoScrollBar, FG, IconBtn, MENU_PAD, MOTION_IN, MOTION_OUT, PALETTE_MAX_H, PALETTE_QUERY_H,
-    PALETTE_TOP_GAP, PALETTE_W, TOP_BAR_H, fg_secondary, fg_tertiary, icon_clock, icon_close,
-    icon_film, icon_home, icon_info, icon_play, icon_refresh, icon_search, icon_server,
-    icon_sliders, icon_tv, icon_user, menu_hint, menu_section_label, palette_art, palette_row,
-    palette_sheet, palette_tile, scale_enter, scaled, scrim_fill, type_body, type_detail,
+    ExoScrollBar, FG, IconBtn, MOTION_IN, MOTION_OUT, PALETTE_QUERY_H, PALETTE_TOP_GAP, TOP_BAR_H,
+    fg_secondary, fg_tertiary, icon_clock, icon_close, icon_film, icon_home, icon_info, icon_play,
+    icon_refresh, icon_search, icon_server, icon_sliders, icon_tv, icon_user, menu_hint,
+    menu_section_label, palette_art, palette_row, palette_sheet, palette_tile, scale_enter,
+    scrim_fill, type_body, type_detail,
 };
 use rune::{
     Color, Cursor, Cx, El, Key, ScrollFade, ScrollSpec, SpringPair, TextStyle, Transition, Vec2,
@@ -400,7 +400,6 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     )
     .springs(SpringPair::new(MOTION_IN, MOTION_OUT));
 
-
     let card = palette_sheet("command-palette", width, query_row, body)
         .max_h(sheet_h)
         .label("Search")
@@ -429,9 +428,7 @@ pub fn search_sheet_size(w: f32, h: f32) -> (f32, f32) {
     let width = (crate::shared_layout::content_w(w) * 0.78)
         .clamp(520.0, 1120.0)
         .min(w - 48.0);
-    let height = (h * 0.82)
-        .clamp(300.0, 860.0)
-        .min(h - TOP_BAR_H - 48.0);
+    let height = (h * 0.82).clamp(300.0, 860.0).min(h - TOP_BAR_H - 48.0);
     (width, height)
 }
 

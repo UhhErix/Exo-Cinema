@@ -180,12 +180,8 @@ fn whats_new_dialog(state: &AppState) -> El {
         )
         .child(controls(foot_buttons));
 
-    let (sheet_w, sheet_h) = crate::shared_layout::sheet_size(
-        state.window_width,
-        state.window_height,
-        580.0,
-        660.0,
-    );
+    let (sheet_w, sheet_h) =
+        crate::shared_layout::sheet_size(state.window_width, state.window_height, 580.0, 660.0);
     material(
         col()
             .key("whats-new-dialog")

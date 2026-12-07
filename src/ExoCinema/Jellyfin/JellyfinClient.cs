@@ -18,7 +18,7 @@ internal sealed class JellyfinClient
 
     // What lists leave out unless asked; everything else a card draws comes anyway. ItemFields names these two (12's
     // API refuses to name the rest of what the old list asked for).
-    private const string Fields = "Overview,Genres";
+    private const string Fields = "Overview,Genres,MediaStreams";
 
     private static readonly HttpClient Http = Net.ExoHttp.Create(Net.Egress.Purpose.Server, TimeSpan.FromSeconds(20), new SocketsHttpHandler
     {
@@ -170,7 +170,10 @@ internal sealed class JellyfinClient
     public Task<JsonNode> SearchAsync(string term, int limit, CancellationToken ct = default) =>
         GetAsync($"/Items?userId={UserId}&searchTerm={Uri.EscapeDataString(term)}&includeItemTypes=Movie,Series&recursive=true&limit={limit}&enableTotalRecordCount=false", ct);
 
-    public Task<JsonNode> ItemAsync(string id, CancellationToken ct = default) => GetAsync($"/Items/{Id(id)}?userId={UserId}", ct);
+    public Task<JsonNode> ItemAsync(string id, CancellationToken ct = default) => GetAsync($"/Items/{Id(id)}?userId={UserId}&fields=People", ct);
+
+    public Task<JsonNode> SimilarAsync(string id, int limit, CancellationToken ct = default) =>
+        GetAsync($"/Items/{Id(id)}/Similar?userId={UserId}&limit={limit}&fields={Fields}", ct);
 
     /// <summary>A show's episodes on the server, in order.</summary>
     public Task<JsonNode> EpisodesAsync(string seriesId, CancellationToken ct = default) =>

@@ -1,7 +1,7 @@
 use crate::image_cache::ArtRoom;
 use crate::shell::resolve_art;
 use crate::state::AppState;
-use exo_kit::{BG, art_image, art_placeholder, hex, placeholder_fill};
+use exo_kit::{BG, art_image, art_placeholder, hex};
 use rune::{El, el};
 
 const GROUNDS: [u32; 10] = [
@@ -38,7 +38,6 @@ pub fn synthetic(key: &str, radius: f32, w: f32, h: f32) -> El {
     let bx = w * light_x - blob * 0.5;
     let by = h * light_y - blob * 0.5;
     let angle = 90.0 + ((d >> 16) % 70) as f32;
-    let horizon = (h * (0.42 + ((d >> 40) % 30) as f32 / 100.0)).max(8.0);
 
     let mut layer = el()
         .key(format!("art-{key}"))
@@ -48,30 +47,25 @@ pub fn synthetic(key: &str, radius: f32, w: f32, h: f32) -> El {
         .clip_rounded(radius)
         .fill(hex(ground, 1.0))
         .child(
-            el()
-                .absolute(bx, by)
+            el().absolute(bx, by)
                 .size(blob, blob * 0.92)
                 .radius(blob * 0.46)
                 .blur(blob * 0.16)
                 .fill(hex(light, 0.62)),
         )
         .child(
-            el()
-                .pin(Some(0.0), None, Some(0.0), Some(0.0))
-                .h(horizon)
-                .pt(horizon * 0.9)
+            el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .linear_gradient(
                     angle,
                     [
-                        (0.0, hex(light, 0.0)),
-                        (0.62, hex(light, 0.22)),
-                        (1.0, BG.alpha(0.46)),
+                        (0.0, hex(light, 0.05)),
+                        (0.55, hex(light, 0.20)),
+                        (1.0, hex(light, 0.03)),
                     ],
                 ),
         );
     layer = layer.child(
-        el()
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .linear_gradient(
                 180.0,
                 [
@@ -84,6 +78,7 @@ pub fn synthetic(key: &str, radius: f32, w: f32, h: f32) -> El {
     layer
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn art_layer(
     state: &AppState,
     url: Option<&str>,
@@ -107,41 +102,13 @@ pub fn art_layer(
 }
 
 pub fn framed(layer: El, radius: f32) -> El {
-    el()
-        .w_full()
+    el().w_full()
         .h_full()
         .radius(radius)
         .continuous_corners()
         .clip_rounded(radius)
         .child(layer)
 }
-
-pub fn cover(state: &AppState, url: Option<&str>, radius: f32, w: f32, h: f32) -> El {
-    let layer = art_layer(
-        state,
-        url,
-        ArtRoom::Browse,
-        (h * 1.25).max(w),
-        1.0,
-        radius,
-        w,
-        h,
-    );
-    framed(layer, radius)
-}
-
-pub fn backdrop(state: &AppState, url: Option<&str>, w: f32, h: f32, scale: f32) -> El {
-    let px = (w * scale).ceil().clamp(1440.0, 3840.0);
-    let layer = art_layer(state, url, ArtRoom::Detail, px, scale, 0.0, w, h);
-    el()
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .child(layer.w_full().h_full())
-}
-
-pub fn still_placeholder() -> El {
-    el().w_full().h_full().fill(placeholder_fill())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,6 +121,10 @@ mod tests {
         for i in 0..40 {
             seen.insert(palette_for(&format!("jf:item-{i}")));
         }
-        assert!(seen.len() >= 8, "only {} palettes over 40 titles", seen.len());
+        assert!(
+            seen.len() >= 8,
+            "only {} palettes over 40 titles",
+            seen.len()
+        );
     }
 }

@@ -1,16 +1,13 @@
 use exo_kit::{
-    BG, ExoScrollBar, FG, PAGE_BOTTOM, PAGE_TOP, TOP_BAR_H, divider_strong, fg_secondary,
-    fg_tertiary, page_scroll_fade, type_label, type_page_title, type_section,
+    BG, ExoScrollBar, FG, PAGE_BOTTOM, PAGE_TOP, TOP_BAR_H, divider_strong, fg_tertiary,
+    page_scroll_fade, type_label, type_page_title,
 };
-use rune::{El, ScrollSpec, col, el, row, text};
+use rune::{El, ScrollSpec, col, row, text};
 
 pub const MIN_WINDOW_W: f32 = 640.0;
-pub const MIN_WINDOW_H: f32 = 400.0;
 pub const RAIL_GAP: f32 = 16.0;
 pub const GRID_GAP_X: f32 = 16.0;
 pub const GRID_GAP_Y: f32 = 28.0;
-pub const POSTER_RATIO: f32 = 1.5;
-pub const WIDE_RATIO: f32 = 9.0 / 16.0;
 pub const SECTION_GAP: f32 = 44.0;
 pub const SECTION_HEAD_GAP: f32 = 10.0;
 pub const COPY_MAX: f32 = 660.0;
@@ -30,11 +27,10 @@ pub fn content_w(w: f32) -> f32 {
 }
 
 pub fn hero_h(w: f32, h: f32) -> f32 {
-    let width_led = w * 0.36;
-    let height_led = h * 0.56;
-    height_led
-        .max(width_led.min(h * 0.62))
-        .clamp(240.0, (h - 140.0).max(240.0))
+    let width_led = w * 0.34;
+    let height_led = h * 0.52;
+    let want = width_led.max(height_led).min(h * 0.62).min(940.0);
+    want.clamp(240.0, (h - 120.0).max(240.0))
 }
 
 pub fn poster_w(w: f32) -> f32 {
@@ -59,7 +55,10 @@ pub fn sheet_size(w: f32, h: f32, want_w: f32, want_h: f32) -> (f32, f32) {
     let top = sheet_top(h);
     let bottom = (h * 0.045).clamp(24.0, 56.0);
     let height = (h - top - bottom).clamp(240.0, want_h.min(SHEET_MAX_H));
-    (width.min(w - 16.0).max(240.0), height.min(h - 24.0).max(200.0))
+    (
+        width.min(w - 16.0).max(240.0),
+        height.min(h - 24.0).max(200.0),
+    )
 }
 
 pub fn columns(avail: f32, tile: f32, gap: f32) -> usize {
@@ -71,18 +70,15 @@ pub fn columns(avail: f32, tile: f32, gap: f32) -> usize {
 
 pub fn fitted_tile(avail: f32, min_w: f32, gap: f32, max_cols: usize) -> (usize, f32) {
     let count = columns(avail, min_w, gap).min(max_cols.max(1));
-    let each = ((avail - (count - 1) as f32 * gap) / count as f32).max(1.0);
+    let each = ((avail - (count - 1) as f32 * gap) / count as f32)
+        .floor()
+        .max(1.0);
     (count, each)
 }
-
-pub fn grid_rows(avail: f32, min_w: f32, gap: f32, max_cols: usize) -> (usize, f32) {
-    let (count, each) = fitted_tile(avail, min_w, gap, max_cols);
-    (count, each)
-}
-
 pub fn episode_cols(w: f32) -> usize {
     let avail = content_w(w);
-    ((((avail + GRID_GAP_X) / (EPISODE_CARD_MAX + GRID_GAP_X)) - 1.0e-3).ceil() as usize).clamp(1, 8)
+    ((((avail + GRID_GAP_X) / (EPISODE_CARD_MAX + GRID_GAP_X)) - 1.0e-3).ceil() as usize)
+        .clamp(1, 8)
 }
 
 pub fn episode_card_w(w: f32) -> f32 {
@@ -124,7 +120,9 @@ pub fn page_shell(key: &str, children: Vec<El>, w: f32, h: f32) -> El {
         .h_full()
         .min_h(0.0)
         .fill(BG)
-        .scroll(ScrollSpec { stick_bottom: false })
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
         .scroll_fade(page_scroll_fade())
         .child(
             col()
@@ -139,20 +137,15 @@ pub fn page_shell(key: &str, children: Vec<El>, w: f32, h: f32) -> El {
 }
 
 pub fn page_head(key: &str, title: &str, count: Option<usize>, actions: Option<El>) -> El {
-    let mut label = row()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(10.0)
-        .center_y()
-        .child(
-            text(title.to_string())
-                .key(format!("{key}-title"))
-                .font(type_page_title())
-                .color(FG)
-                .min_w(0.0)
-                .truncate()
-                .help(title.to_string()),
-        );
+    let mut label = row().grow(1.0).min_w(0.0).gap(10.0).center_y().child(
+        text(title.to_string())
+            .key(format!("{key}-title"))
+            .font(type_page_title())
+            .color(FG)
+            .min_w(0.0)
+            .truncate()
+            .help(title.to_string()),
+    );
     if let Some(n) = count {
         label = label.child(
             text(n.to_string())
@@ -161,12 +154,7 @@ pub fn page_head(key: &str, title: &str, count: Option<usize>, actions: Option<E
                 .color(fg_tertiary()),
         );
     }
-    let mut line = row()
-        .w_full()
-        .min_h(40.0)
-        .gap(16.0)
-        .center_y()
-        .child(label);
+    let mut line = row().w_full().min_h(40.0).gap(16.0).center_y().child(label);
     if let Some(actions) = actions {
         line = line.child(actions);
     }
@@ -226,22 +214,6 @@ pub fn wrap_grid(key: &str, tiles: Vec<El>, gap_y: f32) -> El {
         .gaps(gap_y, GRID_GAP_X)
         .children(tiles)
 }
-
-pub fn measure_line(key: &str, words: String, style: rune::TextStyle, max_w: f32) -> El {
-    text(words.clone())
-        .key(key.to_string())
-        .font(style)
-        .color(fg_secondary())
-        .w_full()
-        .max_w(max_w)
-        .wrap()
-}
-
-pub fn spinner_row(key: &str, words: &str) -> El {
-    let _ = (key, words);
-    el()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -252,7 +224,7 @@ mod tests {
         for w in (MIN_WINDOW_W as u32..=3840).step_by(40) {
             let g = gutter(w as f32);
             assert!(g >= last, "gutter shrank at {w}");
-            assert!(g >= 24.0 && g <= 72.0, "gutter {g} at {w}");
+            assert!((24.0..=72.0).contains(&g), "gutter {g} at {w}");
             last = g;
         }
         assert!((gutter(1280.0) - 24.0).abs() < 0.01);
@@ -264,7 +236,10 @@ mod tests {
         let mut last = 0;
         for w in (MIN_WINDOW_W as u32..=3840).step_by(16) {
             let count = columns(content_w(w as f32), poster_w(w as f32), RAIL_GAP);
-            assert!(count >= last, "posters dropped at {w}: {count} after {last}");
+            assert!(
+                count >= last,
+                "posters dropped at {w}: {count} after {last}"
+            );
             last = count;
         }
         assert!(columns(content_w(1920.0), poster_w(1920.0), RAIL_GAP) >= 6);

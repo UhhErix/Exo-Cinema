@@ -242,7 +242,52 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
             ["imdbRating"] = item["CommunityRating"] is JsonValue r && r.TryGetValue<double>(out var rating) ? rating.ToString("0.0", CultureInfo.InvariantCulture) : null,
         };
         if (!episode && item["Genres"] is JsonArray genres) card["genres"] = genres.DeepClone();
+        if (!episode) card["badges"] = Badges(item);
         return card;
+    }
+
+    private static JsonArray Badges(JsonNode item)
+    {
+        var streams = (item["MediaStreams"] as JsonArray ?? []).OfType<JsonNode>().ToList();
+        var video = streams.FirstOrDefault(m => (string?)m["Type"] == "Video");
+        var audio = streams.FirstOrDefault(m => (string?)m["Type"] == "Audio" && (bool?)m["IsDefault"] == true)
+            ?? streams.FirstOrDefault(m => (string?)m["Type"] == "Audio");
+        var badges = new List<string>();
+        if ((int?)video?["Height"] is >= 2000) badges.Add("4K");
+        var range = (string?)video?["VideoRangeType"] ?? "";
+        if (range.StartsWith("DOVI", StringComparison.OrdinalIgnoreCase)) badges.Add("Dolby Vision");
+        else if (range is "HDR10" or "HDR10Plus") badges.Add("HDR10");
+        else if (range == "HLG") badges.Add("HLG");
+        var codec = ((string?)audio?["Codec"] ?? "").ToLowerInvariant();
+        if (codec == "truehd" || (codec is "eac3" or "ac3" && (int?)audio?["Channels"] is >= 8)) badges.Add("Atmos");
+        return new JsonArray([.. badges.Select(b => (JsonNode)JsonValue.Create(b)!)]);
+    }
+
+    private static JsonArray People(JellyfinClient c, JsonNode item) =>
+        new([.. (item["People"] as JsonArray ?? []).OfType<JsonNode>()
+            .Where(p => (string?)p["Name"] is { Length: > 0 })
+            .Take(24)
+            .Select(p => (JsonNode)new JsonObject
+            {
+                ["id"] = Prefix + (string?)p["Id"],
+                ["name"] = (string?)p["Name"],
+                ["role"] = (string?)p["Role"],
+                ["portrait"] = c.Image((string?)p["Id"], "Primary", (string?)p["PrimaryImageTag"]),
+            })]);
+
+    private static async Task<JsonArray> SimilarAsync(JellyfinClient c, string id)
+    {
+        try
+        {
+            var answer = await c.SimilarAsync(id, 12);
+            return new JsonArray([.. (answer["Items"] as JsonArray ?? []).OfType<JsonNode>()
+                .Where(i => (string?)i["Type"] is "Movie" or "Series")
+                .Select(i => (JsonNode)Card(c, i))]);
+        }
+        catch (JellyfinException)
+        {
+            return [];
+        }
     }
 
     private static string Kind(JsonNode item) => (string?)item["Type"] == "Series" ? "series" : "movie";
@@ -439,6 +484,9 @@ internal sealed class JellyfinLibrary(IPlayerSurface player, AccountStore accoun
         page["saved"] = (bool?)item["UserData"]?["IsFavorite"] == true;
         page["watchedAt"] = PlayedAt(item["UserData"]);
         page["position"] = PositionOf(item);
+        page["badges"] = Badges(item);
+        page["people"] = People(c, item);
+        page["similar"] = await SimilarAsync(c, id);
         if ((string?)item["Type"] == "Series")
         {
             var background = (string?)page["background"];

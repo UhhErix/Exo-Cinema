@@ -3,9 +3,9 @@
 use crate::image_cache::CinemaImageCache;
 use crate::video_sync::{ViewportBridge, install_window_hook};
 use cinema_rpc::{
-    AppInfoReply, CatalogCard, CinemaRpcClient, EpisodeItem, GlassRect, HostMessage,
-    JellyfinAccount, MediaChapter, MediaTrack, MediaVersion, NextEpisode, RowDef, SyncItem,
-    TitleDetail, UpdateProgressPayload, UpdateState, WatchData, WatchEntry, WatchPosition,
+    AppInfoReply, CatalogCard, CinemaRpcClient, GlassRect, HostMessage, JellyfinAccount,
+    MediaChapter, MediaTrack, MediaVersion, NextEpisode, RowDef, SyncItem, TitleDetail,
+    UpdateProgressPayload, UpdateState, WatchData,
 };
 use rune::{TextEdit, Waker};
 use serde::{Deserialize, Serialize};

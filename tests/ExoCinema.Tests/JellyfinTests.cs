@@ -523,6 +523,33 @@ public sealed class JellyfinTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_page_carries_badges_cast_and_more_like_this()
+    {
+        await Connect();
+        var page = await _library.HandleAsync("meta", new JsonObject { ["type"] = "movie", ["id"] = "jf:film1" });
+        Assert.Equal(["4K", "Dolby Vision", "Atmos"], ((JsonArray)page!["badges"]!).Select(b => (string?)b));
+        var people = (JsonArray)page!["people"]!;
+        Assert.Equal(2, people.Count);
+        Assert.Equal("Ada Actor", (string?)people[0]!["name"]);
+        Assert.Equal("Detective", (string?)people[0]!["role"]);
+        Assert.Equal(_server.Url + "/Items/per1/Images/Primary?tag=pt1&maxWidth=1920", (string?)people[0]!["portrait"]);
+        Assert.Null(people[1]!["portrait"]);
+        var similar = (JsonArray)page!["similar"]!;
+        Assert.Equal(["jf:film1", "jf:show1"], similar.Select(c => (string?)c!["id"]));
+        Assert.Contains("fields=People", _server.Requests.Last(r => r.Path == "/Items/film1").Query);
+    }
+
+    [Fact]
+    public async Task A_show_s_page_carries_its_cast_and_a_new_episode_never_a_badge()
+    {
+        await Connect();
+        var page = await _library.HandleAsync("meta", new JsonObject { ["type"] = "series", ["id"] = "jf:show1" });
+        Assert.Equal("Ada Actor", (string?)((JsonArray)page!["people"]!)[0]!["name"]);
+        Assert.Equal(2, ((JsonArray)page["similar"]!).Count);
+        Assert.Empty((JsonArray)page["badges"]!);
+    }
+
+    [Fact]
     public async Task Marked_without_a_day_it_is_still_played()
     {
         await Connect();
@@ -1017,9 +1044,9 @@ public sealed class JellyfinTests : IAsyncLifetime
 
         private static string Items(params string[] items) => $$"""{"Items":[{{string.Join(',', items)}}]}""";
 
-        private const string Film1 = """{"Id":"film1","Name":"The Film","Type":"Movie","ProductionYear":1994,"RunTimeTicks":64200000000,"CommunityRating":8.7,"Overview":"A film.","Genres":["Drama"],"ImageTags":{"Primary":"p1","Logo":"l1"},"BackdropImageTags":["b1"],"UserData":{"PlaybackPositionTicks":12345000000,"Played":false,"IsFavorite":true}}""";
+        private const string Film1 = """{"Id":"film1","Name":"The Film","Type":"Movie","ProductionYear":1994,"RunTimeTicks":64200000000,"CommunityRating":8.7,"Overview":"A film.","Genres":["Drama"],"ImageTags":{"Primary":"p1","Logo":"l1"},"BackdropImageTags":["b1"],"MediaStreams":[{"Type":"Video","Height":2160,"VideoRangeType":"DOVIWithHDR10","Codec":"hevc"},{"Type":"Audio","Codec":"truehd","Channels":8,"IsDefault":true}],"People":[{"Id":"per1","Name":"Ada Actor","Role":"Detective","Type":"Actor","PrimaryImageTag":"pt1"},{"Id":"per2","Name":"Bo Director","Type":"Director"}],"UserData":{"PlaybackPositionTicks":12345000000,"Played":false,"IsFavorite":true}}""";
         private const string Film2 = """{"Id":"film2","Name":"Marked","Type":"Movie","UserData":{"Played":true,"IsFavorite":false}}""";
-        private const string Show1 = """{"Id":"show1","Name":"The Show","Type":"Series","ProductionYear":2008,"ImageTags":{"Primary":"p2"},"BackdropImageTags":["b2"],"Genres":["Crime"],"ProductionLocations":["United States"],"UserData":{"Played":false,"IsFavorite":true}}""";
+        private const string Show1 = """{"Id":"show1","Name":"The Show","Type":"Series","ProductionYear":2008,"ImageTags":{"Primary":"p2"},"BackdropImageTags":["b2"],"Genres":["Crime"],"ProductionLocations":["United States"],"People":[{"Id":"per1","Name":"Ada Actor","Role":"Detective","Type":"Actor","PrimaryImageTag":"pt1"},{"Id":"per2","Name":"Bo Director","Type":"Director"}],"UserData":{"Played":false,"IsFavorite":true}}""";
         private const string Ep1 = """{"Id":"ep1","Name":"First","Type":"Episode","SeriesId":"show1","SeriesName":"The Show","SeriesPrimaryImageTag":"p2","ParentIndexNumber":1,"IndexNumber":1,"RunTimeTicks":24000000000,"ImageTags":{"Primary":"e1"},"UserData":{"Played":true,"LastPlayedDate":"2026-11-01T20:00:00.0000000Z"}}""";
         private const string Ep2 = """{"Id":"ep2","Name":"Second","Type":"Episode","SeriesId":"show1","SeriesName":"The Show","SeriesPrimaryImageTag":"p2","ParentIndexNumber":1,"IndexNumber":2,"RunTimeTicks":24000000000,"ImageTags":{"Primary":"e2"},"ParentBackdropItemId":"show1","ParentBackdropImageTags":["b2"],"UserData":{"PlaybackPositionTicks":6000000000,"Played":false,"LastPlayedDate":"2026-11-02T20:00:00.0000000Z"}}""";
         private const string Up1 = """{"Id":"up1","Name":"Upcoming","Type":"Episode","SeriesId":"show1","SeriesName":"The Show","ParentIndexNumber":1,"IndexNumber":2,"PremiereDate":"2026-11-06T02:30:00.0000000Z","ImageTags":{"Primary":"u1"}}""";
@@ -1057,6 +1084,7 @@ public sealed class JellyfinTests : IAsyncLifetime
                 "/Items/film1" or "/Items/remote" or "/Items/many" or "/Items/single" or "/Items/mixed" => (HttpStatusCode.OK, Film1),
                 "/Items/film2" => (HttpStatusCode.OK, Film2),
                 "/Items/show1" => (HttpStatusCode.OK, Show1),
+                "/Items/show1/Similar" or "/Items/film1/Similar" => (HttpStatusCode.OK, Items(Film1, Show1, """{"Id":"ep9","Name":"An episode","Type":"Episode"}""")),
                 "/Items/ep2" => (HttpStatusCode.OK, Ep2),
                 "/Shows/show1/Episodes" when query.Contains("startItemId=ep2") => (HttpStatusCode.OK, Items(Ep2, Ep3)),
                 "/Shows/show1/Episodes" => (HttpStatusCode.OK, Items(Ep1, Ep2, Ep3)),

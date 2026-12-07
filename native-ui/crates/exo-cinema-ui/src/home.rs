@@ -24,7 +24,9 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         && watch.next_up.is_empty()
         && watch.airing.is_empty()
         && watch.watchlist.is_empty()
-        && rows.iter().all(|r| effective_catalog(state, &r.id).is_empty());
+        && rows
+            .iter()
+            .all(|r| effective_catalog(state, &r.id).is_empty());
     if state.library.loading && nothing_yet && state.library.error.is_none() {
         return loading_skeleton(state);
     }
@@ -158,13 +160,7 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             .w_full()
             .pb(PAGE_BOTTOM)
             .child(hero_block)
-            .child(
-                col()
-                    .w_full()
-                    .px(g)
-                    .gap(SECTION_GAP)
-                    .children(shelves),
-            ),
+            .child(col().w_full().px(g).gap(SECTION_GAP).children(shelves)),
     );
 
     if empty {
@@ -224,7 +220,10 @@ struct HeroModel {
 
 fn hero_for(state: &AppState, hero: Option<HeroModel>, w: f32, _h: f32) -> El {
     let Some(hero) = hero else {
-        return el().key("home-hero").w_full().h((w * 0.16).clamp(90.0, 200.0));
+        return el()
+            .key("home-hero")
+            .w_full()
+            .h((w * 0.16).clamp(90.0, 200.0));
     };
     let play_id = hero.play_id.clone();
     let play_title = hero.title.clone();
@@ -276,23 +275,30 @@ fn hero_for(state: &AppState, hero: Option<HeroModel>, w: f32, _h: f32) -> El {
                 }),
         )
         .action(
-            Btn::quiet(saved_key, if saved { "In Up Next" } else { "Add to Up Next" })
-                .hero()
-                .icon(if saved {
-                    icon_bookmark_filled(15.0, FG)
+            Btn::quiet(
+                saved_key,
+                if saved {
+                    "In Up Next"
                 } else {
-                    icon_bookmark(15.0, FG)
-                })
-                .on_press(move |s: &mut AppState| {
-                    toggle_favorite(
-                        s,
-                        fav_id.clone(),
-                        fav_title.clone(),
-                        fav_kind.clone(),
-                        fav_poster.clone(),
-                        fav_next,
-                    );
-                }),
+                    "Add to Up Next"
+                },
+            )
+            .hero()
+            .icon(if saved {
+                icon_bookmark_filled(15.0, FG)
+            } else {
+                icon_bookmark(15.0, FG)
+            })
+            .on_press(move |s: &mut AppState| {
+                toggle_favorite(
+                    s,
+                    fav_id.clone(),
+                    fav_title.clone(),
+                    fav_kind.clone(),
+                    fav_poster.clone(),
+                    fav_next,
+                );
+            }),
         )
         .build(state, w, state.window_height)
 }
@@ -455,15 +461,13 @@ pub fn loading_skeleton(state: &AppState) -> El {
                     .w(tile)
                     .gap(8.0)
                     .child(
-                        el()
-                            .w(tile)
+                        el().w(tile)
                             .h(tile * 1.5)
                             .radius(12.0)
                             .fill(exo_kit::placeholder_fill()),
                     )
                     .child(
-                        el()
-                            .w(tile * 0.7)
+                        el().w(tile * 0.7)
                             .h(10.0)
                             .radius(3.0)
                             .fill(exo_kit::placeholder_fill()),
@@ -475,8 +479,7 @@ pub fn loading_skeleton(state: &AppState) -> El {
                 .w_full()
                 .gap(12.0)
                 .child(
-                    el()
-                        .w((tile * 1.6).min(160.0))
+                    el().w((tile * 1.6).min(160.0))
                         .h(12.0)
                         .radius(3.0)
                         .fill(exo_kit::placeholder_fill()),
@@ -487,8 +490,7 @@ pub fn loading_skeleton(state: &AppState) -> El {
     page_shell(
         "cinema-home",
         vec![
-            el()
-                .key("home-skeleton-hero")
+            el().key("home-skeleton-hero")
                 .w_full()
                 .h(hero)
                 .fill(exo_kit::placeholder_fill()),

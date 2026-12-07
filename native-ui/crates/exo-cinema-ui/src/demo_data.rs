@@ -201,11 +201,7 @@ pub fn shows() -> Vec<CatalogCard> {
         })
         .collect()
 }
-
-pub fn long_title_card() -> CatalogCard {
-    movies()[3].clone()
-}
-
+#[allow(clippy::too_many_arguments)]
 fn entry(
     id: &str,
     title: &str,
@@ -490,7 +486,13 @@ impl EntryExt for WatchEntry {
     }
 }
 
-fn episode(name: &str, season: i32, number: i32, watched: bool, position: Option<(i64, i64)>) -> EpisodeItem {
+fn episode(
+    name: &str,
+    season: i32,
+    number: i32,
+    watched: bool,
+    position: Option<(i64, i64)>,
+) -> EpisodeItem {
     EpisodeItem {
         id: format!("jf:ep-{season}-{number}"),
         season,
@@ -500,7 +502,11 @@ fn episode(name: &str, season: i32, number: i32, watched: bool, position: Option
             "Recorded at the station on the {number}th watch: the log runs long enough to fill two paragraphs and the crew keeps reading it anyway, because the next page is where the weather changes."
         )),
         thumbnail: Some(format!("jf:image/show-1-s{season}e{number}")),
-        released: Some(format!("2025-0{}-{:02}", (number % 9) + 1, (number * 3) % 28 + 1)),
+        released: Some(format!(
+            "2025-0{}-{:02}",
+            (number % 9) + 1,
+            (number * 3) % 28 + 1
+        )),
         watched_at: watched.then_some(1_764_300_000_000 + i64::from(number) * 86_400_000),
         position: position.map(|(ms, runtime)| WatchPosition {
             ms,
@@ -546,13 +552,7 @@ pub fn detail() -> TitleDetail {
     }
     for (i, name) in EPISODE_NAMES.iter().enumerate() {
         let number = (i + 1) as i32;
-        videos.push(episode(
-            &format!("{name} (II)"),
-            2,
-            number,
-            number <= 4,
-            None,
-        ));
+        videos.push(episode(&format!("{name} (II)"), 2, number, false, None));
     }
     TitleDetail {
         id: "jf:show-1".into(),

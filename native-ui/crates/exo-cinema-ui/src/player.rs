@@ -794,7 +794,7 @@ fn bottom_controls(state: &AppState) -> El {
     let bar = row()
         .key("player-osd-bar")
         .w_full()
-        .max_w((state.window_width * 0.62).clamp(460.0, 1080.0))
+        .max_w((state.window_width * 0.74).clamp(460.0, 1680.0))
         .h(58.0)
         .pl(9.0)
         .pr(14.0)

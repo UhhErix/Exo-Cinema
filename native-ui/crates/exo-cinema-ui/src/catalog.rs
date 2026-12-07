@@ -6,9 +6,9 @@ use crate::shell::{effective_catalog, effective_rows};
 use crate::state::{AppState, Route};
 use cinema_rpc::CatalogCard;
 use exo_kit::{
-    Btn, Chip, EmptyTone, FG, bad, chip_row, empty_state, fg_secondary, type_body, type_label,
+    Btn, Chip, EmptyTone, bad, chip_row, empty_state, fg_secondary, type_body, type_label,
 };
-use rune::{Cx, El, col, el, row, text};
+use rune::{Cx, El, col, row, text};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -309,20 +309,16 @@ fn catalog_view(
                 ],
             )
         };
-        blocks.push(
-            col()
-                .w_full()
-                .py(40.0)
-                .center()
-                .child(empty_state(words, None, None, EmptyTone::Neutral, actions)),
-        );
+        blocks.push(col().w_full().py(40.0).center().child(empty_state(
+            words,
+            None,
+            None,
+            EmptyTone::Neutral,
+            actions,
+        )));
     } else {
-        let (_, each) = crate::shared_layout::fitted_tile(
-            content_w(w),
-            poster_w(w),
-            GRID_GAP_X,
-            24,
-        );
+        let (_, each) =
+            crate::shared_layout::fitted_tile(content_w(w), poster_w(w), GRID_GAP_X, 24);
         let cards: Vec<El> = items
             .iter()
             .enumerate()

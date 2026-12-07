@@ -1,8 +1,6 @@
 use crate::shared_hero::Hero;
-use crate::shared_layout::{
-    GRID_GAP_X, SECTION_GAP, content_w, episode_cols, gutter, page_head, page_shell, wrap_grid,
-};
-use crate::shared_shelf::{cast_row, chip, chips_row, episode_tile, poster_shelf};
+use crate::shared_layout::{SECTION_GAP, gutter, page_head, page_shell};
+use crate::shared_shelf::{cast_row, poster_shelf};
 use crate::shell::{
     effective_detail, effective_versions, episode_code, format_bitrate, format_bytes,
     format_channels, format_elapsed_ms, format_remaining_ms, play_item, progress_fraction,
@@ -11,11 +9,10 @@ use crate::shell::{
 use crate::state::AppState;
 use cinema_rpc::{EpisodeItem, MediaVersion, TitleDetail};
 use exo_kit::{
-    BG, Btn, Chip, EmptyTone, ExoScrollBar, FG, Ground, PRIMARY_FG, Tone, chip_row, divider,
-    empty_state, fg_secondary, fg_tertiary, focus_ring_color, good, hover_fill, icon_back,
-    icon_bookmark, icon_bookmark_filled, icon_check, icon_chevron_down, icon_chevron_up, icon_play,
-    panel, pressed_fill, status_text, type_body, type_detail, type_label, type_mono, type_section,
-    warn,
+    BG, Btn, Chip, EmptyTone, ExoScrollBar, FG, Ground, PRIMARY_FG, Tone, divider, empty_state,
+    fg_secondary, focus_ring_color, good, hover_fill, icon_back, icon_bookmark,
+    icon_bookmark_filled, icon_check, icon_chevron_down, icon_chevron_up, icon_play, panel,
+    pressed_fill, status_text, type_body, type_label, type_mono,
 };
 use rune::{Cursor, Cx, El, col, el, row, text};
 use std::collections::BTreeSet;
@@ -68,13 +65,14 @@ pub fn view(state: &AppState, id: &str, _cx: &mut Cx<AppState>) -> El {
             .unwrap_or(1)
     };
 
-    let hero = hero(state, &detail, &versions, is_series, &seasons, up_next, w, h);
+    let hero = hero(
+        state, &detail, &versions, is_series, &seasons, up_next, w, h,
+    );
     let back = el()
         .key("detail-back-overlay")
         .pin(Some(g), Some(12.0), None, None)
         .child(
-            el()
-                .key("detail-back")
+            el().key("detail-back")
                 .role("button")
                 .label("Back".to_string())
                 .h(32.0)
@@ -162,7 +160,6 @@ pub fn view(state: &AppState, id: &str, _cx: &mut Cx<AppState>) -> El {
         ));
     }
 
-    let overlap = 0.0;
     col()
         .key("cinema-detail")
         .w_full()
@@ -178,17 +175,12 @@ pub fn view(state: &AppState, id: &str, _cx: &mut Cx<AppState>) -> El {
                 .w_full()
                 .pb(60.0)
                 .child(el().w_full().child(hero).child(back))
-                .child(
-                    col()
-                        .w_full()
-                        .px(g)
-                        .gap(SECTION_GAP)
-                        .children(blocks),
-                ),
+                .child(col().w_full().px(g).gap(SECTION_GAP).children(blocks)),
         )
         .exo_page_scroll_bar()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn hero(
     state: &AppState,
     detail: &TitleDetail,
@@ -302,12 +294,7 @@ fn hero(
         .meta(meta)
         .badges(detail.badges.clone())
         .overview(detail.description.clone())
-        .backdrop(
-            detail
-                .background
-                .clone()
-                .or_else(|| detail.poster.clone()),
-        )
+        .backdrop(detail.background.clone().or_else(|| detail.poster.clone()))
         .action(
             Btn::primary("detail-play", play_label)
                 .hero()
@@ -362,7 +349,10 @@ fn hero(
         );
 
     if versions.len() > 1 {
-        let best = versions.iter().find(|v| v.best).or_else(|| versions.first());
+        let best = versions
+            .iter()
+            .find(|v| v.best)
+            .or_else(|| versions.first());
         let summary = best
             .map(version_short_label)
             .unwrap_or_else(|| format!("{} versions", versions.len()));
@@ -392,8 +382,7 @@ fn loading_page(state: &AppState) -> El {
     let w = state.window_width;
     let hero = crate::shared_layout::hero_h(w, state.window_height);
     let bar = |key: &str, width: f32, height: f32| {
-        el()
-            .key(key.to_string())
+        el().key(key.to_string())
             .w(width)
             .h(height)
             .radius(4.0)
@@ -402,8 +391,7 @@ fn loading_page(state: &AppState) -> El {
     page_shell(
         "cinema-detail",
         vec![
-            el()
-                .key("detail-skeleton-hero")
+            el().key("detail-skeleton-hero")
                 .w_full()
                 .h(hero)
                 .fill(exo_kit::placeholder_fill()),
@@ -510,7 +498,11 @@ fn versions_panel(
     title_hint: String,
     show_id: Option<String>,
 ) -> El {
-    let mut card = panel("detail-versions-panel", Some("Play a version"), Ground::Void);
+    let mut card = panel(
+        "detail-versions-panel",
+        Some("Play a version"),
+        Ground::Void,
+    );
     for (idx, v) in versions.iter().enumerate() {
         if idx > 0 {
             card = card.child(divider());
@@ -637,24 +629,29 @@ fn seasons_header(seasons: &[i32], active_season: i32, episode_count: usize, w: 
         .gap(6.0)
         .flex_wrap()
         .children(seasons.iter().map(|&season_num| {
-        let label = if season_num == 0 {
-            "Specials".to_string()
-        } else {
-            format!("Season {season_num}")
-        };
-        Chip::new(
-            format!("detail-season-{season_num}"),
-            label,
-            season_num == active_season,
-        )
-        .on_press(move |s: &mut AppState| {
-            s.library.selected_season = season_num;
-        })
-    }));
+            let label = if season_num == 0 {
+                "Specials".to_string()
+            } else {
+                format!("Season {season_num}")
+            };
+            Chip::new(
+                format!("detail-season-{season_num}"),
+                label,
+                season_num == active_season,
+            )
+            .on_press(move |s: &mut AppState| {
+                s.library.selected_season = season_num;
+            })
+        }));
     let _ = w;
     col()
         .w_full()
         .gap(10.0)
-        .child(page_head("detail-episodes", "Episodes", Some(episode_count), None))
+        .child(page_head(
+            "detail-episodes",
+            "Episodes",
+            Some(episode_count),
+            None,
+        ))
         .child(tabs)
 }

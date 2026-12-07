@@ -1,11 +1,13 @@
 #[cfg(test)]
 mod tests {
-    use crate::shared_layout::{content_w, gutter, hero_h, poster_w, RAIL_GAP, columns};
+    use crate::shared_layout::{
+        MIN_WINDOW_W, RAIL_GAP, columns, content_w, gutter, hero_h, poster_w,
+    };
     use crate::shell;
     use crate::state::{AppState, SettingsTab};
     use exo_kit::proof::{Proof, out_dir, settle};
     use rune::runtime::ElementInfo;
-    use rune::{Env, Key, KeyEvent, Mods, Runtime};
+    use rune::{Key, KeyEvent, Mods, Runtime};
 
     const SCREENS: [&str; 12] = [
         "home",
@@ -23,7 +25,7 @@ mod tests {
     ];
 
     pub const SIZES: [(f32, f32, f32); 11] = [
-        (640.0, 400.0, 1.0),
+        (MIN_WINDOW_W, 400.0, 1.0),
         (1280.0, 720.0, 1.0),
         (1366.0, 768.0, 1.0),
         (1600.0, 900.0, 1.0),
@@ -73,10 +75,10 @@ mod tests {
                 return false;
             }
             hops += 1;
-            if let Some(key) = elements[parent].key.as_deref() {
-                if page_scroller_keys().contains(&key) || key.ends_with("-rail") {
-                    return true;
-                }
+            if let Some(key) = elements[parent].key.as_deref()
+                && (page_scroller_keys().contains(&key) || key.ends_with("-rail"))
+            {
+                return true;
             }
             index = parent;
         }
@@ -133,10 +135,7 @@ mod tests {
     }
 
     fn size_list() -> Vec<((f32, f32), f32)> {
-        SIZES
-            .iter()
-            .map(|(w, h, s)| ((*w, *h), *s))
-            .collect()
+        SIZES.iter().map(|(w, h, s)| ((*w, *h), *s)).collect()
     }
 
     #[test]
@@ -293,7 +292,9 @@ mod tests {
     #[test]
     fn shelves_show_more_tiles_as_the_window_grows() {
         let mut last = 0;
-        for w in [640.0_f32, 900.0, 1280.0, 1600.0, 1920.0, 2560.0, 3440.0, 3840.0] {
+        for w in [
+            640.0_f32, 900.0, 1280.0, 1600.0, 1920.0, 2560.0, 3440.0, 3840.0,
+        ] {
             let h = (w * 0.5625).max(400.0);
             let rt = measure(AppState::demo_fixture("home"), (w, h), 1.0);
             let count = visible_tiles(&rt, "shelf-latest/movies-rail", "shelf-latest/movies-");
@@ -360,7 +361,9 @@ mod tests {
             let rt = measure(AppState::demo_fixture("detail"), size, scale);
             let mut seen = 0;
             for e in rt.elements() {
-                let Some(key) = e.key.as_deref() else { continue };
+                let Some(key) = e.key.as_deref() else {
+                    continue;
+                };
                 if !key.starts_with("detail-ep-") || !key.ends_with("-still") {
                     continue;
                 }
@@ -389,7 +392,10 @@ mod tests {
             let mut rt = rt;
             rt.update(|_, tx| tx.focus(target, true));
             settle(&mut rt);
-            let element = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(target));
+            let element = rt
+                .elements()
+                .into_iter()
+                .find(|e| e.key.as_deref() == Some(target));
             let element = element.unwrap_or_else(|| panic!("{screen}: missing {target}"));
             assert!(element.focused, "{screen}: {target} takes focus");
             let (rect, _) = rt.presented(target).expect("presented");
@@ -415,20 +421,28 @@ mod tests {
                 mods: Mods::default(),
             });
             settle(&mut rt);
-            if let Some(found) = rt.elements().into_iter().find(|e| e.focused) {
-                if let Some(key) = found.key {
-                    if order.last() != Some(&key) {
-                        order.push(key);
-                    }
-                }
+            if let Some(key) = rt
+                .elements()
+                .into_iter()
+                .find(|e| e.focused)
+                .and_then(|found| found.key)
+                && order.last() != Some(&key)
+            {
+                order.push(key);
             }
         }
         let position = |name: &str| order.iter().position(|k| k == name);
         let play = position("hero-play").expect("Tab reaches the hero's Play");
         let first_tile = position("shelf-latest/movies-0").expect("Tab reaches the first shelf");
-        assert!(play < first_tile, "the hero comes before the shelves: {order:?}");
+        assert!(
+            play < first_tile,
+            "the hero comes before the shelves: {order:?}"
+        );
         let second_tile = position("shelf-latest/movies-1").expect("Tab walks the shelf");
-        assert!(first_tile < second_tile, "tiles are walked left to right: {order:?}");
+        assert!(
+            first_tile < second_tile,
+            "tiles are walked left to right: {order:?}"
+        );
     }
 
     #[test]

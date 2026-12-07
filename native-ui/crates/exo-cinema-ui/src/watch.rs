@@ -1,12 +1,12 @@
-use crate::shared_layout::{SECTION_GAP, gutter, page_head, page_shell};
-use crate::shared_shelf::{poster_tile, wide_shelf};
-use crate::shell::{
-    effective_watch, episode_code, find_catalog_card, format_day, open_detail, open_search_with_query,
-    split_episode_title, toggle_favorite,
-};
-use crate::state::{AppState, Route};
 use crate::image_cache::ArtRoom;
 use crate::shared_art::art_layer;
+use crate::shared_layout::{gutter, page_head, page_shell};
+use crate::shared_shelf::{poster_tile, wide_shelf};
+use crate::shell::{
+    effective_watch, episode_code, find_catalog_card, format_day, open_detail,
+    open_search_with_query, split_episode_title, toggle_favorite,
+};
+use crate::state::{AppState, Route};
 use cinema_rpc::{CatalogCard, WatchEntry};
 use exo_kit::{
     BG, Btn, Chip, EmptyTone, FG, RADIUS_SMALL, Tone, chip_row, divider, empty_state, fg_secondary,
@@ -37,15 +37,11 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         Chip::new("watch-tab-all", "All", tab == WatchTab::All).on_press(|_: &mut AppState| {
             WATCH_TAB.with(|c| *c.borrow_mut() = WatchTab::All);
         }),
-        Chip::new(
-            "watch-tab-watchlist",
-            "Up Next",
-            tab == WatchTab::Watchlist,
-        )
-        .count(watch.watchlist.len().to_string())
-        .on_press(|_: &mut AppState| {
-            WATCH_TAB.with(|c| *c.borrow_mut() = WatchTab::Watchlist);
-        }),
+        Chip::new("watch-tab-watchlist", "Up Next", tab == WatchTab::Watchlist)
+            .count(watch.watchlist.len().to_string())
+            .on_press(|_: &mut AppState| {
+                WATCH_TAB.with(|c| *c.borrow_mut() = WatchTab::Watchlist);
+            }),
         Chip::new("watch-tab-history", "History", tab == WatchTab::History)
             .count(watch.history.len().to_string())
             .on_press(|_: &mut AppState| {
@@ -89,7 +85,7 @@ fn is_legacy_entry(entry: &WatchEntry) -> bool {
 }
 
 fn watchlist_section(state: &AppState, items: &[WatchEntry], w: f32) -> El {
-    let mut section = col()
+    let section = col()
         .key("watch-watchlist-section")
         .w_full()
         .gap(14.0)
@@ -105,18 +101,16 @@ fn watchlist_section(state: &AppState, items: &[WatchEntry], w: f32) -> El {
         ));
 
     if items.is_empty() {
-        return section.child(
-            col().w_full().py(24.0).center().child(empty_state(
-                "Nothing saved yet",
-                Some("Add a film or show to Up Next and it waits here."),
-                None,
-                EmptyTone::Neutral,
-                vec![
+        return section.child(col().w_full().py(24.0).center().child(empty_state(
+            "Nothing saved yet",
+            Some("Add a film or show to Up Next and it waits here."),
+            None,
+            EmptyTone::Neutral,
+            vec![
                     Btn::quiet("watch-empty-browse", "Go home")
                         .on_press(|s: &mut AppState| s.navigate(Route::Home)),
                 ],
-            )),
-        );
+        )));
     }
 
     let (_, each) = crate::shared_layout::fitted_tile(
@@ -148,13 +142,11 @@ fn watchlist_section(state: &AppState, items: &[WatchEntry], w: f32) -> El {
             let remove_kind = card.kind.clone();
             let remove_poster = card.poster.clone();
             cards.push(
-                el()
-                    .w(each)
+                el().w(each)
                     .child(poster_tile(state, &card, format!("watch-saved-{i}"), each))
                     .child(
                         el().pin(None, Some(8.0), Some(8.0), None).child(
-                            el()
-                                .key(format!("watch-remove-{i}"))
+                            el().key(format!("watch-remove-{i}"))
                                 .role("button")
                                 .label("Remove from Up Next".to_string())
                                 .size(28.0, 28.0)
@@ -187,7 +179,10 @@ fn watchlist_section(state: &AppState, items: &[WatchEntry], w: f32) -> El {
             .key("watch-saved-grid")
             .w_full()
             .flex_wrap()
-            .gaps(crate::shared_layout::GRID_GAP_Y, crate::shared_layout::GRID_GAP_X)
+            .gaps(
+                crate::shared_layout::GRID_GAP_Y,
+                crate::shared_layout::GRID_GAP_X,
+            )
             .children(cards),
     )
 }
@@ -239,11 +234,8 @@ fn legacy_saved_card(entry: &WatchEntry, idx: usize, width: f32) -> El {
 }
 
 fn history_section(state: &AppState, items: &[WatchEntry], _w: f32) -> El {
-    let section = col()
-        .key("watch-history-section")
-        .w_full()
-        .gap(14.0)
-        .child(crate::shared_layout::section_head(
+    let section = col().key("watch-history-section").w_full().gap(14.0).child(
+        crate::shared_layout::section_head(
             "watch-history",
             "History",
             Some(
@@ -252,18 +244,17 @@ fn history_section(state: &AppState, items: &[WatchEntry], _w: f32) -> El {
                     .color(fg_tertiary()),
             ),
             None,
-        ));
+        ),
+    );
 
     if items.is_empty() {
-        return section.child(
-            col().w_full().py(24.0).center().child(empty_state(
-                "No history yet",
-                Some("Films and episodes you finish show up here."),
-                None,
-                EmptyTone::Neutral,
-                Vec::new(),
-            )),
-        );
+        return section.child(col().w_full().py(24.0).center().child(empty_state(
+            "No history yet",
+            Some("Films and episodes you finish show up here."),
+            None,
+            EmptyTone::Neutral,
+            Vec::new(),
+        )));
     }
 
     let mut card = col()

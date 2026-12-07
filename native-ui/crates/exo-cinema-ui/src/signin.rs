@@ -4,9 +4,8 @@ use crate::shell::{
 use crate::state::{AppState, Route};
 use exo_kit::{
     BG, Btn, ExoScrollBar, FG, IconBtn, back_pill, bad, divider, exo_cinema_mark, fg_secondary,
-    icon_alert,
-    icon_external, icon_eye, icon_eye_off, icon_lock, icon_server, icon_user, text_field,
-    type_body, type_control, type_label, type_page_title,
+    icon_alert, icon_external, icon_eye, icon_eye_off, icon_lock, icon_server, icon_user,
+    text_field, type_body, type_control, type_label, type_page_title,
 };
 use rune::{Cursor, Cx, El, col, row, text};
 
@@ -218,6 +217,8 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         .child(
             col()
                 .w_full()
+                .min_h((state.window_height - 64.0).max(0.0))
+                .justify_center()
                 .items_center()
                 .px((state.window_width * 0.05).clamp(24.0, 96.0))
                 .py(32.0)

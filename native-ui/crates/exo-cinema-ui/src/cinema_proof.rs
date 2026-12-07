@@ -7,8 +7,8 @@ mod tests {
     use crate::shell;
     use crate::state::{AppState, OnboardingStep, Route, SettingsTab, load_whats_new_releases};
     use exo_kit::{
-        BG, FG, SETTINGS_SHEET_BOTTOM, SETTINGS_SHEET_H, SETTINGS_SHEET_TOP, SETTINGS_SHEET_W,
-        TOP_BAR_CAPSULE_H, TOP_BAR_CAPSULE_Y, TOP_BAR_H, TOP_BAR_X, TOP_TAB_H,
+        BG, FG, SETTINGS_SHEET_H, SETTINGS_SHEET_W, TOP_BAR_CAPSULE_H, TOP_BAR_CAPSULE_Y,
+        TOP_BAR_H, TOP_BAR_X, TOP_TAB_H,
     };
     use rune::render::{KIND_LIQUID_GLASS, KIND_RECT};
     use rune::{Env, Key, KeyEvent, Mods, Runtime};
@@ -481,7 +481,10 @@ mod tests {
                 .iter()
                 .filter(|i| i.params[1] == KIND_LIQUID_GLASS && i.rect[1] < TOP_BAR_H)
                 .count();
-            assert!(blurs > 0, "{screen}: the bar reads only itself over the art");
+            assert!(
+                blurs > 0,
+                "{screen}: the bar reads only itself over the art"
+            );
         }
     }
 

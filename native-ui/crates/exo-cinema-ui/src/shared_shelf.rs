@@ -1,22 +1,20 @@
 use crate::image_cache::ArtRoom;
 use crate::shared_art::{art_layer, framed};
+use crate::shared_layout::rail;
 use crate::shared_layout::{
-    GRID_GAP_X, HIT_MIN, READ_MAX, SECTION_HEAD_GAP, cast_w, episode_cols, poster_w, section_head,
-    wide_w,
+    HIT_MIN, READ_MAX, SECTION_HEAD_GAP, cast_w, episode_cols, poster_w, section_head, wide_w,
 };
 use crate::shell::{
     episode_code, format_elapsed_ms, format_remaining_ms, open_detail, progress_fraction,
     split_episode_title,
 };
 use crate::state::AppState;
-use crate::shared_layout::rail;
 use cinema_rpc::{CatalogCard, EpisodeItem, PersonCard, WatchEntry};
 use exo_kit::{
-    BG, Btn, CoverTile, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, Lift, MOTION_IN, MOTION_OUT,
-    PRIMARY_FG, RADIUS_COVER, RADIUS_PILL, RADIUS_SMALL, chip_on_glass,
-    fg_on_art, fg_secondary, fg_tertiary, focus_ring_color, good, hover_fill, icon_check, icon_play,
-    on_art_fill, pressed_fill, progress_bar_fill, section_action, type_control, type_detail,
-    type_label, type_mono,
+    BG, CoverTile, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, Lift, MOTION_IN, MOTION_OUT,
+    RADIUS_COVER, RADIUS_PILL, RADIUS_SMALL, chip_on_glass, fg_secondary, fg_tertiary,
+    focus_ring_color, good, hover_fill, icon_check, icon_play, on_art_fill, pressed_fill,
+    progress_bar_fill, section_action, type_control, type_detail, type_label, type_mono,
 };
 use rune::{Cursor, El, col, el, row, text};
 
@@ -38,22 +36,8 @@ pub fn chip(words: impl Into<String>, over_art: bool) -> El {
 pub fn chips_row(items: Vec<El>) -> El {
     row().gap(6.0).center_y().flex_wrap().children(items)
 }
-
-pub fn meta_line(words: String, over_art: bool) -> El {
-    text(words)
-        .font(type_label())
-        .color(if over_art { fg_on_art() } else { fg_tertiary() })
-        .min_w(0.0)
-        .truncate()
-        .help(String::new())
-}
-
 fn caption(title: String, meta: Option<String>, width: f32, key: &str) -> El {
-    let mut c = col()
-        .w_full()
-        .gap(2.0)
-        .px(2.0)
-        .child(
+    let mut c = col().w_full().gap(2.0).px(2.0).child(
         text(title.clone())
             .key(format!("{key}-caption"))
             .font(type_control())
@@ -193,7 +177,7 @@ pub fn wide_tile(state: &AppState, entry: &WatchEntry, key: String, w: f32, airi
             .air_day
             .clone()
             .filter(|d| !d.is_empty())
-            .map(|d| format!("{d}"))
+            .map(|d| d.to_string())
     } else if entry.position.is_some() {
         Some(String::new())
     } else {
@@ -355,8 +339,7 @@ pub fn cast_row(state: &AppState, key: &str, people: &[PersonCard], w: f32) -> E
                 .gap(6.0)
                 .items_center()
                 .child(
-                    el()
-                        .size(size, size)
+                    el().size(size, size)
                         .radius(size * 0.5)
                         .clip_rounded(size * 0.5)
                         .child(portrait),
@@ -420,18 +403,13 @@ pub fn episode_tile(
             .center_y()
             .radius(RADIUS_PILL)
             .fill(on_art_fill())
-            .child(
-                text(format!("E{}", ep.episode))
-                    .font(type_mono())
-                    .color(FG),
-            ),
+            .child(text(format!("E{}", ep.episode)).font(type_mono()).color(FG)),
     );
     if let Some(ref pos) = ep.position {
         let frac = progress_fraction(pos);
         if frac > 0.0 {
             still = still.child(
-                el()
-                    .pin(Some(8.0), None, Some(8.0), Some(8.0))
+                el().pin(Some(8.0), None, Some(8.0), Some(8.0))
                     .child(progress_bar_fill(frac)),
             );
         }
@@ -553,8 +531,7 @@ pub fn episode_tile(
             .center_y()
             .hover_alone()
             .child(
-                el()
-                    .key(format!("{key}-play"))
+                el().key(format!("{key}-play"))
                     .role("button")
                     .label("Play episode".to_string())
                     .size(HIT_MIN, HIT_MIN)
@@ -570,8 +547,7 @@ pub fn episode_tile(
                     .child(icon_play(14.0, FG)),
             )
             .child(
-                el()
-                    .key(format!("{key}-watched"))
+                el().key(format!("{key}-watched"))
                     .role("checkbox")
                     .checked(is_watched)
                     .label(if is_watched {
@@ -615,13 +591,4 @@ pub fn episode_grid(
         .map(|(i, ep)| episode_tile(state, show, ep, format!("detail-ep-{i}"), each, horizontal))
         .collect();
     crate::shared_layout::wrap_grid("detail-ep", cards, 10.0)
-}
-
-pub fn primary_play(key: &str, label: &str, id: String, resume: bool, title: String, show: Option<String>) -> El {
-    Btn::primary(key, label)
-        .hero()
-        .icon(icon_play(15.0, PRIMARY_FG))
-        .on_press(move |s: &mut AppState| {
-            crate::shell::play_item(s, id.clone(), resume, None, title.clone(), show.clone());
-        })
 }
