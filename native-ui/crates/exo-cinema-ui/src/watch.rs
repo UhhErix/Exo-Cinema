@@ -8,12 +8,12 @@ use crate::state::{AppState, Route};
 use cinema_rpc::{CatalogCard, WatchEntry};
 use exo_kit::{
     BG, Btn, Chip, EmptyTone, ExoScrollBar, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn,
-    MOTION_IN, MOTION_OUT, PAGE_X, RADIUS_FLOAT, RADIUS_PILL, RADIUS_RAISED, RADIUS_SMALL, Tone,
-    chip_row, divider, empty_state, fg_secondary, fg_tertiary, focus_ring_color, hover_fill,
-    icon_bookmark, icon_clock, icon_close, icon_search, page_scroll_fade, pressed_fill,
-    status_text, type_control, type_label, type_mono, type_page_title, type_section, type_title,
+    MOTION_IN, MOTION_OUT, RADIUS_FLOAT, RADIUS_RAISED, RADIUS_SMALL, SECTION_GAP, SHELF_EDGE_FADE,
+    SHELF_GAP, Tone, chip_row, divider, empty_state, fg_secondary, fg_tertiary, focus_ring_color,
+    hover_fill, icon_clock, icon_close, icon_search, page_frame, pressed_fill, section_head_status,
+    section_status, status_text, type_control, type_label, type_mono, type_section,
 };
-use rune::{Cursor, Cx, El, ScrollSpec, col, el, row, text};
+use rune::{Cursor, Cx, El, col, el, row, text};
 use std::cell::RefCell;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,38 +38,25 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         }),
         Chip::new(
             "watch-tab-watchlist",
-            format!("Watchlist ({})", watch.watchlist.len()),
+            "Watchlist",
             tab == WatchTab::Watchlist,
         )
+        .count(watch.watchlist.len().to_string())
         .on_press(|_: &mut AppState| {
             WATCH_TAB.with(|c| *c.borrow_mut() = WatchTab::Watchlist);
         }),
-        Chip::new(
-            "watch-tab-history",
-            format!("History ({})", watch.history.len()),
-            tab == WatchTab::History,
-        )
-        .on_press(|_: &mut AppState| {
-            WATCH_TAB.with(|c| *c.borrow_mut() = WatchTab::History);
-        }),
+        Chip::new("watch-tab-history", "History", tab == WatchTab::History)
+            .count(watch.history.len().to_string())
+            .on_press(|_: &mut AppState| {
+                WATCH_TAB.with(|c| *c.borrow_mut() = WatchTab::History);
+            }),
     ]);
 
-    let header = row()
-        .w_full()
-        .justify_between()
-        .center_y()
-        .gap(16.0)
-        .flex_wrap()
-        .child(
-            row()
-                .gap(10.0)
-                .center_y()
-                .child(icon_bookmark(20.0, fg_secondary()))
-                .child(text("Watch").font(type_page_title()).color(FG)),
-        )
+    let mut page = page_frame("Watch")
+        .key("cinema-watch")
+        .title_key("watch-title")
+        .gap(SECTION_GAP)
         .child(tabs);
-
-    let mut inner = col().w_full().gap(24.0).child(header);
 
     if tab == WatchTab::All && !watch.continue_watching.is_empty() {
         let cards: Vec<El> = watch
@@ -80,22 +67,27 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                 wide_watch_card(state, e, format!("watch-continue-{i}"), 288.0, scale, false)
             })
             .collect();
-        inner = inner.child(
+        page = page.child(
             col()
                 .w_full()
                 .gap(12.0)
-                .child(section_title(
+                .child(section_head_status(
+                    "watch-continue-head",
                     "Continue watching",
-                    watch.continue_watching.len(),
+                    Some(section_status(
+                        "watch-continue-count",
+                        &watch.continue_watching.len().to_string(),
+                    )),
+                    None,
                 ))
                 .child(
                     row()
                         .key("watch-continue-rail")
                         .w_full()
-                        .gap(14.0)
+                        .gap(SHELF_GAP)
                         .pb(10.0)
                         .scroll_x()
-                        .scroll_edge_fade(24.0)
+                        .scroll_edge_fade(SHELF_EDGE_FADE)
                         .children(cards)
                         .exo_scroll_bar_horizontal(),
                 ),
@@ -103,45 +95,23 @@ pub fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     }
 
     if matches!(tab, WatchTab::All | WatchTab::Watchlist) {
-        inner = inner.child(watchlist_section(state, &watch.watchlist, scale));
+        page = page.child(watchlist_section(state, &watch.watchlist, scale));
     }
 
     if matches!(tab, WatchTab::All | WatchTab::History) {
-        inner = inner.child(history_section(state, &watch.history, scale));
+        page = page.child(history_section(state, &watch.history, scale));
     }
 
-    col()
-        .key("cinema-watch")
-        .w_full()
-        .h_full()
-        .min_h(0.0)
-        .fill(BG)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .scroll_fade(page_scroll_fade())
-        .child(col().w_full().px(PAGE_X).pt(20.0).pb(48.0).child(inner))
-        .exo_page_scroll_bar()
+    page.build()
 }
 
-fn section_title(title: &str, count: usize) -> El {
-    row()
-        .w_full()
-        .gap(10.0)
-        .center_y()
-        .child(text(title.to_string()).font(type_title()).color(FG))
-        .child(
-            el().h(20.0)
-                .px(7.0)
-                .radius(RADIUS_PILL)
-                .center()
-                .fill(BG)
-                .child(
-                    text(count.to_string())
-                        .font(type_label())
-                        .color(fg_secondary()),
-                ),
-        )
+fn section_title(key: &str, title: &str, count: usize) -> El {
+    section_head_status(
+        format!("{key}-head"),
+        title,
+        Some(section_status(format!("{key}-count"), &count.to_string())),
+        None,
+    )
 }
 
 fn is_legacy_entry(entry: &WatchEntry) -> bool {
@@ -154,21 +124,19 @@ fn watchlist_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
         .key("watch-watchlist-section")
         .w_full()
         .gap(14.0)
-        .child(section_title("Watchlist", items.len()));
+        .child(section_title("watch-watchlist", "Watchlist", items.len()));
 
     if items.is_empty() {
-        return section.child(el().w_full().py(28.0).radius(RADIUS_RAISED).fill(BG).child(
-            empty_state(
-                "Your watchlist is empty",
-                Some("Save movies and shows from any title page to keep them ready to watch."),
-                None,
-                EmptyTone::Neutral,
-                vec![
-                        Btn::quiet("watch-empty-browse", "Explore Home")
-                            .on_press(|s: &mut AppState| s.navigate(Route::Home)),
-                    ],
-            ),
-        ));
+        return section.child(col().w_full().py(24.0).center().child(empty_state(
+            "Nothing saved yet",
+            None,
+            None,
+            EmptyTone::Neutral,
+            vec![
+                Btn::quiet("watch-empty-browse", "Go home")
+                    .on_press(|s: &mut AppState| s.navigate(Route::Home)),
+            ],
+        )));
     }
 
     let mut cards: Vec<El> = Vec::with_capacity(items.len());
@@ -284,18 +252,16 @@ fn history_section(state: &AppState, items: &[WatchEntry], scale: f32) -> El {
         .key("watch-history-section")
         .w_full()
         .gap(14.0)
-        .child(section_title("History", items.len()));
+        .child(section_title("watch-history", "History", items.len()));
 
     if items.is_empty() {
-        return section.child(el().w_full().py(28.0).radius(RADIUS_RAISED).fill(BG).child(
-            empty_state(
-                "No watch history yet",
-                Some("Movies and episodes you finish will be logged here."),
-                None,
-                EmptyTone::Neutral,
-                Vec::new(),
-            ),
-        ));
+        return section.child(col().w_full().py(24.0).center().child(empty_state(
+            "No history yet",
+            None,
+            None,
+            EmptyTone::Neutral,
+            Vec::new(),
+        )));
     }
 
     let mut card = col()

@@ -2,18 +2,19 @@ use crate::image_cache::ArtRoom;
 use crate::shell::{
     adaptive_hero_button, art_placeholder_box, effective_detail, effective_versions, episode_code,
     format_bitrate, format_bytes, format_channels, format_elapsed_ms, format_remaining_ms,
-    play_item, progress_fraction, resolve_art, title_accent_tint, toggle_favorite, toggle_watched,
+    play_item, progress_fraction, resolve_art, toggle_favorite, toggle_watched,
 };
 use crate::state::AppState;
 use cinema_rpc::{EpisodeItem, MediaVersion, TitleDetail};
 use exo_kit::{
-    BG, Btn, Chip, EmptyTone, ExoScrollBar, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn,
-    MOTION_IN, MOTION_OUT, PAGE_X, PRIMARY_FG, RADIUS_FLOAT, RADIUS_PILL, RADIUS_RAISED,
-    RADIUS_SMALL, Tone, chip_row, divider, empty_state, fg_secondary, fg_tertiary,
-    focus_ring_color, good, hex, hover_fill, icon_back, icon_bookmark, icon_bookmark_filled,
-    icon_check, icon_chevron_down, icon_chevron_up, icon_play, icon_star_filled, page_scroll_fade,
-    pressed_fill, progress_bar_fill, spinner, status_text, type_body, type_control, type_display,
-    type_label, type_mono, type_read, type_section, type_title, warn,
+    BG, Btn, Chip, EmptyTone, ExoScrollBar, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, Ground,
+    IconBtn, MOTION_IN, MOTION_OUT, PAGE_BOTTOM, PAGE_X, PRIMARY_FG, RADIUS_FLOAT, RADIUS_PILL,
+    RADIUS_SMALL, SECTION_GAP, Tone, chip_row, divider, empty_state, fg_secondary, fg_tertiary,
+    focus_ring_color, good, hover_fill, icon_back, icon_bookmark, icon_bookmark_filled, icon_check,
+    icon_chevron_down, icon_chevron_up, icon_play, icon_star_filled, page_scroll_fade, panel,
+    placeholder_fill, pressed_fill, progress_bar_fill, section_head_status, section_status,
+    spinner, status_text, type_body, type_control, type_display, type_label, type_mono, type_read,
+    type_section, warn,
 };
 use rune::{Cursor, Cx, El, ScrollSpec, SurfaceFit, col, el, row, text};
 use std::collections::BTreeSet;
@@ -32,14 +33,14 @@ pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
                 .gap(12.0)
                 .child(spinner("detail-loading-spin", 18.0, FG))
                 .child(
-                    text("Loading title details...")
+                    text("Loading this title…")
                         .font(type_body())
                         .color(fg_secondary()),
                 )
         } else {
-            el().w_full().pt(96.0).child(empty_state(
-                "Title unavailable",
-                Some("We could not load metadata for this item from your Jellyfin server."),
+            el().w_full().py(40.0).child(empty_state(
+                "This title is unavailable",
+                None,
                 None,
                 EmptyTone::Neutral,
                 vec![
@@ -87,7 +88,7 @@ pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
         window_width,
     );
 
-    let mut content = col().w_full().pb(56.0).gap(24.0).child(hero);
+    let mut content = col().w_full().pb(PAGE_BOTTOM).gap(SECTION_GAP).child(hero);
 
     if state.library.versions_sheet_open && !versions.is_empty() {
         let target_play_id = if is_series {
@@ -105,7 +106,7 @@ pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
             detail.name.clone()
         };
         let show_id = is_series.then(|| detail.id.clone());
-        content = content.child(el().w_full().px(PAGE_X + 8.0).child(versions_panel(
+        content = content.child(el().w_full().px(PAGE_X).child(versions_panel(
             &versions,
             target_play_id,
             target_title,
@@ -122,7 +123,7 @@ pub fn view(state: &AppState, id: &str, cx: &mut Cx<AppState>) -> El {
         content = content.child(
             col()
                 .w_full()
-                .px(PAGE_X + 8.0)
+                .px(PAGE_X)
                 .gap(16.0)
                 .child(seasons_header(
                     &seasons,
@@ -227,22 +228,12 @@ fn detail_hero(
         (window_width * scale).ceil().clamp(1440.0, 3840.0),
         scale,
     );
-    let tint = title_accent_tint(&detail.name);
-
     let art_layer = if let Some(image) = backdrop_img {
         el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .pixels_fit(image.pixels(), SurfaceFit::Fill)
     } else {
         el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .linear_gradient(
-                135.0,
-                [
-                    (0.0, hex(0x0c1423, 1.0)),
-                    (0.45, tint),
-                    (0.84, hex(0x06090f, 1.0)),
-                    (1.0, BG),
-                ],
-            )
+            .fill(placeholder_fill())
     };
 
     let bottom_scrim = el()
@@ -386,28 +377,8 @@ fn detail_hero(
         )
     };
 
-    let play_cta = row()
-        .key("detail-play")
-        .role("button")
-        .label(play_label.clone())
-        .focusable(true)
-        .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
-        .hit()
-        .cursor(Cursor::Pointer)
-        .press_on_down()
-        .press_scale(0.97)
-        .h(40.0)
-        .min_w(124.0)
-        .px(22.0)
-        .gap(8.0)
-        .justify_center()
-        .center_y()
-        .radius(RADIUS_PILL)
-        .fill(FG)
-        .hover(exo_kit::primary_hover_fill())
-        .press(exo_kit::primary_press_fill())
-        .hover_motion(MOTION_OUT, MOTION_IN)
-        .motion(MOTION_OUT)
+    let play_cta = Btn::primary("detail-play", play_label)
+        .icon(icon_play(15.0, PRIMARY_FG))
         .on_press(move |s: &mut AppState| {
             play_item(
                 s,
@@ -417,9 +388,7 @@ fn detail_hero(
                 play_title.clone(),
                 play_show_id.clone(),
             );
-        })
-        .child(icon_play(15.0, PRIMARY_FG))
-        .child(text(play_label).font(type_section()).color(PRIMARY_FG));
+        });
 
     let watched_id = detail.id.clone();
     let next_watched = !watched;
@@ -560,7 +529,7 @@ fn detail_hero(
         .child(
             col()
                 .w_full()
-                .px(PAGE_X + 8.0)
+                .px(PAGE_X)
                 .pt(20.0)
                 .pb(28.0)
                 .gap(20.0)
@@ -611,28 +580,7 @@ fn versions_panel(
     title_hint: String,
     show_id: Option<String>,
 ) -> El {
-    let mut card = col()
-        .key("detail-versions-panel")
-        .w_full()
-        .radius(RADIUS_RAISED)
-        .continuous_corners()
-        .clip_rounded(RADIUS_RAISED)
-        .fill(BG)
-        .child(
-            row()
-                .w_full()
-                .px(18.0)
-                .py(12.0)
-                .justify_between()
-                .center_y()
-                .child(text("Choose version").font(type_section()).color(FG))
-                .child(
-                    text(format!("{} available", versions.len()))
-                        .font(type_label())
-                        .color(fg_secondary()),
-                ),
-        )
-        .child(divider());
+    let mut card = panel("detail-versions-panel", Some("Play version"), Ground::Void);
 
     for (idx, v) in versions.iter().enumerate() {
         if idx > 0 {
@@ -693,7 +641,7 @@ fn versions_panel(
                 .role("button")
                 .label(name.clone())
                 .w_full()
-                .px(18.0)
+                .px(10.0)
                 .py(12.0)
                 .gap(12.0)
                 .center_y()
@@ -769,27 +717,12 @@ fn seasons_header(seasons: &[i32], active_season: i32, episode_count: usize) -> 
         })
     }));
 
-    row()
-        .w_full()
-        .justify_between()
-        .center_y()
-        .gap(16.0)
-        .flex_wrap()
-        .child(
-            row()
-                .gap(12.0)
-                .center_y()
-                .child(text("Episodes").font(type_title()).color(FG))
-                .child(
-                    el().h(22.0)
-                        .px(8.0)
-                        .radius(RADIUS_PILL)
-                        .center()
-                        .fill(BG)
-                        .child(text(ep_count_text).font(type_label()).color(fg_secondary())),
-                ),
-        )
-        .child(tabs)
+    section_head_status(
+        "detail-episodes-head",
+        "Episodes",
+        Some(section_status("detail-episodes-count", &ep_count_text)),
+        Some(tabs),
+    )
 }
 
 fn episodes_list(
@@ -800,7 +733,7 @@ fn episodes_list(
 ) -> El {
     if episodes.is_empty() {
         return el().w_full().py(32.0).child(
-            text("No episodes available for this season.")
+            text("No episodes in this season")
                 .font(type_body())
                 .color(fg_secondary()),
         );

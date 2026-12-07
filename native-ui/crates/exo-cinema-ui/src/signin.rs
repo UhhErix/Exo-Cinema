@@ -3,10 +3,10 @@ use crate::shell::{
 };
 use crate::state::{AppState, Route};
 use exo_kit::{
-    BG, Btn, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn, MOTION_IN, MOTION_OUT,
-    RADIUS_RAISED, RADIUS_SMALL, bad, divider, exo_cinema_mark, fg_secondary, focus_ring_color,
-    hover_fill, icon_alert, icon_external, icon_eye, icon_eye_off, icon_lock, icon_server,
-    icon_user, pressed_fill, type_body, type_control, type_label, type_page_title,
+    BG, Btn, FG, FOCUS_RING_OFFSET, FOCUS_RING_WIDTH, IconBtn, MOTION_IN, MOTION_OUT, RADIUS_SMALL,
+    back_pill, bad, divider, exo_cinema_mark, fg_secondary, focus_ring_color, hover_fill,
+    icon_alert, icon_external, icon_eye, icon_eye_off, icon_lock, icon_server, icon_user,
+    pressed_fill, text_field, type_body, type_control, type_label, type_page_title,
 };
 use rune::{Cursor, Cx, El, col, el, row, text};
 
@@ -91,15 +91,9 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
 
     let mut form_card = col()
         .key("signin-card")
-        .w(430.0)
-        .max_w(430.0)
-        .px(28.0)
-        .py(28.0)
-        .gap(18.0)
-        .radius(RADIUS_RAISED)
-        .continuous_corners()
-        .fill(BG)
-
+        .w_full()
+        .max_w(468.0)
+        .gap(24.0)
         .child(
             col()
                 .w_full()
@@ -109,16 +103,10 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
                     text("Sign in to Jellyfin")
                         .font(type_page_title())
                         .color(FG)
-                        .mt(6.0),
-                )
-                .child(
-                    text("Connect your Jellyfin server to browse movies, shows, and playback progress.")
-                        .font(type_body())
-                        .color(fg_secondary())
-                        .w_full()
-                        .wrap(),
+                        .mt(10.0),
                 ),
         )
+        .child(divider())
         .child(
             col()
                 .w_full()
@@ -148,16 +136,12 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
             row()
                 .key("signin-error")
                 .w_full()
-                .px(12.0)
-                .py(10.0)
                 .gap(8.0)
-                .center_y()
-                .radius(RADIUS_RAISED * 0.65)
-                .fill(bad().alpha(0.10))
+                .items_start()
                 .child(icon_alert(15.0, bad()))
                 .child(
                     text(err)
-                        .font(type_label())
+                        .font(type_body())
                         .color(bad())
                         .grow(1.0)
                         .min_w(0.0)
@@ -168,17 +152,10 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
 
     let submit_row = row().w_full().gap(10.0).center_y().child(
         el().grow(1.0).child(
-            Btn::primary(
-                "signin-submit",
-                if connecting {
-                    "Connecting..."
-                } else {
-                    "Sign in"
-                },
-            )
-            .busy(connecting)
-            .on_press(submit_signin)
-            .w_full(),
+            Btn::primary("signin-submit", "Sign in")
+                .busy(connecting)
+                .on_press(submit_signin)
+                .w_full(),
         ),
     );
 
@@ -190,7 +167,7 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
             .gap(12.0)
             .child(help_link(
                 "signin-help-jellyfin",
-                "What is Jellyfin?",
+                "About Jellyfin",
                 "jellyfin",
             ))
             .child(help_link(
@@ -201,13 +178,11 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
     );
 
     if !state.history.is_empty() {
-        form_card = form_card.child(
-            row().w_full().justify_center().child(
-                Btn::quiet("signin-back-home", "Return to library")
-                    .compact()
-                    .on_press(|s: &mut AppState| s.navigate(Route::Home)),
-            ),
-        );
+        form_card = form_card.child(row().w_full().justify_center().child(back_pill(
+            "signin-back-home",
+            "Back",
+            |s: &mut AppState| s.navigate(Route::Home),
+        )));
     }
 
     col()
@@ -216,37 +191,24 @@ pub fn view(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         .h_full()
         .fill(BG)
         .center()
-        .px(24.0)
-        .pb(24.0)
+        .padding(exo_kit::PAGE_X)
         .child(form_card)
 }
 
 fn labeled_field(label: &'static str, leading_icon: El, input: El, trailing: Option<El>) -> El {
-    let mut box_row = row()
-        .role("textbox")
-        .w_full()
-        .h(38.0)
-        .pl(12.0)
-        .pr(if trailing.is_some() { 6.0 } else { 12.0 })
-        .gap(10.0)
-        .center_y()
-        .cursor(Cursor::Text)
-        .radius(RADIUS_SMALL)
-        .continuous_corners()
-        .fill(BG)
-        .focus_visible_within_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, focus_ring_color())
-        .child(leading_icon)
-        .child(input);
-
-    if let Some(t) = trailing {
-        box_row = box_row.child(t);
-    }
-
     col()
         .w_full()
         .gap(6.0)
         .child(text(label).font(type_control()).color(FG))
-        .child(box_row)
+        .child(text_field(
+            row()
+                .w_full()
+                .gap(10.0)
+                .center_y()
+                .child(leading_icon)
+                .child(input)
+                .children(trailing),
+        ))
 }
 
 fn help_link(key: &'static str, label: &'static str, link_id: &'static str) -> El {

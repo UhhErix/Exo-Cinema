@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use cinema_rpc::{CinemaRpcClient, ViewportRect};
 use std::sync::{Arc, Condvar, Mutex};
 
@@ -50,10 +48,6 @@ impl ViewportTracker {
             self.last = Some(next);
             Some(next)
         }
-    }
-
-    pub fn last(&self) -> Option<ViewportRect> {
-        self.last
     }
 }
 
