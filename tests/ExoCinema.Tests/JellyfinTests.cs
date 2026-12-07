@@ -687,6 +687,7 @@ public sealed class JellyfinTests : IAsyncLifetime
         CrashReport.ForgetKeptThisRun();
         try
         {
+            CrashReport.LogsOn = true;
             var pendingDir = CrashReport.PendingDir(AppInfo.Data);
             var before = Directory.Exists(pendingDir) ? Directory.GetFiles(pendingDir, "*.json").ToHashSet(StringComparer.OrdinalIgnoreCase) : [];
             await Connect();

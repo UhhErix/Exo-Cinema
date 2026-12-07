@@ -297,6 +297,7 @@ public sealed class RuneHostTests
             var clearLogs = await transport.WaitForReplyAsync(15, ct);
             Assert.True((bool?)clearLogs["ok"]);
             Assert.False(CrashReport.LogsOn);
+            CrashReport.LogsOn = true;
 
             Directory.CreateDirectory(ArtCache.Dir);
             var fakeArtUrl = $"https://media.example.invalid/Items/{Guid.NewGuid():N}/Images/Primary";
