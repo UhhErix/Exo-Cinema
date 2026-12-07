@@ -1,0 +1,246 @@
+name: Native UI (Rune) Fork Bump
+
+on:
+  schedule:
+    - cron: '0 10 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: native-ui-rune-bump
+  cancel-in-progress: false
+
+env:
+  FORK_REPO: UhhErix/rune
+  FORK_URL: https://github.com/UhhErix/rune
+  FORK_BRANCH: exo
+  BUMP_BRANCH: chore/native-ui-rune-bump
+  CARGO_TOML: native-ui/Cargo.toml
+
+jobs:
+  check:
+    name: Check Rune fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+      old_rev: ${{ steps.check.outputs.old_rev }}
+      new_rev: ${{ steps.check.outputs.new_rev }}
+      short_rev: ${{ steps.check.outputs.short_rev }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            native-ui
+          persist-credentials: false
+
+      - name: Check fork exo head
+        id: check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lsRemote = (git ls-remote $env:FORK_URL "refs/heads/$env:FORK_BRANCH").Trim()
+          if (-not $lsRemote -or $lsRemote -notmatch '^([0-9a-f]{40})\s') {
+            throw "Could not resolve $env:FORK_URL refs/heads/$env:FORK_BRANCH"
+          }
+          $newRev = $Matches[1]
+          $shortRev = $newRev.Substring(0, 7)
+
+          $toml = Get-Content -Raw -Path $env:CARGO_TOML
+          $pattern = '(?m)^rune\s*=\s*\{[^}]*rev\s*=\s*"([0-9a-f]{40})"'
+          if ($toml -notmatch $pattern) {
+            throw "Could not find pinned Rune fork rev in $env:CARGO_TOML"
+          }
+          $oldRev = $Matches[1]
+
+          "old_rev=$oldRev" >> $env:GITHUB_OUTPUT
+          "new_rev=$newRev" >> $env:GITHUB_OUTPUT
+          "short_rev=$shortRev" >> $env:GITHUB_OUTPUT
+
+          if ($newRev -eq $oldRev) {
+            Write-Host "Already pinned at $newRev"
+            "changed=false" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+
+          if ($env:GITHUB_EVENT_NAME -eq 'schedule') {
+            $openPr = (gh pr list --head $env:BUMP_BRANCH --base main --state open --json number --jq '.[0].number' 2>$null)
+            if ($LASTEXITCODE -eq 0 -and $openPr -and $openPr.Trim()) {
+              git fetch --depth=1 --filter=blob:none origin $env:BUMP_BRANCH 2>$null
+              $branchToml = git show "FETCH_HEAD:$($env:CARGO_TOML)" 2>$null
+              if ($LASTEXITCODE -eq 0 -and ($branchToml -join "`n") -match $pattern -and $Matches[1] -eq $newRev) {
+                Write-Host "Open PR #$($openPr.Trim()) already targets $newRev"
+                "changed=false" >> $env:GITHUB_OUTPUT
+                exit 0
+              }
+            }
+          }
+
+          Write-Host "Rune fork exo moved: $oldRev -> $newRev"
+          "changed=true" >> $env:GITHUB_OUTPUT
+
+  bump-rune:
+    name: Bump Rune fork
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            native-ui
+            contracts
+          persist-credentials: false
+
+      - name: Compute Rust toolchain key
+        id: rust-key
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $info = (rustc -Vv) -join "`n"
+          $bytes = [System.Text.Encoding]::UTF8.GetBytes($info)
+          $hash = ([System.Security.Cryptography.SHA256]::HashData($bytes) | ForEach-Object { $_.ToString('x2') }) -join ''
+          "toolchain=$($hash.Substring(0, 16))" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            native-ui/target
+          key: ${{ runner.os }}-rune-${{ steps.rust-key.outputs.toolchain }}-${{ hashFiles('native-ui/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-rune-${{ steps.rust-key.outputs.toolchain }}-
+
+      - name: Rewrite Cargo.toml and update Cargo.lock
+        shell: pwsh
+        env:
+          NEW_REV: ${{ needs.check.outputs.new_rev }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tomlPath = (Resolve-Path $env:CARGO_TOML).Path
+          $toml = Get-Content -Raw -Path $tomlPath
+          $escapedUrl = [regex]::Escape($env:FORK_URL)
+          $revPattern = '(git\s*=\s*"' + $escapedUrl + '",\s*rev\s*=\s*")[0-9a-f]{40}(")'
+          $updated = [regex]::Replace($toml, $revPattern, {
+            param($m)
+            $m.Groups[1].Value + $env:NEW_REV + $m.Groups[2].Value
+          })
+          if ($updated -eq $toml) {
+            throw "No Rune rev entries were updated in $env:CARGO_TOML"
+          }
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          [System.IO.File]::WriteAllText($tomlPath, $updated, $utf8NoBom)
+
+          Push-Location native-ui
+          try {
+            cargo update -p rune -p rune-kit -p rune-core -p wgpu-hal -p naga -p winit -p sctk-adwaita -p parley_engine -p accesskit_windows -p accesskit_atspi_common -p accesskit_unix -p accesskit_macos
+            if ($LASTEXITCODE -ne 0) { throw "cargo update failed ($LASTEXITCODE)" }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Cargo test
+        working-directory: native-ui
+        run: cargo test --workspace --locked
+
+      - name: Cargo clippy
+        working-directory: native-ui
+        shell: pwsh
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Prune stale target artifacts before cache save
+        if: always()
+        working-directory: native-ui
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'SilentlyContinue'
+          $target = 'target'
+          if (Test-Path $target) {
+            foreach ($dir in @('debug/incremental', 'release/incremental', 'doc', 'package', 'tmp')) {
+              $p = Join-Path $target $dir
+              if (Test-Path $p) { Remove-Item -Recurse -Force $p }
+            }
+            $cutoff = (Get-Date).AddDays(-7)
+            Get-ChildItem -Path $target -Recurse -File | Where-Object {
+              $_.Extension -in @('.pdb') -or ($_.LastWriteTime -lt $cutoff -and $_.DirectoryName -match '(\\deps|\\build|\\.fingerprint)' -and $_.DirectoryName -notmatch '\\build\\.+\\out(\\|$)')
+            } | Remove-Item -Force
+          }
+
+      - name: Open or update bump PR
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD_REV: ${{ needs.check.outputs.old_rev }}
+          NEW_REV: ${{ needs.check.outputs.new_rev }}
+          SHORT_REV: ${{ needs.check.outputs.short_rev }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $title = "native-ui: bump Rune fork to $($env:SHORT_REV)"
+
+          $commitLines = @()
+          try {
+            $compareJson = gh api "repos/$($env:FORK_REPO)/compare/$($env:OLD_REV)...$($env:NEW_REV)" 2>$null
+            if ($LASTEXITCODE -eq 0 -and $compareJson) {
+              $compare = $compareJson | ConvertFrom-Json
+              foreach ($c in $compare.commits) {
+                $sha7 = $c.sha.Substring(0, 7)
+                $subject = ($c.commit.message -split "`r?`n")[0]
+                $commitLines += ('- `' + $sha7 + '` ' + $subject)
+              }
+            }
+          } catch {}
+
+          if ($commitLines.Count -eq 0) {
+            $listJson = gh api "repos/$($env:FORK_REPO)/commits?sha=$($env:NEW_REV)&per_page=20" 2>$null
+            if ($LASTEXITCODE -eq 0 -and $listJson) {
+              $commits = $listJson | ConvertFrom-Json
+              foreach ($c in $commits) {
+                $sha7 = $c.sha.Substring(0, 7)
+                $subject = ($c.commit.message -split "`r?`n")[0]
+                $commitLines += ('- `' + $sha7 + '` ' + $subject)
+              }
+            }
+          }
+
+          $oldShort = $env:OLD_REV.Substring(0, 7)
+          $bodyLines = @(
+            ('Bumps native-ui from `' + $oldShort + '` to `' + $env:SHORT_REV + '` on `' + $env:FORK_REPO + '` (`' + $env:FORK_BRANCH + '`).'),
+            '',
+            'Upstream commits:'
+          )
+          if ($commitLines.Count -gt 0) { $bodyLines += $commitLines } else { $bodyLines += '- (commit list unavailable)' }
+          $bodyLines += @('', 'Opened by the schedule. Every check must pass before it merges.')
+          $bodyFile = Join-Path $env:RUNNER_TEMP 'rune-bump.md'
+          [System.IO.File]::WriteAllText($bodyFile, ($bodyLines -join "`n"), [System.Text.UTF8Encoding]::new($false))
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -B $env:BUMP_BRANCH
+          git add native-ui/Cargo.toml native-ui/Cargo.lock
+          git commit -m $title
+          git push --force-with-lease origin $env:BUMP_BRANCH
+
+          $existing = (gh pr list --head $env:BUMP_BRANCH --base main --state open --json number --jq '.[0].number' 2>$null)
+          if ($LASTEXITCODE -eq 0 -and $existing -and $existing.Trim()) {
+            gh pr edit $existing.Trim() --title $title --body-file $bodyFile
+          } else {
+            gh pr create --base main --head $env:BUMP_BRANCH --title $title --body-file $bodyFile
+          }

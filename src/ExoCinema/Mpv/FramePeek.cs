@@ -47,7 +47,8 @@ internal sealed unsafe class FramePeek : IDisposable
     private Ask? _wanted;
     private Ahead? _nextAhead;
     private bool _stop, _forget;
-    private volatile bool _closing, _abort, _holding;
+    private volatile bool _closing, _holding;
+    private int _gen;
     private readonly ManualResetEventSlim _letGo = new(true);
 
     // On the peek's own thread only.
@@ -118,7 +119,7 @@ internal sealed unsafe class FramePeek : IDisposable
                 _forget = true;
             }
         }
-        _abort = true;
+        Interlocked.Increment(ref _gen);
         _wake.Set();
     }
 
@@ -157,8 +158,7 @@ internal sealed unsafe class FramePeek : IDisposable
             if (_closing) break;
             Ahead? next;
             bool stop, forget;
-            // Cleared before the asks are read: a Stop after this line cuts the drawing below short.
-            _abort = false;
+            var gen = Volatile.Read(ref _gen);
             lock (_gate)
             {
                 next = _nextAhead;
@@ -180,7 +180,7 @@ internal sealed unsafe class FramePeek : IDisposable
                     // The player's seek, or its new video, takes the host's connection first.
                     _notBefore = Math.Max(_notBefore, Environment.TickCount64 + 3_000);
                 }
-                if (next != null) Begin(next);
+                if (next != null && !Cancelled(gen)) Begin(next);
                 var now = Environment.TickCount64;
                 if (now >= NotBefore)
                 {
@@ -192,13 +192,13 @@ internal sealed unsafe class FramePeek : IDisposable
                     }
                     if (ask is { } a)
                     {
-                        Draw(a);
+                        Draw(a, gen);
                         lastPicture = Environment.TickCount64;
                         continue;
                     }
                     if (_ahead is { Left.Count: > 0 } ahead && _spare())
                     {
-                        MakeNext(ahead);
+                        MakeNext(ahead, gen);
                         lastPicture = Environment.TickCount64;
                         continue;
                     }
@@ -250,10 +250,10 @@ internal sealed unsafe class FramePeek : IDisposable
         _log($"peek: {next.Made.Count} pictures kept, {next.Left.Count} to make ahead");
     }
 
-    private void MakeNext(Ahead ahead)
+    private void MakeNext(Ahead ahead, int gen)
     {
         var t = ahead.Left.Peek();
-        if (ahead.Made.ContainsKey(t) || Draw(new Ask(ahead.Url, ahead.Auth, t, ahead.Width, ahead.Height, ahead.Duration, ahead.Video)))
+        if (ahead.Made.ContainsKey(t) || Draw(new Ask(ahead.Url, ahead.Auth, t, ahead.Width, ahead.Height, ahead.Duration, ahead.Video), gen))
             ahead.Left.TryDequeue(out _);
     }
 
@@ -286,8 +286,9 @@ internal sealed unsafe class FramePeek : IDisposable
     }
 
     // The picture for an ask, handed on; true when there was one.
-    private bool Draw(Ask a)
+    private bool Draw(Ask a, int gen)
     {
+        if (Cancelled(gen)) return false;
         var ahead = _ahead is { } current && current.Url == a.Url ? current : null;
         if (ahead != null && ahead.Made.TryGetValue(a.Seconds, out var made))
         {
@@ -320,21 +321,24 @@ internal sealed unsafe class FramePeek : IDisposable
             _holding = true;
             _open = a.Url;
             Command("loadfile", path, "replace", "-1", "start=" + t);
-            var landed = Landed(20_000);
-            // Let go of mid-load (Release): nothing is known about this video yet.
-            if (_abort) return false;
+            var landed = Landed(20_000, gen);
+            if (landed == LandedResult.Cancelled) return false;
             // A host that refuses the second connection plays a short notice instead: not this video.
             var duration = Number("duration");
-            if (!landed || a.Duration > 0 && Math.Abs(duration - a.Duration) > Math.Max(5, a.Duration * 0.02)) return Failed(a, "open");
+            if (landed != LandedResult.Landed || a.Duration > 0 && Math.Abs(duration - a.Duration) > Math.Max(5, a.Duration * 0.02)) return Failed(a, "open");
             _log($"peek: opened in {Environment.TickCount64 - started} ms");
         }
         else
         {
             Command("seek", t, "absolute+keyframes");
-            if (!Landed(10_000)) return !_abort && Failed(a, "seek");
+            var sought = Landed(10_000, gen);
+            if (sought == LandedResult.Cancelled) return false;
+            if (sought == LandedResult.Ended) return Failed(a, "seek");
         }
-        if (Shot() is not { } jpeg) return Failed(a, "picture");
+        if (Cancelled(gen)) return false;
+        if (Shot() is not { } jpeg) return Cancelled(gen) ? false : Failed(a, "picture");
         var at = Number("time-pos");
+        if (Cancelled(gen)) return false;
         _proven = a.Url;
         if (_failing == a.Url) _failures = 0;
         if (ahead != null && ahead.Made.TryAdd(a.Seconds, (at, jpeg)) && ahead.File is { } file) ScrubStore.Add(file, a.Seconds, at, jpeg);
@@ -411,16 +415,21 @@ internal sealed unsafe class FramePeek : IDisposable
     }
 
     /// <summary>Waits for the picture after a load or seek; false when the video ended or failed instead.</summary>
-    private bool Landed(int ms)
+    private enum LandedResult { Landed, Ended, Cancelled }
+
+    private bool Cancelled(int gen) => _closing || Volatile.Read(ref _gen) != gen;
+
+    private LandedResult Landed(int ms, int gen)
     {
         var until = Environment.TickCount64 + ms;
-        while (Environment.TickCount64 < until && !_closing && !_abort)
+        while (Environment.TickCount64 < until)
         {
+            if (Cancelled(gen)) return LandedResult.Cancelled;
             var e = MpvNative.WaitEvent(_ctx, 0.1);
-            if (e->EventIdValue == MpvNative.EventId.PlaybackRestart) return true;
-            if (e->EventIdValue is MpvNative.EventId.EndFile or MpvNative.EventId.Shutdown) return false;
+            if (e->EventIdValue == MpvNative.EventId.PlaybackRestart) return LandedResult.Landed;
+            if (e->EventIdValue is MpvNative.EventId.EndFile or MpvNative.EventId.Shutdown) return Cancelled(gen) ? LandedResult.Cancelled : LandedResult.Ended;
         }
-        return false;
+        return Cancelled(gen) ? LandedResult.Cancelled : LandedResult.Ended;
     }
 
     /// <summary>The window as mpv draws it (the picture, at the window's size) as a JPEG.</summary>
@@ -505,6 +514,7 @@ internal sealed unsafe class FramePeek : IDisposable
     public void Dispose()
     {
         _closing = true;
+        Interlocked.Increment(ref _gen);
         _wake.Set();
     }
 

@@ -62,24 +62,6 @@ public sealed partial class EgressTests
         finally { Egress.SignedInTo(null); }
     }
     [Fact]
-    public void The_Exo_account_reaches_its_service_over_https_and_a_local_one_on_this_PC()
-    {
-        Assert.True(Egress.Allowed(new Uri("https://accounts.getexo.app/v1/session"), Egress.Purpose.Account));
-        Assert.True(Egress.Allowed(new Uri("http://127.0.0.1:8792/v1/session"), Egress.Purpose.Account));
-        Assert.True(Egress.Allowed(new Uri("http://localhost:8792/"), Egress.Purpose.Account));
-        Assert.False(Egress.Allowed(new Uri("http://accounts.getexo.app/v1/session"), Egress.Purpose.Account));
-        Assert.False(Egress.Allowed(new Uri("https://account.example/v1/session"), Egress.Purpose.Account));
-        Assert.False(Egress.Allowed(new Uri("https://accounts.getexo.app.evil.example/v1/session"), Egress.Purpose.Account));
-        Assert.False(Egress.Allowed(new Uri("http://192.168.1.20:8792/"), Egress.Purpose.Account));
-        Assert.False(Egress.Allowed(new Uri("http://127.0.0.1:8792/v1/start?provider=google"), Egress.Purpose.Account));
-        // The sync pull and the export page by cursor, so they take a query; no other account route does.
-        Assert.True(Egress.Allowed(new Uri("https://accounts.getexo.app/v1/sync?after=0"), Egress.Purpose.Account));
-        Assert.True(Egress.Allowed(new Uri("https://accounts.getexo.app/v1/export?after=40"), Egress.Purpose.Account));
-        Assert.False(Egress.Allowed(new Uri("https://accounts.getexo.app/v1/session?x=1"), Egress.Purpose.Account));
-        Assert.False(Egress.Allowed(new Uri("http://me:secret@127.0.0.1:8792/"), Egress.Purpose.Account));
-    }
-
-    [Fact]
     public void Crash_reports_go_only_to_the_report_service_over_https_for_the_report_purpose()
     {
         var report = new Uri("https://reports.getexo.app/v1/report");
@@ -89,7 +71,7 @@ public sealed partial class EgressTests
         Assert.False(Egress.Allowed(new Uri("https://me:x@reports.getexo.app/v1/report"), Egress.Purpose.Reports));
         Assert.False(Egress.Allowed(new Uri("https://evil.example/v1/report"), Egress.Purpose.Reports));
         Assert.False(Egress.Allowed(new Uri("https://updates.getexo.app/x"), Egress.Purpose.Reports));
-        foreach (var purpose in new[] { Egress.Purpose.Stream, Egress.Purpose.Updates, Egress.Purpose.Server, Egress.Purpose.Account })
+        foreach (var purpose in new[] { Egress.Purpose.Stream, Egress.Purpose.Updates, Egress.Purpose.Server })
             Assert.False(Egress.Allowed(report, purpose), $"the report host reached {purpose}");
     }
 
@@ -122,16 +104,6 @@ public sealed partial class EgressTests
             throw new InvalidOperationException("the request got past the checkpoint");
     }
 
-    [Fact]
-    public void Exo_s_dev_account_service_only_while_dev_json_is_on_and_only_its_host()
-    {
-        var account = new Uri("https://" + Exo.Identity.DevServers.AccountHost + "/v1/session");
-        Assert.True(Egress.Allowed(account, Egress.Purpose.Account, devServers: true));
-        Assert.False(Egress.Allowed(account, Egress.Purpose.Account, devServers: false));
-        Assert.False(Egress.Allowed(new Uri("http://" + Exo.Identity.DevServers.AccountHost + "/v1/session"), Egress.Purpose.Account, devServers: true));
-        Assert.False(Egress.Allowed(new Uri("https://other-dev.exo-erix.workers.dev/v1/session"), Egress.Purpose.Account, devServers: true));
-    }
-
     // The mailbox sync was retired in 1.4.10 and its code removed in 1.5: no purpose reaches a mailbox, on this PC or the
     // dev one, and nothing in the app opens a socket of that kind.
     [Fact]
@@ -141,9 +113,8 @@ public sealed partial class EgressTests
         foreach (var purpose in Enum.GetValues<Egress.Purpose>())
         {
             Assert.False(Egress.Allowed(new Uri("ws://127.0.0.1:8787/v1/box/0123456789abcdef0123456789abcdef"), purpose), purpose.ToString());
-            Assert.False(Egress.Allowed(new Uri("wss://" + Exo.Identity.DevServers.MailboxHost + "/v1/box/0123456789abcdef0123456789abcdef"), purpose, devServers: true), purpose.ToString());
         }
-        foreach (var file in new[] { "MainWindow.Sync.cs", "MainWindow.xaml.cs", "MainWindow.Account.cs" })
+        foreach (var file in new[] { Path.Combine("Host", "CinemaHost.Sync.cs"), Path.Combine("Host", "CinemaHost.cs") })
             Assert.DoesNotMatch(@"CinemaSync|ExoAccount\b|MailboxSocket|IMailboxSocket|MailboxConnect", File.ReadAllText(Path.Combine(Repo(), "src", "ExoCinema", file)));
     }
     [Fact]

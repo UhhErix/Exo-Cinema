@@ -19,9 +19,7 @@ public sealed partial class JellyfinOnlyTests
     /// <summary>The only lines in src that may still name them, each with why.</summary>
     private static readonly (string File, string Holds, string Why)[] Justified =
     [
-        ("MainWindow.App.cs", "aiostreams.elfhosted.com/stremio/configure", "AIOStreams' own set-up address, opened in the browser from the first run for a jlly.cc account"),
-        ("MainWindow.App.cs", "AIOStreams' own set-up page", "the comment on that address"),
-        ("AccountSync.cs", "addons", "the account service's own name for the list an account from before 1.5 holds; read so it isn't an error, used by nothing"),
+        ("CinemaHost.App.cs", "aiostreams.elfhosted.com/stremio/configure", "AIOStreams' own set-up address, opened in the browser from the first run for a jlly.cc account"),
         ("whats-new.json", "", "the notes of versions already published say what those versions did"),
     ];
 
@@ -48,18 +46,12 @@ public sealed partial class JellyfinOnlyTests
     }
 
     [Fact]
-    public void The_page_has_no_screen_or_call_for_them()
+    public void The_host_has_no_call_for_them()
     {
-        var www = Path.Combine(Repo(), "src", "ExoCinema", "wwwroot");
-        var page = string.Concat(new[] { "app.js", "onboarding.js", "player.js", "playerplus.js", "index.html" }.Select(f => File.ReadAllText(Path.Combine(www, f))));
-        // Settings has no page for them, the first run no step, and the host is never asked for a list of them.
-        Assert.DoesNotMatch(@"settings-page=.(addons|sources)", page);
-        Assert.DoesNotContain("manifest.json", page);
-        Assert.DoesNotMatch(@"jf\('(addons|addon-add|addon-remove|addon-move|prepare|prepare-next)'", page);
-        // With no server signed in to, every room is the Jellyfin sign-in.
-        var app = File.ReadAllText(Path.Combine(www, "app.js"));
-        foreach (var room in new[] { "renderHome", "renderBrowse", "renderTitle", "renderSearch", "renderWatch" })
-            Assert.Matches(new Regex(@"function " + room + @"\([^)]*\) \{\r?\n  drawRooms\(\)\r?\n  if \(!jellyfin\.signedIn\) return renderSignIn\(\)"), app);
+        var hostDir = Path.Combine(Repo(), "src", "ExoCinema", "Host");
+        var host = string.Concat(Directory.EnumerateFiles(hostDir, "*.cs").Select(File.ReadAllText));
+        Assert.DoesNotContain("manifest.json", host);
+        Assert.DoesNotMatch(@"""(addons|addon-add|addon-remove|addon-move|prepare|prepare-next)""", host);
     }
 
     /// <summary>
@@ -77,7 +69,6 @@ public sealed partial class JellyfinOnlyTests
     {
         var expected = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
-            ["Account/ExoAccountClient.cs"] = "Account",
             ["AppUpdater.cs"] = "Updates",
             ["CrashReport.cs"] = "Reports",
             ["Jellyfin/JellyfinClient.cs"] = "Server",

@@ -47,24 +47,21 @@ internal static class PlayerTuning
             // every second (1 s, mpv's own, paused 4 times where this pauses once); and a server that drops the
             // connection gets asked again from where it stopped.
             ["cache"] = "yes",
-            // The bytes decide how far ahead and behind (ReadAhead.Size, re-sized live while a film plays); the seconds
-            // are no limit: a whole film at most.
+            // The bytes decide how far ahead and behind (ReadAhead.Size, re-sized live while a film plays).
             ["demuxer-max-bytes"] = StartPlan.ForwardBytes.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["demuxer-max-back-bytes"] = StartPlan.BackBytes.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["demuxer-readahead-secs"] = "43200",
+            ["demuxer-readahead-secs"] = "300",
             // Before the first frame playback waits for the read-ahead the link needs (MainWindow.Buffer.cs, StartBuffer),
             // and after it runs dry it waits the same way; cache-pause-wait is that wait, set from the link's speed.
             ["cache-pause-initial"] = "yes",
             ["cache-pause-wait"] = "6",
             ["stream-lavf-o"] = "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5",
         };
-        // Plain subtitles (SRT, WebVTT) in Exo's type, Geist, white with a dark edge and a soft shadow; styled ones (the
-        // ASS of most anime) keep the look they were made with, their own fonts included.
-        var fonts = Path.Combine(AppContext.BaseDirectory, "wwwroot", "fonts");
+        var fonts = Path.Combine(AppContext.BaseDirectory, "fonts");
         if (Directory.Exists(fonts))
         {
             o["sub-fonts-dir"] = fonts;
-            o["sub-font"] = "Geist";
+            o["sub-font"] = File.Exists(Path.Combine(fonts, "AlloVariable.ttf")) ? "Allo" : "Geist";
         }
         o["sub-bold"] = "yes";
         o["sub-font-size"] = "40";
@@ -76,8 +73,6 @@ internal static class PlayerTuning
         try { Directory.CreateDirectory(Path.Combine(ShaderCache, "peek")); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         o["gpu-shader-cache-dir"] = ShaderCache;
         o["icc-cache-dir"] = ShaderCache;
-        // The player's glass: mpv blurs the picture under the page's glass itself (MainWindow.Glass.cs).
-        if (File.Exists(MainWindow.GlassShader)) o["glsl-shaders"] = MainWindow.GlassShader;
         if (Adapter is { } adapter) o["d3d11-adapter"] = adapter;
         if (Strong)
         {

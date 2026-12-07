@@ -7,7 +7,7 @@ using ExoCinema.Net;
 namespace ExoCinema;
 
 /// <summary>
-/// Crash, freeze and playback error reports, sent by default (cloud/reports; PRIVACY.md). A report is the
+/// Crash, freeze and playback error reports, sent only when the person turns them on (cloud/reports; PRIVACY.md). A report is the
 /// <see cref="Payload"/> and nothing else: the app, its version, the Windows build, an error's name and a few log lines.
 /// The lines are scrubbed here, on this PC, before anything leaves it: addresses (the Jellyfin server's, a film's link,
 /// any web address), file paths and file names, titles, the user and machine names, emails, ids and tokens. A line that
@@ -23,6 +23,10 @@ internal static partial class CrashReport
     internal const int MaxPerDay = 5;
     internal const int MaxPending = 20;
     internal const string AppName = "cinema";
+    internal const int MaxShown = 20;
+    internal const long MaxHistoryBytes = 256 * 1024;
+
+    internal static volatile bool LogsOn;
 
     /// <summary>What a report holds. Nothing else is ever put in one.</summary>
     internal sealed record Payload(string App, string Version, string OsBuild, string ErrorType, string Excerpt);
@@ -187,6 +191,7 @@ internal static partial class CrashReport
                 excerpt = logTail.Length > 0 ? logTail + "\n" + scrubbedHeadline : scrubbedHeadline;
             }
         }
+        if (!LogsOn) excerpt = "";
         var head = VersionHead().Match(version);
         return new Payload(AppName, head.Success ? head.Value : "0.0.0", OsBuild(windows), type, excerpt);
     }
@@ -452,7 +457,9 @@ internal static partial class CrashReport
     /// Test copies only: EXO_CINEMA_NO_REPORT_SEND=1 keeps every report on disk and sends none (a freeze's or a start's),
     /// so a live run on a test copy cannot send a stray report to the service.
     /// </summary>
-    internal static bool SendingOff => !MayLeave(
+    internal static volatile bool UserAllows;
+
+    internal static bool SendingOff => !UserAllows || !MayLeave(
         HostMode.IsDisposable || AppInfo.OwnData,
         HostMode.TestRun,
         FakeTransport is not null,
@@ -478,25 +485,45 @@ internal static partial class CrashReport
         public string Day { get; set; } = "";
         public int Count { get; set; }
         public Dictionary<string, string> Sent { get; set; } = [];
+        public List<string> History { get; set; } = [];
+    }
+
+    internal static Payload Outgoing(Payload payload) => LogsOn ? payload : payload with { Excerpt = "" };
+
+    internal static (IReadOnlyList<string> Pending, IReadOnlyList<string> Sent) WhatsSent(string folder)
+    {
+        var pending = new List<string>();
+        var dir = PendingDir(folder);
+        if (Directory.Exists(dir))
+            foreach (var file in Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
+            {
+                Payload? payload = null;
+                try { payload = FromJson(File.ReadAllText(file)); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+                if (payload is not null && Acceptable(payload)) pending.Add(ToJson(Outgoing(payload)));
+            }
+        return (pending, SavedState(folder)?.History ?? []);
     }
 
     private static SendState ReadState(string folder, DateTime utcNow)
     {
         var today = utcNow.ToString("yyyy-MM-dd");
-        SendState? saved = null;
+        var saved = SavedState(folder);
+        // A new day starts the count again, and any signature may be sent once more.
+        return saved is null || saved.Day != today ? new SendState { Day = today, History = saved?.History ?? [] } : saved;
+    }
+
+    private static SendState? SavedState(string folder)
+    {
         try
         {
-            var n = JsonNode.Parse(File.ReadAllText(StatePath(folder)))?.AsObject();
-            if (n is not null)
-            {
-                saved = new SendState { Day = (string?)n["day"] ?? "", Count = (int?)n["count"] ?? 0 };
-                if (n["sent"] is JsonObject sent) foreach (var pair in sent) saved.Sent[pair.Key] = (string?)pair.Value ?? "";
-            }
+            if (JsonNode.Parse(File.ReadAllText(StatePath(folder)))?.AsObject() is not { } n) return null;
+            var state = new SendState { Day = (string?)n["day"] ?? "", Count = (int?)n["count"] ?? 0 };
+            if (n["sent"] is JsonObject sent) foreach (var pair in sent) state.Sent[pair.Key] = (string?)pair.Value ?? "";
+            if (n["history"] is JsonArray history) foreach (var line in history) if ((string?)line is { Length: > 0 } text) state.History.Add(text);
+            return state;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or InvalidCastException) { }
-        // A new day starts the count again, and any signature may be sent once more.
-        if (saved is null || saved.Day != today) return new SendState { Day = today };
-        return saved;
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or InvalidCastException) { return null; }
     }
 
     private static void WriteState(string folder, SendState state)
@@ -508,9 +535,18 @@ internal static partial class CrashReport
             var sent = new JsonObject();
             foreach (var pair in state.Sent) sent[pair.Key] = pair.Value;
             n["sent"] = sent;
+            var history = new JsonArray();
+            foreach (var line in state.History) history.Add(line);
+            n["history"] = history;
             WriteAtomic(StatePath(folder), n.ToJsonString());
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static void TrimHistory(SendState state)
+    {
+        while (state.History.Count > MaxShown) state.History.RemoveAt(0);
+        while (state.History.Count > 1 && state.History.Sum(line => (long)Encoding.UTF8.GetByteCount(line) + 1) > MaxHistoryBytes) state.History.RemoveAt(0);
     }
 
     private enum PostOutcome
@@ -562,6 +598,8 @@ internal static partial class CrashReport
                     TryDelete(file);
                     state.Count++;
                     state.Sent[signature] = state.Day;
+                    state.History.Add(ToJson(Outgoing(payload)));
+                    TrimHistory(state);
                     stored++;
                 }
                 else if (outcome == PostOutcome.PermanentReject)
@@ -584,6 +622,7 @@ internal static partial class CrashReport
 
     private static async Task<PostOutcome> PostAsync(Payload payload, CancellationToken ct)
     {
+        payload = Outgoing(payload);
         try
         {
             using var http = ExoHttp.Create(Egress.Purpose.Reports, TimeSpan.FromSeconds(15), FakeTransport is null ? new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All } : FakeTransport());

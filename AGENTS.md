@@ -1,6 +1,6 @@
 # Exo Cinema — agent instructions
 
-Exo Cinema plays the films and shows on your Jellyfin server in Exo's look, on Windows 11 x64: a WinUI 3 / .NET 11 host, libmpv drawing the picture, and one WebView2 page over it. [`docs/BUILDING.md`](docs/BUILDING.md) maps the source; read it before changing anything.
+Exo Cinema plays the films and shows on your Jellyfin server in Exo's look, on Windows 11 x64: a headless .NET 11 host (`ExoCinema.exe`) for the library, the network and libmpv drawing the picture, and the Native Rust Rune interface (`native-ui/`, `exo-cinema-ui.exe`) over it. There is no WebView2 in the app. [`docs/BUILDING.md`](docs/BUILDING.md) maps the source; read it before changing anything.
 
 ## Rules
 
@@ -8,7 +8,7 @@ Exo Cinema plays the films and shows on your Jellyfin server in Exo's look, on W
 - Every place Exo Cinema connects goes through `src/ExoCinema/Net/ExoHttp.cs` (`ExoHttp.Create` / `ExoHttp.CreateInvoker`) and `src/ExoCinema/Net/Egress.cs`; raw `new HttpClient(...)` and `Process.Kill` are build errors via `BannedSymbols.txt`. Each fixed destination is named in `PRIVACY.md` (`EgressTests` checks). A new host needs both.
 - No secrets, tokens, server addresses or user names in commits. Test data stays synthetic (`SECURITY-SCRUB.md`).
 - No new prose comments in code: new/cleaned files allow 0 prose comments and legacy files follow the shrinking ratchet enforced by `node tools/check-comments.mjs` (`tools/comments-ratchet.json`).
-- The look follows [`docs/DESIGN.md`](docs/DESIGN.md) (AMOLED Obsidian Void palette, adaptive liquid glass, motion, and typography/iconography). Words in the app are plain and short; no hint lines under controls.
+- The look is Exo Launcher's: `native-ui/crates/exo-kit/` is the Launcher's kit, and `docs/DESIGN.md` says where the rules live and what Cinema adds. Words in the app are plain and short; no hint lines under controls.
 - `libmpv-2.dll` is not in the repository; `lib/mpv/SOURCE.txt` names the build and its hash.
 
 ## Build and test
@@ -18,6 +18,9 @@ From the repository root (the .NET SDK is pinned in `global.json`):
 ```powershell
 dotnet build src/ExoCinema/ExoCinema.csproj -c Release -p:Platform=x64
 dotnet test --project tests/ExoCinema.Tests -c Release -p:Platform=x64
+cargo test --workspace --locked --manifest-path native-ui/Cargo.toml
+cargo clippy --workspace --all-targets --locked --manifest-path native-ui/Cargo.toml -- -D warnings
+node tools/gen-icons.mjs --verify
 node --test tests/
 node tools/check-comments.mjs
 ```
@@ -36,7 +39,7 @@ For cached Release publishing and headless smoke checks, run `pwsh -NoProfile -F
 
 One change per PR against `main`. Fill in the template: what changed and how it was tested, and say plainly what was not checked.
 
-CI: `cinema-ci.yml` runs `node --test tests/*.test.mjs` and `dotnet test` on every PR and push to `main`; `announce-release.yml` posts a published release to Discord.
+CI: `cinema-ci.yml` runs `node tools/check-comments.mjs`, `node --test tests/`, the icon verification, `dotnet test` and the Rune `cargo test`/`clippy` on every PR and push to `main`; `announce-release.yml` posts a published release to Discord.
 
 ## Reviews
 

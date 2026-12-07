@@ -1,13 +1,15 @@
-# Checks an app folder against the payload-manifest.json in it (tools\installer\New-PayloadManifest.ps1 writes it at
-# build time), as Exo Launcher's Verify-Payload.ps1 does: every file listed, at its size and SHA-256, nothing else, no
-# links, and Exo Cinema's own files present. The install engine runs it on its staged copy before anything installed
-# is touched.
-#   powershell -File Verify-Payload.ps1 -PayloadRoot <folder>        exit 0 when the folder is exactly the payload
 param([string]$PayloadRoot, [switch]$DefinitionsOnly)
 $ErrorActionPreference = 'Stop'
 
-# What Exo Cinema can't start without: the .NET host and app, its page, and mpv.
-$ExoCinemaRequired = @('ExoCinema.exe', 'ExoCinema.dll', 'ExoCinema.deps.json', 'ExoCinema.runtimeconfig.json', 'wwwroot\index.html', 'libmpv-2.dll')
+$ExoCinemaRequired = @(
+    'ExoCinema.exe',
+    'ExoCinema.dll',
+    'ExoCinema.deps.json',
+    'ExoCinema.runtimeconfig.json',
+    'exo-cinema-ui.exe',
+    'Shaders\exo-glass.glsl',
+    'libmpv-2.dll'
+)
 
 function Get-ExoPayloadHash([string]$Path) {
     $algorithm = [Security.Cryptography.SHA256]::Create()

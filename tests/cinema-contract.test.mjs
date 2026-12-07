@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
+const contract = JSON.parse(read('contracts/cinema-host-v1.json'))
+
+const docs = [
+  'docs/BUILDING.md',
+  'docs/DESIGN.md',
+  'docs/HELP.md',
+  'AGENTS.md',
+  'README.md',
+  'PRIVACY.md',
+  'SECURITY.md',
+  'THIRD_PARTY_NOTICES.md',
+]
+
+function opNames(group) {
+  const names = []
+  for (const [name, spec] of Object.entries(group.ops ?? {})) {
+    names.push(name)
+    for (const alias of spec.aliases ?? []) names.push(alias)
+  }
+  return names
+}
+
+test('the contract is valid JSON with its schema identity and version', () => {
+  assert.equal(contract.$schema, 'https://json-schema.org/draft/2020-12/schema')
+  assert.equal(contract.$id, 'https://getexo.app/schemas/cinema-host-v1.json')
+  assert.equal(contract.version, 1)
+  assert.match(contract.title, /Rune Native UI IPC Contract/)
+})
+
+test('the transport is the named pipe with length-prefixed JSON frames', () => {
+  assert.equal(contract.transport.kind, 'windows-named-pipe')
+  assert.equal(contract.transport.framing, 'u32-le-length-prefix + utf8-json')
+  assert.ok(Number.isInteger(contract.transport.maxFrameBytes) && contract.transport.maxFrameBytes > 0)
+  assert.match(contract.transport.security, /current-user/)
+})
+
+test('no network egress is allowed from the native UI', () => {
+  assert.equal(contract.privacy.rustNetworkEgressAllowed, false)
+  assert.match(contract.privacy.mediaDelivery, /host-egress/)
+})
+
+test('every host op has a unique name and aliases, args, and returns', () => {
+  for (const groupName of ['jf', 'app']) {
+    const group = contract.uiToHost.messages[groupName]
+    assert.ok(group, 'missing op group ' + groupName)
+    const names = opNames(group)
+    assert.equal(new Set(names).size, names.length, 'duplicate op or alias in ' + groupName)
+    for (const [name, spec] of Object.entries(group.ops)) {
+      assert.equal(typeof spec.args, 'object', name + ' has no args object')
+      assert.equal(typeof spec.returns, 'string', name + ' has no returns string')
+      assert.ok(spec.returns.length > 0, name + ' has empty returns')
+      for (const alias of spec.aliases ?? []) {
+        assert.match(alias, /^[a-z0-9-]+$/, 'bad alias ' + alias + ' on ' + name)
+      }
+    }
+  }
+})
+
+test('messages carry a cmd discriminator envelope', () => {
+  const messages = contract.uiToHost.messages
+  for (const required of ['ready', 'viewport', 'heartbeat', 'seek', 'glass', 'jf', 'app']) {
+    assert.ok(messages[required], 'missing message ' + required)
+  }
+  assert.ok(messages.ready.fields.hwnd)
+  assert.equal(contract.uiToHost.envelope.required[0], 'cmd')
+})
+
+test('the Jellyfin-only op set is present', () => {
+  const ops = Object.keys(contract.uiToHost.messages.jf.ops)
+  for (const op of ['rows', 'search', 'catalog', 'meta', 'sources', 'play', 'progress', 'art-fetch']) {
+    assert.ok(ops.includes(op), 'missing Jellyfin op ' + op)
+  }
+  for (const forbidden of ['addon', 'manifest', 'metadata']) {
+    assert.ok(!ops.includes(forbidden), 'stale op ' + forbidden)
+  }
+})
+
+test('no source path in the docs or build scripts still points at wwwroot', () => {
+  const stale = /src[\\/]ExoCinema[\\/]wwwroot/i
+  for (const rel of docs) {
+    assert.doesNotMatch(read(rel), stale, rel + ' still names src/ExoCinema/wwwroot')
+  }
+  const build = read('tools/Build-Release.ps1')
+  assert.doesNotMatch(build, stale, 'tools/Build-Release.ps1 still names src/ExoCinema/wwwroot')
+  assert.doesNotMatch(build, /whatsNewCandidates[^)]*wwwroot/si, 'Build-Release.ps1 still falls back to a wwwroot whats-new')
+  assert.doesNotMatch(read('src/ExoCinema/ExoCinema.csproj'), /wwwroot/i, 'ExoCinema.csproj still bundles wwwroot')
+})
+
+test('the docs describe the native Rust Rune interface, not a WebView2 page', () => {
+  const build = read('docs/BUILDING.md')
+  assert.match(build, /native-ui/)
+  assert.match(build, /exo-cinema-ui/)
+  assert.doesNotMatch(build, /one WebView2 page/i)
+  assert.doesNotMatch(read('AGENTS.md'), /WebView2 page over it/i)
+  assert.match(read('README.md'), /Native Rust Rune|native Rust Rune/i)
+})

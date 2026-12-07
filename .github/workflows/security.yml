@@ -137,8 +137,8 @@ jobs:
       contents: read
       security-events: write
     env:
-      TRIVY_VERSION: v0.76.2
-      TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+      TRIVY_VERSION: v0.77.0
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -226,6 +226,8 @@ jobs:
             --config p/security-audit \
             --config p/csharp \
             --config p/javascript \
+            --config p/rust \
+            --exclude-rule rust.lang.security.unsafe-usage.unsafe-usage \
             --baseline-commit "$BASE_SHA" \
             --sarif-output semgrep.sarif \
             --text \
@@ -240,3 +242,60 @@ jobs:
         with:
           sarif_file: semgrep.sarif
           category: semgrep-pr-diff
+
+  cargo-deny:
+    name: Security — cargo-deny
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      CARGO_DENY_VERSION: 0.22.3
+      CARGO_DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            native-ui
+            .github/security
+          persist-credentials: false
+
+      - id: cargo-deny-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/tools/cargo-deny
+          key: ${{ runner.os }}-cargo-deny-${{ env.CARGO_DENY_VERSION }}-${{ env.CARGO_DENY_SHA256 }}
+
+      - name: Download and verify cargo-deny
+        if: steps.cargo-deny-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          curl -fsSL "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl.tar.gz" -o "$tmp/cargo-deny.tar.gz"
+          echo "${CARGO_DENY_SHA256}  $tmp/cargo-deny.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/cargo-deny.tar.gz" -C "$tmp"
+          bin=$(find "$tmp" -type f -name cargo-deny | head -n 1)
+          mkdir -p ~/.local/tools/cargo-deny
+          install -m 0755 "$bin" ~/.local/tools/cargo-deny/cargo-deny
+
+      - name: Check native-ui advisories, bans, and licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          ~/.local/tools/cargo-deny/cargo-deny --version
+          deny_cfg=".github/security/deny.toml"
+          if [ -f native-ui/deny.toml ]; then
+            deny_cfg="native-ui/deny.toml"
+          fi
+          set +e
+          ~/.local/tools/cargo-deny/cargo-deny \
+            --config "$deny_cfg" \
+            --manifest-path native-ui/Cargo.toml \
+            --all-features \
+            check \
+            advisories bans licenses
+          deny_exit=$?
+          set -e
+          echo "cargo_deny_exit=${deny_exit}"

@@ -91,7 +91,28 @@ internal sealed class PlayStream : IDisposable
     }
 
     /// <summary>A seek to <paramref name="seconds"/> is likely soon in the video playing: what it needs is fetched now.</summary>
-    public static void Intent(double seconds) => Volatile.Read(ref _current)?.Prefetch(seconds);
+    public static void Intent(double seconds) => Volatile.Read(ref _current)?.PlanIntent(seconds);
+
+    private double _intentSeconds = -1;
+    private int _intentScheduled, _intentTries;
+
+    private void PlanIntent(double seconds)
+    {
+        Volatile.Write(ref _intentSeconds, seconds);
+        Volatile.Write(ref _intentTries, 0);
+        ScheduleIntent();
+    }
+
+    private void ScheduleIntent()
+    {
+        if (IsCancelled || Interlocked.CompareExchange(ref _intentScheduled, 1, 0) != 0) return;
+        _ = Task.Delay(120).ContinueWith(_ =>
+        {
+            Volatile.Write(ref _intentScheduled, 0);
+            var at = Volatile.Read(ref _intentSeconds);
+            if (at >= 0 && !IsCancelled) Prefetch(at);
+        }, TaskScheduler.Default);
+    }
 
     private readonly Uri _link;
     private readonly string? _auth;
@@ -436,7 +457,14 @@ internal sealed class PlayStream : IDisposable
 
     private void Prefetch(double seconds)
     {
-        if (_index is not { } index || IsCancelled) return;
+        if (IsCancelled) return;
+        if (Volatile.Read(ref _reading) is not null && Volatile.Read(ref _intentTries) < 8)
+        {
+            Interlocked.Increment(ref _intentTries);
+            ScheduleIntent();
+            return;
+        }
+        if (_index is not { } index) return;
         var (from, to) = index.For(seconds);
         var length = (int)Math.Min(IntentMost, (to > from ? to : _size) - from);
         if (length <= 0) return;

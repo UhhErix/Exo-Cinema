@@ -21,7 +21,7 @@ Windows installers will be published in [Exo Cinema Releases](https://github.com
 | --- | --- | --- |
 | [ExoCinema-Setup.exe](https://getexo.app/download/) | the newest, on [getexo.app/download](https://getexo.app/download/) | in [updates.getexo.app/v1/cinema/latest](https://updates.getexo.app/v1/cinema/latest), under `checks.setup.sha256` |
 
-**Requirements:** Windows 11 x64 with WebView2 (built into Windows 11; Setup installs it if it's missing). Installs for your Windows user only, in `%LOCALAPPDATA%\ExoCinema\app`, with no administrator rights.
+**Requirements:** Windows 11 x64. Both Exo Cinema and Setup run natively (Native Rust Rune) with zero WebView2. Installs for your Windows user only, in `%LOCALAPPDATA%\ExoCinema\app`, with no administrator rights.
 
 **Check your download.** The installer isn't code-signed yet, so Windows SmartScreen may warn the first time (choose **More info**, then **Run anyway**). Before you run it, check that its hash matches the one the table points to:
 
@@ -32,7 +32,7 @@ Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
 ## Install
 
 1. Download **ExoCinema-Setup.exe** (above) and check its hash.
-2. Run it, choose **Install**, then **Open Exo Cinema**. The first run signs you in to your Exo account, then to your Jellyfin server; Home fills from the server as soon as you connect.
+2. Run it, choose **Install**, then **Open Exo Cinema**. The first run connects to your Jellyfin server; Home fills from the server as soon as you connect.
 3. When a new version is out, Exo Cinema offers it as it opens: **Update now** downloads it, checks it and installs it over the one you have, and your sign-ins and settings stay. It never interrupts while it's open.
 
 ![First run: welcome to Exo Cinema](docs/media/first-run.jpg)
@@ -44,7 +44,6 @@ Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
 - **Your Jellyfin server, in one sign-in:** connect with its address, username and password and it's your library: Home, Movies, Shows, search, the Watchlist, History and every title. Where you left off, what's played and your favorites live on the server, so other Jellyfin apps that report to it stay in step. It plays the original file, never a conversion. Exo Cinema plays from a Jellyfin server and nothing else: until you connect, every room is the sign-in.
 - **Everything you watch, in its rows:** Continue watching, Next up, Airing soon and your Watchlist on Home; History by day; Movies and Shows as grids that grow as you scroll; Ctrl+K searches the server as you type.
 - **Kept from before 1.5:** if you used Exo Cinema when it played from other sources, the Watchlist and History it kept are still there, each title by its name; press one to find it on your server.
-- **One Exo account:** the same email and password as Exo Launcher and Exo Browser. It carries your choices to your other PCs.
 - **A native player:** mpv draws the picture with hardware decoding, HDR and Dolby Vision tone mapping and high-quality scaling, at the video's own frame rate.
 - **HDR for films, automatic:** a film or show with an HDR picture switches its screen to HDR while it plays and back after, with no setting, and stays on through a change to the next HDR episode that starts within ten seconds. _Checked in code only._
 - **Liquid Glass over the picture:** the controls blur the video under them as it plays, drawn by the player on the graphics card at no cost to playback.
@@ -54,7 +53,7 @@ Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
 - **Steady over a slow link:** the player reads far ahead, waits for a few seconds of picture rather than stuttering, asks again when a host drops the film or goes quiet, and never holds the window while it waits.
 - **Media keys and Windows' media controls:** play, pause and next from the keyboard with another window in front, and what's playing, with its poster, in Windows' media controls and Exo Launcher's Now Playing.
 - **Light on your PC:** close to no CPU while idle or behind a game, and the picture's quality picked for your PC as it plays.
-- **Exo Launcher's look:** Void black, Liquid Glass or solid, Geist and Exo's icons, and an opening that has Home ready when it lifts.
+- **Exo Launcher's look:** the same window kit as Exo Launcher: the Void page with the art as the stage, monochrome controls, the kit's embedded type and its 672-SVG icon set, and an opening that has Home ready when it lifts.
 
 ## The player
 
@@ -64,13 +63,12 @@ Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
 - **Surround as it was mixed.** With an AV receiver or soundbar on HDMI, Dolby Atmos, DTS:X and the rest go to it untouched, so it plays their height channels, and its own volume sets the level. It steps aside while another app plays through it, a game runs or an Exo voice call is on.
 - **Pictures on the seek bar.** Hover it for the moment you'd jump to, drawn on the spot by a second player kept out of sight.
 - **Glass that moves with the picture.** The glass under the controls is drawn by the player as part of each frame, so it never lags the video and never copies frames off the graphics card. With the controls up over 4K60 Dolby Vision, the test PC dropped no frames.
-- **Audio, subtitles and speed** live in one menu under the sliders button at the top right. A video starts on its best recording in the language you'd expect (Japanese for anime) with full subtitles in yours when the audio isn't; pick a language once and the show's next episodes start with it. Plain subtitles are drawn in Inter and rise above the controls while they show.
+- **Audio, subtitles and speed** live in one menu under the sliders button at the top right. A video starts on its best recording in the language you'd expect (Japanese for anime) with full subtitles in yours when the audio isn't; pick a language once and the show's next episodes start with it. Plain subtitles are drawn in Allo and rise above the controls while they show.
 - **Skip intro and Up Next.** Openings and credits named in the file's chapters get a Skip button; near the end of an episode the next one counts down, and **Not now** stops it.
 - **Keys you know:** Space or K to pause, arrows to seek and set the volume, J and L for ten seconds, F for full screen, M to mute, I for what's playing and how.
 
 ## Settings
 
-- **Account:** your Exo account: sign in or create one; signed in, Sync now, Change password, New recovery code, Signed-in PCs, Export my data, Sign out and Delete account.
 - **Playback:** whether the next episode plays by itself. The picture's quality and hardware decoding need no setting: Exo Cinema picks them for your PC.
 - **Jellyfin:** who's connected, and **Sign out**; signed out, your server's address, username and password, and **Connect**, which says whether it really worked.
 - **Storage:** the pictures kept on this PC, and **Clear**.
@@ -80,16 +78,16 @@ Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
 
 ## How it works
 
-Exo Cinema is a native Windows app built like Exo Launcher: WinUI 3 on .NET, with its interface in one Microsoft Edge WebView2 page that floats over the video. The picture comes from libmpv, which draws straight into the window.
+Exo Cinema is a native Windows app built like Exo Launcher: a headless .NET host that owns the library, the network and the player, and a Native Rust Rune window (`exo-cinema-ui.exe`) drawn over it. The picture comes from libmpv, which draws straight into the window; no web page and no WebView2 sit between them.
 
-- **Its own interface:** Exo Cinema's page, served from the app folder, not the web. Everything it shows, pictures included, comes through the app.
+- **Its own interface:** Exo Cinema's window, drawn by Rune from assets compiled into it, not from the web. Everything it shows, pictures included, comes through the host.
 - **Your server, directly:** Exo Cinema asks your Jellyfin server itself and plays the file from it, or from where the server says the file is kept. There is no Exo server in between.
 
 ## Privacy and safety
 
-- **No ads and no usage tracking.** What you watch is between this PC and your Jellyfin server; none of it goes to Exo. Crash, freeze and error reports are sent by default, stripped of addresses, titles, file names and names ([what each holds](PRIVACY.md)). Your Exo account syncs your choices and, on a PC that used Exo Cinema before 1.5, what it kept then.
-- **What leaves your PC** is what watching needs: requests to your Jellyfin server (for what you open and play) and to where it keeps a file, the Exo account, reports when something breaks, and the update check as Exo Cinema opens (Exo's update address, `updates.getexo.app`, and nothing else). The [privacy policy](PRIVACY.md) lists every destination and what is sent.
-- **Your Jellyfin sign-in stays on this PC.** The password is never kept; the server's token is sealed with Windows' data protection, doesn't sync through your Exo account and, like the server's address, is never written to the log.
+- **No ads and no usage tracking.** What you watch is between this PC and your Jellyfin server; none of it goes to Exo. Crash, freeze and error reports are off until you turn them on in Settings > About and privacy > Crash reports, then stripped of addresses, titles, file names and names ([what each holds](PRIVACY.md)).
+- **What leaves your PC** is what watching needs: requests to your Jellyfin server (for what you open and play) and to where it keeps a file, reports when something breaks and you have turned them on, and the update check as Exo Cinema opens (Exo's update address, `updates.getexo.app`, and nothing else). The [privacy policy](PRIVACY.md) lists every destination and what is sent.
+- **Your Jellyfin sign-in stays on this PC.** The password is never kept; the server's token is sealed with Windows' data protection and, like the server's address, is never written to the log.
 - **Nothing but your server.** Exo Cinema asks no public catalog and no picture or lookup service: every film, show and picture comes from the server you signed in to.
 - **Found a security problem?** Report it privately at [getexo.app/help](https://getexo.app/help), not in public. See [SECURITY.md](SECURITY.md).
 

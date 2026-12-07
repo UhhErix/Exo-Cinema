@@ -22,6 +22,7 @@ internal static class TestData
         // A test copy sends no reports by itself (CrashReport.SendingOffFor). The suite's sends go to a fake transport,
         // so it asks for them.
         Environment.SetEnvironmentVariable("EXO_CINEMA_REPORT_SEND", "1");
+        CrashReport.LogsOn = true;
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
             try { Directory.Delete(Folder, recursive: true); }
