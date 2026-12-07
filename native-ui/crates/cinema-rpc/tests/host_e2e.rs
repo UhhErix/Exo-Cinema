@@ -171,8 +171,8 @@ fn live_host_pipe_roundtrips_hello_ready_viewport_settings_watch_glass_and_sync(
     client
         .send_sync_put(SyncItem {
             kind: "setting".into(),
-            id: "material".into(),
-            body: Some(serde_json::json!("solid")),
+            id: "motion".into(),
+            body: Some(serde_json::json!("on")),
         })
         .expect("send sync-put");
 

@@ -326,7 +326,7 @@ public sealed class RuneHostTests
             var missingArt = await transport.WaitForReplyAsync(8, ct);
             Assert.False((bool?)missingArt["ok"]);
 
-            transport.Inject("{\"type\":\"sync-put\",\"itemType\":\"setting\",\"id\":\"material\",\"body\":\"solid\"}");
+            transport.Inject("{\"type\":\"sync-put\",\"itemType\":\"setting\",\"id\":\"theme\",\"body\":\"black\"}");
             transport.Inject("{\"cmd\":\"sync-put\",\"syncType\":\"setting\",\"itemType\":\"setting\",\"id\":\"motion\",\"body\":\"on\"}");
             transport.Inject("{\"cmd\":\"app\",\"id\":9,\"op\":\"unknown-op\"}");
             var unknownReply = await transport.WaitForReplyAsync(9, ct);
@@ -334,7 +334,7 @@ public sealed class RuneHostTests
 
             lock (CinemaHost.SyncedSettings.Items)
             {
-                Assert.Equal("solid", (string?)CinemaHost.SyncedSettings.Items.Get("setting", "material")?.Body);
+                Assert.Null(CinemaHost.SyncedSettings.Items.Get("setting", "theme"));
                 Assert.Equal("on", (string?)CinemaHost.SyncedSettings.Items.Get("setting", "motion")?.Body);
             }
 

@@ -9,28 +9,43 @@ public sealed class CinemaSettingsTests
     private static JsonNode? J(string json) => JsonNode.Parse(json);
 
     [Fact]
-    public void The_five_choices_sync_with_their_own_values()
+    public void The_four_choices_sync_with_their_own_values()
     {
-        Assert.True(CinemaSettings.Accept("setting", "material", J("\"solid\"")));
         Assert.True(CinemaSettings.Accept("setting", "motion", J("\"on\"")));
         Assert.True(CinemaSettings.Accept("setting", "source", J("\"ask\"")));
         Assert.True(CinemaSettings.Accept("setting", "autoplay", J("\"off\"")));
-        Assert.True(CinemaSettings.Accept("setting", "autoplay", null)); // a delete
+        Assert.True(CinemaSettings.Accept("setting", "autoplay", null));
         Assert.True(CinemaSettings.Accept("setting", "smooth", J("\"on\"")));
         Assert.False(CinemaSettings.Accept("setting", "smooth", J("\"rife\"")));
-        Assert.False(CinemaSettings.Accept("setting", "material", J("\"neon\"")));
-        Assert.False(CinemaSettings.Accept("setting", "material", J("1")));
+        Assert.False(CinemaSettings.Accept("setting", "smooth", J("1")));
     }
 
     [Fact]
-    public void Every_Exo_theme_syncs_and_nothing_else_does()
+    public void The_theme_and_material_choices_are_gone_and_old_items_are_ignored_without_an_error()
     {
-        foreach (var theme in new[] { "black", "silver", "ember", "ice", "champagne", "acid", "ultraviolet", "mint", "rose", "amber", "teal" })
-            Assert.True(CinemaSettings.Accept("setting", "theme", J($"\"{theme}\"")), theme);
-        Assert.True(CinemaSettings.Accept("setting", "theme", null));
-        Assert.False(CinemaSettings.Accept("setting", "theme", J("\"neon\"")));
-        Assert.Equal("black", CinemaSettings.DefaultTheme);
-        Assert.True(CinemaSettings.Synced.ContainsKey("setting/theme"));
+        foreach (var id in new[] { "theme", "material" })
+        {
+            Assert.False(CinemaSettings.Accept("setting", id, J("\"black\"")));
+            Assert.False(CinemaSettings.Accept("setting", id, J("\"solid\"")));
+            Assert.False(CinemaSettings.Accept("setting", id, null));
+            Assert.DoesNotContain(id, CinemaSettings.SettingKeys);
+            Assert.DoesNotContain($"setting/{id}", CinemaSettings.Synced.Keys);
+        }
+
+        var stored = SyncedItems.FromJson(
+            CinemaSettings.App,
+            JsonNode.Parse("""
+                [
+                  {"type":"setting","id":"theme","modified":1,"body":"black"},
+                  {"type":"setting","id":"material","modified":2,"body":"solid"},
+                  {"type":"setting","id":"motion","modified":3,"body":"on"}
+                ]
+                """) as JsonArray);
+        var kept = stored.Snapshot("this-pc", 10_000);
+        Assert.Equal(["material", "motion", "theme"], kept.Select(i => i.Id).Order(StringComparer.Ordinal));
+        Assert.Equal("on", (string?)stored.Get("setting", "motion")?.Body);
+        Assert.False(CinemaSettings.Accept("setting", "theme", stored.Get("setting", "theme")?.Body));
+        Assert.False(CinemaSettings.Accept("setting", "material", stored.Get("setting", "material")?.Body));
     }
 
     [Fact]
@@ -43,7 +58,7 @@ public sealed class CinemaSettingsTests
     }
 
     [Fact]
-    public void The_stream_sources_from_before_1_5_are_no_longer_taken_from_the_page_or_another_PC()
+    public void The_stream_sources_from_before_1_5_are_no_longer_taken_from_another_PC()
     {
         // As 1.4 kept them: one item per source (its address and its place), and the single one before the list.
         const string old = "addon";

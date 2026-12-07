@@ -6,10 +6,11 @@ namespace ExoCinema.Sync;
 
 /// <summary>
 /// What of Exo Cinema's settings syncs, under the sub-key <c>cinema</c> (platform plan §2.7), and nothing else: only
-/// these items are taken from the page or from another PC, each checked for its shape.
+/// these items are taken from another PC, each checked for its shape.
 /// <list type="bullet">
-/// <item><c>setting</c>: Material, Reduce motion, Source, Play next episode and Smooth motion, by their keys, with one
-/// of their values. Reduce motion is the person's need, wherever they sit.</item>
+/// <item><c>setting</c>: Reduce motion, Source, Play next episode and Smooth motion, by their keys, with one of their
+/// values. Reduce motion is the person's need, wherever they sit. Material and Theme are gone: an older copy's items for
+/// them stay in its store and are ignored, not an error.</item>
 /// <item><c>languages</c>: the audio and subtitle languages last chosen for a show, by its public id (Exo Watch's,
 /// never a server's item id), or <c>movies</c> for films; each a language code or <c>off</c>.</item>
 /// <item><c>server</c> <c>last</c>: only its removal. It was the Jellyfin server's address and name, from when Cinema
@@ -23,20 +24,15 @@ internal static partial class CinemaSettings
 {
     public const string App = "cinema";
 
-    // The page's own choices (app.js PREFS), and the values each can take.
     internal static IEnumerable<string> SettingKeys => Settings.Keys;
 
     private static readonly Dictionary<string, string[]> Settings = new()
     {
-        ["material"] = ["glass", "solid"],
         ["motion"] = ["off", "on"],
         ["source"] = ["best", "ask"],
         ["autoplay"] = ["on", "off"],
         ["smooth"] = ["off", "on"],
-        ["theme"] = ["black", "silver", "ember", "ice", "champagne", "acid", "ultraviolet", "mint", "rose", "amber", "teal"],
     };
-
-    public const string DefaultTheme = "black";
 
     /// <summary>
     /// Every choice Exo Cinema keeps, with why it follows you or stays on this PC (account plan item 15, as Exo Launcher
@@ -44,12 +40,10 @@ internal static partial class CinemaSettings
     /// </summary>
     public static readonly IReadOnlyDictionary<string, string> Synced = new Dictionary<string, string>
     {
-        ["setting/material"] = "Glass or Solid is how you like Exo to look, on any PC.",
         ["setting/motion"] = "Reduce motion is your need, wherever you sit.",
         ["setting/source"] = "Best or Ask is how you like to pick a version.",
         ["setting/autoplay"] = "Play next episode is how you watch shows.",
         ["setting/smooth"] = "Smooth motion is how you like films to move; each PC still turns it off where it can't keep up.",
-        ["setting/theme"] = "The theme is how you like Exo to look, on any PC.",
         ["languages"] = "The audio and subtitles you pick for a show are yours, not the PC's.",
         ["server"] = "Only the old Jellyfin address's removal, so it leaves every PC's copy of the profile.",
     };
