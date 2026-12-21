@@ -1,0 +1,36 @@
+[package]
+name = "exo-cinema-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native Rune interface for Exo Cinema"
+
+[dependencies]
+cinema-rpc = { version = "=0.1.0", path = "../cinema-rpc" }
+exo-handover = { version = "=0.1.0", path = "../exo-handover" }
+exo-kit = { version = "=0.1.0", path = "../exo-kit", default-features = false }
+libmimalloc-sys = { version = "0.1.49", features = ["extended"] }
+mimalloc = "0.1.52"
+rune = { workspace = true, features = ["a11y-tree", "accessibility", "cpu-boot", "desktop-shell", "full-runtime", "jpeg", "layer-effects", "native-surface", "partial-damage", "png", "retained-paint", "text-edit", "text-full", "text-selection", "uber-shaders", "virtual-list", "webp", "wgsl-compiler"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security_Cryptography",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+proptest = "1"
+rune = { workspace = true, features = ["devtools", "embedded-fonts", "headless", "json", "test-support"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.101", features = [
+    "Win32_Storage_FileSystem",
+    "Win32_System_Pipes",
+] }

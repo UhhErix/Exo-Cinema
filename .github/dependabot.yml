@@ -1,0 +1,47 @@
+version: 2
+# Every dependency stays on its newest stable release, majors included. One grouped pull request per ecosystem a day;
+# .github/workflows/dependabot-merge.yml merges it once every check has passed. A hold needs a reason written here.
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: nuget
+    directories:
+      - "/src/*"
+      - "/tests/*"
+      - "/tools/*"
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10
+    groups:
+      nuget:
+        patterns: ["*"]
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: daily
+  - package-ecosystem: cargo
+    directory: "/native-ui"
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10
+    ignore:
+      # Rune, wgpu and Exo Cinema pass these types to each other: they move with the Rune fork's own windows version.
+      - dependency-name: "windows"
+      - dependency-name: "windows-core"
+      - dependency-name: "windows-future"
+      - dependency-name: "windows-sys"
+    groups:
+      cargo:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: "/.github/security"
+    schedule:
+      interval: daily
+    groups:
+      semgrep:
+        patterns: ["*"]

@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(SkipBannedApiAnalyzers)' != 'true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" Link="BannedSymbols.txt" Visible="false" />
+  </ItemGroup>
+  <PropertyGroup>
+    <WarningsAsErrors>$(WarningsAsErrors);RS0030;RS0031;RS0035;CS8601;CS8602;CS8604;CS0162;CS9124;CS0105;CS0649;CS0436;CA1416;CA2014;xUnit1031;xUnit1051;xUnit2004;xUnit2008;xUnit2029;xUnit2031</WarningsAsErrors>
+    <NoWarn>$(NoWarn);CsWinRT1032</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <VersionFile>$(MSBuildThisFileDirectory)VERSION</VersionFile>
+    <ExoCinemaVersion>$([System.IO.File]::ReadAllText('$(VersionFile)').Trim())</ExoCinemaVersion>
+    <Version>$(ExoCinemaVersion)</Version>
+  </PropertyGroup>
+</Project>

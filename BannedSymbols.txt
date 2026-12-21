@@ -1,0 +1,23 @@
+M:System.Net.Http.HttpClient.#ctor;Use ExoHttp.Create (src/ExoCinema/Net/ExoHttp.cs) so every request passes Egress.Checkpoint
+M:System.Net.Http.HttpClient.#ctor(System.Net.Http.HttpMessageHandler);Use ExoHttp.Create (src/ExoCinema/Net/ExoHttp.cs) so every request passes Egress.Checkpoint
+M:System.Net.Http.HttpClient.#ctor(System.Net.Http.HttpMessageHandler,System.Boolean);Use ExoHttp.Create (src/ExoCinema/Net/ExoHttp.cs) so every request passes Egress.Checkpoint
+M:System.Net.Http.HttpMessageInvoker.#ctor(System.Net.Http.HttpMessageHandler);Use ExoHttp.CreateInvoker (src/ExoCinema/Net/ExoHttp.cs) so every request passes Egress.Checkpoint
+M:System.Net.Http.HttpMessageInvoker.#ctor(System.Net.Http.HttpMessageHandler,System.Boolean);Use ExoHttp.CreateInvoker (src/ExoCinema/Net/ExoHttp.cs) so every request passes Egress.Checkpoint
+M:System.Diagnostics.Process.Kill;Close processes normally (WM_CLOSE); last-resort termination only where explicitly permitted
+M:System.Diagnostics.Process.Kill(System.Boolean);Close processes normally (WM_CLOSE); last-resort termination only where explicitly permitted
+M:Microsoft.Win32.SafeHandles.SafeProcessHandle.Kill;Close processes normally (WM_CLOSE); last-resort termination only where explicitly permitted
+P:System.Diagnostics.ProcessStartInfo.KillOnParentExit;Ends child trees abruptly on exit; close child processes cleanly instead
+M:System.Diagnostics.Process.Run(System.Diagnostics.ProcessStartInfo,System.Nullable{System.TimeSpan});Start processes explicitly with Process.Start and close cleanly instead of abrupt timeout termination
+M:System.Diagnostics.Process.Run(System.String,System.Collections.Generic.IEnumerable{System.String},System.Boolean,System.Nullable{System.TimeSpan});Start processes explicitly with Process.Start and close cleanly instead of abrupt timeout termination
+M:System.Diagnostics.Process.RunAsync(System.Diagnostics.ProcessStartInfo,System.Threading.CancellationToken);Start processes explicitly with Process.Start and close cleanly instead of abrupt timeout termination
+M:System.Diagnostics.Process.RunAsync(System.String,System.Collections.Generic.IEnumerable{System.String},System.Boolean,System.Threading.CancellationToken);Start processes explicitly with Process.Start and close cleanly instead of abrupt timeout termination
+M:System.Diagnostics.Process.RunAndCaptureText(System.Diagnostics.ProcessStartInfo,System.Nullable{System.TimeSpan});Start processes explicitly with Process.Start and close cleanly instead of abrupt timeout termination
+M:System.Diagnostics.Process.RunAndCaptureText(System.String,System.Collections.Generic.IEnumerable{System.String},System.Nullable{System.TimeSpan});Start processes explicitly with Process.Start and close cleanly instead of abrupt timeout termination
+M:System.Diagnostics.Process.RunAndCaptureTextAsync(System.Diagnostics.ProcessStartInfo,System.Threading.CancellationToken);Start processes explicitly with Process.Start and close cleanly instead of abrupt timeout termination
+M:System.Diagnostics.Process.RunAndCaptureTextAsync(System.String,System.Collections.Generic.IEnumerable{System.String},System.Threading.CancellationToken);Start processes explicitly with Process.Start and close cleanly instead of abrupt timeout termination
+M:System.Drawing.Graphics.CopyFromScreen(System.Drawing.Point,System.Drawing.Point,System.Drawing.Size);No screen capture in Exo Cinema
+M:System.Drawing.Graphics.CopyFromScreen(System.Drawing.Point,System.Drawing.Point,System.Drawing.Size,System.Drawing.CopyPixelOperation);No screen capture in Exo Cinema
+M:System.Drawing.Graphics.CopyFromScreen(System.Int32,System.Int32,System.Int32,System.Int32,System.Drawing.Size);No screen capture in Exo Cinema
+M:System.Drawing.Graphics.CopyFromScreen(System.Int32,System.Int32,System.Int32,System.Int32,System.Drawing.Size,System.Drawing.CopyPixelOperation);No screen capture in Exo Cinema
+T:Windows.Graphics.Capture.GraphicsCaptureSession;No screen capture in Exo Cinema
+T:System.Windows.Forms.SendKeys;No synthetic input in Exo Cinema

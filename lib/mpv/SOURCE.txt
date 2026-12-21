@@ -1,0 +1,4 @@
+libmpv-2.dll: libmpv under LGPL-2.1-or-later (mpv built with -Dgpl=false, FFmpeg without its GPL parts), mpv git-af46702b05,
+FFmpeg git-0fdbea2f6, from zhongfly/mpv-winbuild's December 19, 2026 LGPL x86_64 dev build (baseline x86-64, not
+the AVX2-only v3 build): https://github.com/zhongfly/mpv-winbuild/releases
+libmpv-2.dll SHA-256: cf0c240d16cb0c0761c700e9f1ba0a93f0722b77e2241b6521c1cd625665d069

@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "scripts": {
+    "test": "node --test *.tear.cjs"
+  },
+  "devDependencies": {
+    "@anomaly/tear": "0.4.0"
+  }
+}

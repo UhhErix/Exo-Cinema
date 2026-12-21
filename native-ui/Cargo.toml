@@ -1,0 +1,83 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/exo-kit",
+    "crates/cinema-rpc",
+    "crates/exo-cinema-setup",
+    "crates/exo-setup",
+    "crates/exo-handover",
+    "crates/exo-cinema-ui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+rune = { version = "=0.0.1", git = "https://github.com/UhhErix/rune", rev = "abf6bb60400ade708c0f602bc79dec5f8bd711f8", default-features = false, features = ["accessibility"] }
+rune-kit = { version = "=0.0.1", git = "https://github.com/UhhErix/rune", rev = "abf6bb60400ade708c0f602bc79dec5f8bd711f8", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["raw_value"] }
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+[profile.release.package.rune-deflate]
+opt-level = 3
+[profile.release.package.rune-gpu]
+opt-level = 3
+[profile.release.package.rune-image]
+opt-level = 3
+[profile.release.package.rune-jpeg]
+opt-level = 3
+[profile.release.package.rune-alloc]
+opt-level = 3
+[profile.release.package.rune-core]
+opt-level = 3
+[profile.release.package.rune-el]
+opt-level = 3
+[profile.release.package.rune-kit]
+opt-level = 3
+[profile.release.package.rune-kit-core]
+opt-level = 3
+[profile.release.package.rune-layout]
+opt-level = 3
+[profile.release.package.rune-motion]
+opt-level = 3
+[profile.release.package.rune-paint]
+opt-level = 3
+[profile.release.package.rune-render-core]
+opt-level = 3
+[profile.release.package.rune-render-fx]
+opt-level = 3
+[profile.release.package.rune-runtime]
+opt-level = 3
+[profile.release.package.rune-runtime-paint]
+opt-level = 3
+[profile.release.package.rune-shape]
+opt-level = 3
+[profile.release.package.rune-text]
+opt-level = 3
+[profile.release.package.rune-text-raster]
+opt-level = 3
+[profile.release.package.rune-vector]
+opt-level = 3
+[profile.release.package.rune-webp]
+opt-level = 3
+[profile.release.package.exo-kit]
+opt-level = 3
+[profile.release.package.exo-cinema-ui]
+opt-level = 3
+
+[profile.release-fast]
+inherits = "release"
+lto = false
+codegen-units = 16
