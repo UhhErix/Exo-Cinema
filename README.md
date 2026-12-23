@@ -1,10 +1,10 @@
 <p align="center"><img src="docs/media/logo.png" alt="Exo Cinema" width="88"></p>
 <h1 align="center">Exo Cinema</h1>
 <p align="center"><strong>The films and shows on your Jellyfin server, in Exo's pure #000000 AMOLED look, with a native player built on libmpv for Windows 11.</strong></p>
-<p align="center"><strong>Beta 0.1.0</strong> · Windows 11 x64 · native, no WebView2</p>
+<p align="center"><strong>Not out yet</strong> · Windows 11 x64 · native, no WebView2</p>
 
 <p align="center">
-  <a href="https://getexo.app/download/cinema"><strong>Download for Windows 11</strong></a>
+  <a href="https://getexo.app/cinema"><strong>See what it does</strong></a>
   · <a href="https://getexo.app">Website</a>
   · <a href="https://discord.gg/44mXWhaHP4">Discord</a>
   · <a href="CHANGELOG.md">Changelog</a>
@@ -17,7 +17,7 @@
 
 ## Download
 
-Download the current installer from [getexo.app/download/cinema](https://getexo.app/download/cinema). GitHub release assets will be published in [Exo Cinema Releases](https://github.com/UhhErix/Exo-Cinema/releases); [RELEASES.md](RELEASES.md) records the local installer version and checksum.
+Exo Cinema isn't out yet. The installer will be at [getexo.app/download](https://getexo.app/download).
 
 | File | Where | SHA-256 |
 | --- | --- | --- |
