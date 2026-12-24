@@ -33,7 +33,7 @@ body:
       description: >-
         Filled in for you when this form is opened with `?template=bug_report.yml&version=X.Y.Z`.
         Otherwise it's in Settings > About.
-      placeholder: "1.5.2"
+      placeholder: "0.1.0"
     validations:
       required: true
   - type: input
