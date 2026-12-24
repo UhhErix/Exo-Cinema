@@ -7,6 +7,12 @@
   · <a href="https://discord.gg/44mXWhaHP4">Join the Discord</a>
 </p>
 
+![Home in Exo Cinema, with a made-up series ready to resume](docs/media/home.jpg)
+
+![The page of a made-up series with its episodes](docs/media/series.jpg)
+
+![An episode playing, with the controls showing](docs/media/player.jpg)
+
 ## What it does
 
 - **Your server.** Sign in with your name and password, or with Quick Connect. Exo Cinema doesn't come with any films or shows.
