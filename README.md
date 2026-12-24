@@ -19,23 +19,7 @@
 
 Exo Cinema isn't out yet. The installer will be at [getexo.app/download](https://getexo.app/download).
 
-| File | Where | SHA-256 |
-| --- | --- | --- |
-| [ExoCinema-Setup.exe](https://getexo.app/download/cinema) | [getexo.app/download/cinema](https://getexo.app/download/cinema) | [updates.getexo.app/v1/cinema/latest](https://updates.getexo.app/v1/cinema/latest), under `checks.setup.sha256` |
-
 **Requirements:** Windows 11 x64. Exo Cinema and Setup run natively (Native Rust Rune) with zero WebView2. It installs for your Windows user only, in `%LOCALAPPDATA%\ExoCinema\app`, with no administrator rights.
-
-**Check your download.** The installer isn't code-signed yet, so Windows SmartScreen may warn the first time (choose **More info**, then **Run anyway**). Before you run it, check that its hash matches the one the table points to:
-
-```powershell
-Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
-```
-
-## Install
-
-1. Download **ExoCinema-Setup.exe** (above) and check its hash.
-2. Run it, choose **Install**, then **Open Exo Cinema**. The first run connects to your Jellyfin server; Home fills from the server as soon as you connect.
-3. When a new version is out, Exo Cinema offers it as it opens: **Update now** downloads it, checks it and installs it over the one you have, and your sign-ins and settings stay. It never interrupts while it's open.
 
 ## What's built in
 
