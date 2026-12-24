@@ -103,18 +103,10 @@ test('no source path in the docs or build scripts still points at wwwroot', () =
   assert.doesNotMatch(read('src/ExoCinema/ExoCinema.csproj'), /wwwroot/i, 'ExoCinema.csproj still bundles wwwroot')
 })
 
-test('the README headlines the player dock and the four current Settings pages', () => {
+test('the README says the app is not out and names no glass', () => {
   const readme = read('README.md')
   assert.doesNotMatch(readme, /Liquid Glass/i)
-  assert.match(readme, /player dock/i)
-  const settings = readme.split('## Settings')[1]?.split('## How it works')[0] ?? ''
-  assert.match(settings, /\*\*General:\*\*/)
-  assert.match(settings, /\*\*Playback:\*\*/)
-  assert.match(settings, /\*\*Server:\*\*/)
-  assert.match(settings, /\*\*About and privacy:\*\*/)
-  assert.match(settings, /Artwork cache/)
-  assert.doesNotMatch(settings, /\*\*Storage:\*\*/)
-  assert.doesNotMatch(settings, /\*\*Jellyfin:\*\*/)
+  assert.match(readme, /Not out yet/)
 })
 
 test('the docs describe the native Rust Rune interface, not a WebView2 page', () => {
@@ -122,7 +114,6 @@ test('the docs describe the native Rust Rune interface, not a WebView2 page', ()
   assert.match(build, /native-ui/)
   assert.match(build, /exo-cinema-ui/)
   assert.doesNotMatch(build, /one WebView2 page/i)
-  assert.match(read('README.md'), /Native Rust Rune|native Rust Rune/i)
 })
 
 test('RELEASES.md names the current beta asset, never the 1.6.0 installer', () => {

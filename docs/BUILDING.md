@@ -1,6 +1,6 @@
 # Building Exo Cinema
 
-Exo Cinema is source-available: you may build it to check it against the official release (see [LICENSE](../LICENSE)).
+Exo Cinema's own code is under the [MIT license](../LICENSE): you may build, change and share it.
 
 ## What it's made of
 
@@ -31,12 +31,11 @@ Exo Cinema is source-available: you may build it to check it against the officia
 ## Build and run
 
 ```powershell
-dotnet build src/ExoCinema/ExoCinema.csproj -c Release -p:Platform=x64
-cargo build --release --manifest-path native-ui/Cargo.toml --bin exo-cinema-ui --locked
-.\src\ExoCinema\bin\x64\Release\net11.0-windows\win-x64\ExoCinema.exe
+pwsh -NoProfile -File tools/Build-Cinema.ps1
+.\src\ExoCinema\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\publish\ExoCinema.exe
 ```
 
-The host starts the Rune UI from `exo-cinema-ui.exe` beside it. `pwsh -NoProfile -File tools/Build-Cinema.ps1` does both steps, assembles the publish folder and can smoke the headless host pipe (`-Smoke`).
+The host starts the Rune UI from `exo-cinema-ui.exe` beside it. `tools/Build-Cinema.ps1` builds both and assembles the publish folder. `-Smoke` also checks the host's pipe.
 
 `EXO_CINEMA_DATA` points a copy at its own data folder, so it doesn't touch your installed Exo Cinema's sign-ins and settings. The tests set it themselves (`tests/ExoCinema.Tests/TestData.cs`).
 

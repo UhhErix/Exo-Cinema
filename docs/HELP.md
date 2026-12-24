@@ -2,14 +2,15 @@
 
 ## Install
 
-1. Download **ExoCinema-Setup.exe** from [getexo.app/cinema](https://getexo.app/cinema) and check its SHA-256 against the one shown there:
+Exo Cinema isn't out yet. When it is:
+
+1. Download **ExoCinema-Setup.exe** from [getexo.app/download](https://getexo.app/download) and check its SHA-256 against the one its release lists:
 
    ```powershell
    Get-FileHash .\ExoCinema-Setup.exe -Algorithm SHA256
    ```
 
-2. Run it and choose **Install**. **Options** adds a desktop shortcut. The installer isn't code-signed yet, so Windows SmartScreen may warn the first time: choose **More info**, then **Run anyway**.
-3. Choose **Open Exo Cinema**.
+2. Run it. It installs at once and opens Exo Cinema when it's done. **Desktop shortcut** adds a shortcut. The installer isn't code-signed yet, so Windows SmartScreen may warn the first time: choose **More info**, then **Run anyway**.
 
 Exo Cinema installs for your Windows user only, in `%LocalAppData%\ExoCinema\app`, with no administrator rights. It needs Windows 11 x64. Exo Cinema and its Setup window are both native Rust Rune windows; neither needs, starts, or installs WebView2.
 
@@ -85,11 +86,11 @@ The gear at the top right. It opens over what you're watching, as one sheet with
 Exo Cinema follows the look and **Reduce motion** set in Exo Launcher, when Launcher is installed.
 ## Updates
 
-When a new version is out, Exo Cinema offers it as it opens: **Update available** shows the version, and **Update now** downloads it, checks it and installs it; Exo Cinema closes and opens again on the new version, with everything as you left it, and What's New shows what changed. It never interrupts while it's open: a version that comes out then is offered at the next open. If an update fails, the sheet says why, with **Copy logs** for a problem report, **Try again** and **Not now**. **Settings > About and privacy > Check for updates** looks at any time.
+When a new version is out, Exo Cinema offers it as it opens: **Update available** shows the version, and **Install update** downloads it, checks it and installs it; Exo Cinema closes and opens again on the new version, with everything as you left it, and What's New shows what changed. It never interrupts while it's open: a version that comes out then is offered at the next open. If an update fails, the sheet says why, with **Copy logs** for a problem report, **Try again** and **Not now**. **Settings > About and privacy > Check for updates** looks at any time.
 
 ## Uninstall
 
-Windows **Settings > Apps > Installed apps > Exo Cinema > Uninstall**. Your sign-ins and settings stay for a reinstall unless you choose **Also remove my sign-in and settings**.
+Windows **Settings > Apps > Installed apps > Exo Cinema > Uninstall**. Your sign-ins and settings stay for a reinstall unless you choose **Remove them too**.
 
 ## Something wrong?
 
