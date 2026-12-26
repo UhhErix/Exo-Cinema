@@ -11,7 +11,17 @@ curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 "$url" -o "$wheel"
 printf '%s  %s\n' "$digest" "$wheel" | sha256sum --check -
 entry='semgrep-1.190.0.data/purelib/semgrep/bin/semgrep-core'
 test "$(unzip -Z1 "$wheel" | grep -Fxc "$entry")" = 1
-unzip -p "$wheel" "$entry" > "$work/osemgrep"
+mkdir -p "$work/native/libs"
+unzip -p "$wheel" "$entry" > "$work/native/osemgrep"
+unzip -jq "$wheel" "${entry%/*}/libs/*" -d "$work/native/libs"
+chmod 700 "$work/native/osemgrep"
+# Keep the bundled libraries private to the scanner, including tree-sitter.
+cat > "$work/osemgrep" <<'SCRIPT'
+#!/usr/bin/env bash
+set -euo pipefail
+dir=$(dirname "$0")/native
+LD_LIBRARY_PATH="$dir/libs" exec "$dir/osemgrep" "$@"
+SCRIPT
 chmod 700 "$work/osemgrep"
 cd "$work"
 ./osemgrep scan --experimental --version
