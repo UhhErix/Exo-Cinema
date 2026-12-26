@@ -20,7 +20,7 @@ cat > "$work/osemgrep" <<'SCRIPT'
 #!/usr/bin/env bash
 set -euo pipefail
 dir=$(dirname "$0")/native
-LD_LIBRARY_PATH="$dir/libs" exec "$dir/osemgrep" "$@"
+exec /lib64/ld-linux-x86-64.so.2 --library-path "$dir/libs" "$dir/osemgrep" "$@"
 SCRIPT
 chmod 700 "$work/osemgrep"
 cd "$work"
