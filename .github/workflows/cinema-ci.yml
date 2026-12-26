@@ -246,25 +246,45 @@ jobs:
             native-ui/target
           key: ${{ runner.os }}-cinema-${{ matrix.task }}-v2-${{ steps.rust-key.outputs.toolchain }}-${{ hashFiles('native-ui/Cargo.lock', 'native-ui/**/Cargo.toml', 'native-ui/.cargo/config.toml') }}
 
-      - name: Workspace tests
+      - name: Offscreen layout checks in fresh processes
+        id: offscreen
         if: matrix.task == 'tests'
+        working-directory: native-ui
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($case in 'a_card_without_art_is_a_titled_placeholder_not_a_hole', 'the_hero_dissolves_into_the_page') {
+            $result = cargo test --locked -p exo-cinema-ui --bin exo-cinema-ui "layout_proof::tests::$case" -- --exact --nocapture | Tee-Object -Variable output
+            $result
+            if ($LASTEXITCODE -ne 0 -or !(($output -join "`n") -match '(?m)^test result: ok\. 1 passed; 0 failed;')) {
+              Write-Host "::error::Proof failed or missing: $case (exit $LASTEXITCODE)"
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Isolated exo-kit cover test
+        id: cover
+        if: matrix.task == 'tests' && !cancelled() && steps.offscreen.outcome != 'skipped'
+        working-directory: native-ui
+        shell: pwsh
+        run: |
+          $result = cargo test --locked -p exo-kit --lib "media::tests::a_hovered_cover_draws_nothing_around_it_and_its_play_reads_on_white" -- --exact --nocapture | Tee-Object -Variable output
+          $result
+          if ($LASTEXITCODE -ne 0 -or !(($output -join "`n") -match '(?m)^test result: ok\. 1 passed; 0 failed;')) {
+            Write-Host "::error::Proof failed or missing: exo-kit media::tests::a_hovered_cover_draws_nothing_around_it_and_its_play_reads_on_white (exit $LASTEXITCODE)"
+            exit 1
+          }
+
+      - name: Workspace tests
+        if: matrix.task == 'tests' && !cancelled() && steps.offscreen.outcome != 'skipped'
         working-directory: native-ui
         run: >-
           cargo test --workspace --locked --
           --skip layout_proof::tests::a_card_without_art_is_a_titled_placeholder_not_a_hole
           --skip layout_proof::tests::the_hero_dissolves_into_the_page
+          --skip media::tests::a_hovered_cover_draws_nothing_around_it_and_its_play_reads_on_white
           --skip live_host_pipe_roundtrips_hello_ready_viewport_settings_watch_glass_and_sync
-
-      - name: Offscreen layout checks in fresh processes
-        if: matrix.task == 'tests'
-        working-directory: native-ui
-        shell: pwsh
-        run: |
-          foreach ($case in 'a_card_without_art_is_a_titled_placeholder_not_a_hole', 'the_hero_dissolves_into_the_page') {
-            $result = cargo test --locked -p exo-cinema-ui --bin exo-cinema-ui "layout_proof::tests::$case" -- --exact --nocapture | Tee-Object -Variable output
-            $result
-            if ($LASTEXITCODE -ne 0 -or !($output -match 'test result: ok. 1 passed')) { throw "Proof failed or missing: $case" }
-          }
 
   test:
     name: .NET & UI tests
