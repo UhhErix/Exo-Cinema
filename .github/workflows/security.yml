@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   zizmor:
-    name: Security â€” zizmor
+    name: Security — zizmor
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -78,7 +78,7 @@ jobs:
         run: exit "${ZIZMOR_EXIT}"
 
   osv-scanner:
-    name: Security â€” OSV-Scanner
+    name: Security — OSV-Scanner
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -130,7 +130,7 @@ jobs:
           category: osv-scanner
 
   trivy-secrets:
-    name: Security â€” Trivy Secrets
+    name: Security — Trivy Secrets
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -181,7 +181,7 @@ jobs:
           category: trivy-secrets
 
   semgrep:
-    name: Security â€” Semgrep (PR diff)
+    name: Security — Semgrep (PR diff)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -194,30 +194,9 @@ jobs:
           filter: blob:none
           persist-credentials: false
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-
-      - id: semgrep-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.local/tools/semgrep-venv
-          key: ${{ runner.os }}-py312-semgrep-${{ hashFiles('.github/security/semgrep-requirements.txt') }}
-
-      - name: Install hash-verified Semgrep
-        if: steps.semgrep-cache.outputs.cache-hit != 'true'
+      - name: Verify native Semgrep against a planted fault
         shell: bash
-        run: |
-          set -euo pipefail
-          python -m venv ~/.local/tools/semgrep-venv
-          ~/.local/tools/semgrep-venv/bin/pip install --no-input --require-hashes -r .github/security/semgrep-requirements.txt
-
-      - name: Save Semgrep cache (main only)
-        if: github.ref == 'refs/heads/main' && steps.semgrep-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.local/tools/semgrep-venv
-          key: ${{ runner.os }}-py312-semgrep-${{ hashFiles('.github/security/semgrep-requirements.txt') }}
+        run: bash .github/security/verify-semgrep.sh
 
       - name: Scan PR diff with Semgrep
         if: github.event_name == 'pull_request'
@@ -227,21 +206,15 @@ jobs:
           SEMGREP_SEND_METRICS: 'off'
         run: |
           set -euo pipefail
-          ~/.local/tools/semgrep-venv/bin/semgrep --version
-          set +e
-          ~/.local/tools/semgrep-venv/bin/semgrep scan \
+          osemgrep scan --disable-version-check \
             --config p/security-audit \
             --config p/csharp \
             --config p/javascript \
             --config p/rust \
             --exclude-rule rust.lang.security.unsafe-usage.unsafe-usage \
             --baseline-commit "$BASE_SHA" \
-            --sarif-output semgrep.sarif \
-            --text \
-            --metrics=off
-          sg_exit=$?
-          set -e
-          echo "semgrep_exit=${sg_exit}"
+            --sarif --metrics=off > semgrep.sarif
+          jq -e '.runs | length > 0' semgrep.sarif
 
       - name: Upload Semgrep SARIF
         if: github.event_name == 'pull_request' && hashFiles('semgrep.sarif') != ''
@@ -251,7 +224,7 @@ jobs:
           category: semgrep-pr-diff
 
   cargo-deny:
-    name: Security â€” cargo-deny
+    name: Security — cargo-deny
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
