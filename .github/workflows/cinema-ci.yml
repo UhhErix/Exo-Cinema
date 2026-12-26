@@ -50,6 +50,7 @@ jobs:
           while IFS= read -r -d '' f; do
             case "$f" in
               src/ExoCinema/Assets/ExoCinema.ico|contracts/*|VERSION|.github/workflows/cinema-ci.yml) dotnet=true; rust=true ;;
+              native-ui/crates/cinema-rpc/*|native-ui/Cargo.toml|native-ui/Cargo.lock|native-ui/**/Cargo.toml|native-ui/.cargo/config.toml) dotnet=true; rust=true ;;
               native-ui/*) rust=true ;;
               README.md|CHANGELOG.md|RELEASES.md|docs/*|.github/ISSUE_TEMPLATE/*|tests/*.test.mjs) ;;
               src/*|tests/*|tools/*|PRIVACY.md|global.json|Directory.Build.*|BannedSymbols.txt) dotnet=true ;;
@@ -139,6 +140,12 @@ jobs:
 
       - name: .NET Release tests
         run: dotnet test --project tests/ExoCinema.Tests/ExoCinema.Tests.csproj -c Release -p:Platform=x64 -nologo
+
+      - name: Live host pipe end-to-end test
+        working-directory: native-ui
+        env:
+          EXO_CINEMA_REQUIRE_HOST_E2E: '1'
+        run: cargo test --locked -p cinema-rpc --test host_e2e
 
       - name: Save NuGet cache (main only)
         if: github.ref == 'refs/heads/main' && steps.nuget-cache.outputs.cache-hit != 'true'
@@ -246,6 +253,7 @@ jobs:
           cargo test --workspace --locked --
           --skip layout_proof::tests::a_card_without_art_is_a_titled_placeholder_not_a_hole
           --skip layout_proof::tests::the_hero_dissolves_into_the_page
+          --skip live_host_pipe_roundtrips_hello_ready_viewport_settings_watch_glass_and_sync
 
       - name: Offscreen layout checks in fresh processes
         if: matrix.task == 'tests'
