@@ -14,7 +14,7 @@ test "$(unzip -Z1 "$wheel" | grep -Fxc "$entry")" = 1
 unzip -p "$wheel" "$entry" > "$work/osemgrep"
 chmod 700 "$work/osemgrep"
 cd "$work"
-./osemgrep --version
+./osemgrep scan --experimental --version
 
 # The program under test is data. Never execute it.
 cat > rule.yml <<'YAML'
@@ -28,7 +28,7 @@ rules:
 YAML
 echo 'let ready = false; if (ready = true) { console.log(ready); }' > fault.js
 echo 'let ready = false; if (ready === true) { console.log(ready); }' > clean.js
-./osemgrep scan --metrics=off --disable-version-check --config rule.yml --sarif fault.js clean.js > proof.sarif
+./osemgrep scan --experimental --metrics=off --disable-version-check --config rule.yml --sarif fault.js clean.js > proof.sarif
 jq -e '
   [.runs[].results[]] as $hits |
   ($hits | length) == 1 and
