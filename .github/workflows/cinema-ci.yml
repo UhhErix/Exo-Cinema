@@ -160,9 +160,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [tests, clippy, release]
+        task: [tests, clippy, release, proofs]
     needs: [changes]
-    runs-on: windows-latest
+    runs-on: ${{ matrix.task == 'proofs' && 'ubuntu-24.04' || 'windows-latest' }}
     timeout-minutes: 35
     permissions:
       contents: read
@@ -177,6 +177,29 @@ jobs:
         with:
           filter: blob:none
           persist-credentials: false
+
+      # Run pixel assertions on Mesa. Windows hosted runners timed out even
+      # with a single proof in a fresh process. Workspace tests stay on Windows.
+      - name: Select the headless Vulkan driver
+        if: matrix.task == 'proofs'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/runtime"
+          echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/runtime" >> "$GITHUB_ENV"
+          driver=$(find /usr/share/vulkan/icd.d -name 'lvp*.json' -print -quit 2>/dev/null || true)
+          if [[ -z "$driver" ]]; then
+            cd "$RUNNER_TEMP"
+            apt-get download mesa-vulkan-drivers libvulkan1
+            for pkg in *.deb; do dpkg-deb -x "$pkg" mesa; done
+            lib="$RUNNER_TEMP/mesa/usr/lib/x86_64-linux-gnu"
+            driver=$(find mesa/usr/share/vulkan/icd.d -name 'lvp*.json' -print -quit)
+            jq --arg lib "$lib/libvulkan_lvp.so" '.ICD.library_path = $lib' "$driver" > lvp.json
+            driver="$RUNNER_TEMP/lvp.json"
+            echo "LD_LIBRARY_PATH=$lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          fi
+          test -s "$driver"
+          echo "VK_DRIVER_FILES=$driver" >> "$GITHUB_ENV"
 
       - name: Compute Rust toolchain key
         id: rust-key
@@ -204,6 +227,11 @@ jobs:
         if: matrix.task == 'tests'
         working-directory: native-ui
         run: cargo test --workspace --locked --no-run
+
+      - name: Compile the three offscreen checks
+        if: matrix.task == 'proofs'
+        working-directory: native-ui
+        run: cargo test --locked -p exo-cinema-ui -p exo-kit --no-run
 
       - name: Native UI (Rune) clippy
         if: matrix.task == 'clippy'
@@ -248,7 +276,7 @@ jobs:
 
       - name: Offscreen layout checks in fresh processes
         id: offscreen
-        if: matrix.task == 'tests'
+        if: matrix.task == 'proofs'
         working-directory: native-ui
         shell: pwsh
         run: |
@@ -265,7 +293,7 @@ jobs:
 
       - name: Isolated exo-kit cover test
         id: cover
-        if: matrix.task == 'tests' && !cancelled() && steps.offscreen.outcome != 'skipped'
+        if: matrix.task == 'proofs' && !cancelled() && steps.offscreen.outcome != 'skipped'
         working-directory: native-ui
         shell: pwsh
         run: |
@@ -277,7 +305,7 @@ jobs:
           }
 
       - name: Workspace tests
-        if: matrix.task == 'tests' && !cancelled() && steps.offscreen.outcome != 'skipped'
+        if: matrix.task == 'tests'
         working-directory: native-ui
         run: >-
           cargo test --workspace --locked --
